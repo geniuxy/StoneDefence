@@ -25,9 +25,10 @@ enum class EAbilityInputID : uint8
 	LockTarget UMETA(DisplayName="LockTarget"),
 	SummonMount UMETA(DisplayName="SummonMount"),
 	Tab UMETA(DisplayName="Tab"),
-	X UMETA(DisplayName="X"),
+	Drop UMETA(DisplayName="Drop / Climb Down"),
 	Ctrl UMETA(DisplayName="Ctrl"),
 	Dodge UMETA(DisplayName="Dodge"),
+	T UMETA(DisplayName="T"),
 };
 
 /**

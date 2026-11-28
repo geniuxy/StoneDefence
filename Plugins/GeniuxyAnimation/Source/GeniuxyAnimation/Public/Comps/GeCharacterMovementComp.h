@@ -67,14 +67,16 @@ public:
 	virtual float GetMaxAcceleration() const override;
 	virtual float GetMaxBrakingDeceleration() const override;
 
-protected:
-	/** 当前是不是在攀爬自定义模式（MOVE_Custom + MOVE_Climb） */
-	bool IsClimbing() const;
-
 	/**********************************************************************/
 	/*                               Climb                                */
 	/**********************************************************************/
+protected:
+	bool IsClimbing() const;
+
 public:
+	bool CanStartClimbing();
+	bool CanClimbDownLedge();
+
 	bool TraceClimbableSurfaces();
 
 	FHitResult TraceFromEyeHeight(

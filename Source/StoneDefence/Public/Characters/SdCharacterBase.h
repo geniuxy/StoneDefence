@@ -95,6 +95,7 @@ public:
 	/**********************************************************************/
 public:
 	virtual bool CanStartClimb() const override;
+	virtual bool CanClimbDownLedge() const override;
 
 	/**********************************************************************/
 	/*                            Equipment                               */

@@ -165,6 +165,25 @@ EDataValidationResult UPA_AbilitySystemGenerics::IsDataValid(FDataValidationCont
 		}
 	}
 
+	// 空壳条目点名：折叠行标题虽然有 TitleProperty 兜底，但整表扫一遍仍然费眼，
+	// 这里把「没填 Ability Class」的条目索引直接列出来（只警告，不算错误，不影响保存）。
+	TArray<FString> EmptyEntryIndices;
+	for (int32 Index = 0; Index < CommonAbilities.Num(); ++Index)
+	{
+		if (!CommonAbilities[Index].AbilityClass)
+		{
+			EmptyEntryIndices.Add(FString::FromInt(Index));
+		}
+	}
+
+	if (EmptyEntryIndices.Num() > 0)
+	{
+		Context.AddWarning(FText::FromString(FString::Printf(
+			TEXT("[%s] CommonAbilities 里有 %d 条没填 Ability Class（索引 %s）。"
+				"这些条目不会被 GiveAbility，等于占了个位置 —— 要么补上能力类，要么删掉。"),
+			*GetName(), EmptyEntryIndices.Num(), *FString::Join(EmptyEntryIndices, TEXT(", ")))));
+	}
+
 	return Result;
 }
 #endif

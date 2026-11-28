@@ -64,15 +64,4 @@ private:
 
 	UPROPERTY()
 	UAnimMontage* ClimbStartMontage = nullptr;
-
-	/**********************************************************************/
-	/*                               Warp                                 */
-	/**********************************************************************/
-	/**
-	 * MotionWarping 的目标名。
-	 * 必须和蒙太奇里 AnimNotifyState_MotionWarping 上配的名字完全一致，
-	 * 否则 warp 静默失效（和「Slot 名对不上」是同一类坑）。
-	 */
-	UPROPERTY(EditDefaultsOnly, Category = "Climb|Warp")
-	FName ClimbWarpTargetName = TEXT("ClimbLedge");
 };

@@ -90,12 +90,12 @@ bool ASdCharacterBase::IsLocallyControlledByPlayer()
 /**********************************************************************/
 bool ASdCharacterBase::CanStartClimb() const
 {
-	if (!OwnerCMC) return false;
-	if (OwnerCMC->IsFalling()) return false;
-	if (!OwnerCMC->TraceClimbableSurfaces()) return false;
-	if (!OwnerCMC->TraceFromEyeHeight(100.f).bBlockingHit) return false;
+	return OwnerCMC && OwnerCMC->CanStartClimbing();
+}
 
-	return true;
+bool ASdCharacterBase::CanClimbDownLedge() const
+{
+	return OwnerCMC && OwnerCMC->CanClimbDownLedge();
 }
 
 void ASdCharacterBase::BeginPlay()

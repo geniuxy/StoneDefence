@@ -42,14 +42,16 @@ private:
 	void InitializeBaseAttributes();
 	void InitializeBaseGameplayEffects();
 	void GiveInitialAbilities();
-	
+
 	void HealthUpdated(const FOnAttributeChangeData& ChangeData);
 	void EnergyUpdated(const FOnAttributeChangeData& ChangeData);
 
-	UPROPERTY(EditDefaultsOnly, Category="Gameplay Ability")
+	UPROPERTY(EditDefaultsOnly, Category="Gameplay Ability",
+		meta = (TitleProperty = "{InputID} | {AbilityClass} | {EditorComment}"))
 	TArray<FGeAbilitySpecEntry> Abilities; // 可学习的Abilities（初始0级）
 
-	UPROPERTY(EditDefaultsOnly, Category="Gameplay Ability")
+	UPROPERTY(EditDefaultsOnly, Category="Gameplay Ability",
+		meta = (TitleProperty = "{InputID} | {AbilityClass} | {EditorComment}"))
 	TArray<FGeAbilitySpecEntry> BasicAbilities; // 初始Abilities（初始1级）
 
 	UPROPERTY(EditDefaultsOnly, Category="Gameplay Ability")
@@ -122,7 +124,7 @@ private:
 	FDelegateHandle ClimbingTagHandle;
 
 	void HandleClimbingTagChanged(const FGameplayTag Tag, int32 NewCount);
-	
+
 	/**********************************************************************/
 	/*                          Cached Animation                          */
 	/**********************************************************************/

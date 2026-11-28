@@ -26,4 +26,5 @@ namespace MontageTags
 
 	UE_DEFINE_GAMEPLAY_TAG(Ge_Montage_Climb_Start, "Ge.Montage.Climb.Start");
 	UE_DEFINE_GAMEPLAY_TAG(Ge_Montage_Climb_ToTop, "Ge.Montage.Climb.ToTop");
+	UE_DEFINE_GAMEPLAY_TAG(Ge_Montage_Climb_LedgeDrop, "Ge.Montage.Climb.LedgeDrop");
 }

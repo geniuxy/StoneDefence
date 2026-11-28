@@ -43,7 +43,8 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category="Gameplay Ability")
 	TArray<TSubclassOf<UGameplayAbility>> PassiveAbilities; // 被动的Abilities
 
-	UPROPERTY(EditDefaultsOnly, Category="Gameplay Ability")
+	UPROPERTY(EditDefaultsOnly, Category="Gameplay Ability",
+		meta = (TitleProperty = "{InputID} | {AbilityClass} | {EditorComment}"))
 	TArray<FGeAbilitySpecEntry> CommonAbilities; // 通用的主动Abilities（同一个 InputID 可以有多条，按 Tag 门控二选一）
 
 	UPROPERTY(EditDefaultsOnly, Category="Base Stats")
