@@ -10,6 +10,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Comps/Locomotions/GeLocomotionComponent.h"
 #include "GameFramework/Character.h"
+#include "GeniuxyDebugHelper.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Tags/EventTags.h"
@@ -240,7 +241,38 @@ bool UGeCharacterMovementComp::TraceClimbableSurfaces()
 	const FVector Start = UpdatedComponent->GetComponentLocation() + StartOffset;
 	const FVector End = Start + UpdatedComponent->GetForwardVector();
 
-	ClimbableSurfacesTracedResults = DoCapsuleTraceMultiByObject(Start, End);
+	const TArray<FHitResult> HitResults = DoCapsuleTraceMultiByObject(Start, End);
+
+	// 只留「爬得动」的面：ClimbableSurfaceTraceTypes 是按物体类型筛的，而墙和地通常都是 WorldStatic，
+	// 选不掉地面。探针胶囊比身体粗、半高通常也不小，人快落地时地面就会进结果；它的 Up 法线一混进
+	// ProcessClimbableSurfaceInfo 的平均值，CheckShouldStopClimbing 的夹角就会从 ~90° 掉到 ~45°
+	// （一面墙 + 一块地），人在离地还有一段距离时就被判成「贴的是可走地面」提前退出攀爬。
+	// 所以能走人的面（法线相对 Up 的坡度 ≤ 可走坡度）不算攀爬面。只影响攀爬结果，不影响碰撞。
+	const float WalkableZ = GetWalkableFloorZ();
+
+	ClimbableSurfacesTracedResults.Reset();
+
+	for (const FHitResult& HitResult : HitResults)
+	{
+		const bool bWalkableSurface =
+			FVector::DotProduct(HitResult.ImpactNormal, FVector::UpVector) >= WalkableZ;
+
+		if (bWalkableSurface) continue;
+
+		ClimbableSurfacesTracedResults.Add(HitResult);
+	}
+
+	if (bDebugClimb && CharacterOwner && CharacterOwner->IsLocallyControlled())
+	{
+		Debug::Print(
+			FString::Printf(
+				TEXT("[Climb.Trace] 命中=%d 可爬=%d（差值就是被滤掉的可走面，比如地面）"),
+				HitResults.Num(),
+				ClimbableSurfacesTracedResults.Num()),
+			TEXT("Climb.Trace"),
+			0.f,
+			ClimbableSurfacesTracedResults.IsEmpty() ? FColor::Orange : FColor::Cyan);
+	}
 
 	return !ClimbableSurfacesTracedResults.IsEmpty();
 }
@@ -266,6 +298,8 @@ void UGeCharacterMovementComp::ProcessClimbableSurfaceInfo()
 
 	if (ClimbableSurfacesTracedResults.IsEmpty()) return;
 
+	// 结果里只剩「可爬的面」了：地面/可走斜面在 TraceClimbableSurfaces 里就被滤掉了，
+	// 所以这里可以直接平均，不用再判法线。
 	for (const FHitResult& TracedHitResult : ClimbableSurfacesTracedResults)
 	{
 		CurrentClimbableSurfaceLocation += TracedHitResult.ImpactPoint;
@@ -293,29 +327,60 @@ bool UGeCharacterMovementComp::CheckShouldStopClimbing()
 
 bool UGeCharacterMovementComp::CheckHasReachedFloor()
 {
-	const FVector DownVector = -UpdatedComponent->GetUpVector();
-	const FVector StartOffset = DownVector * 50.f;
+	if (!CharacterOwner || !UpdatedComponent) return false;
 
-	const FVector Start = UpdatedComponent->GetComponentLocation() + StartOffset;
-	const FVector End = Start + DownVector;
+	// 用 CMC 自己的落地检测，而不是拿探墙那根大胶囊去探地（那根本来就不是为地面调的）：
+	//   - FindFloor 走的是角色胶囊自己的碰撞通道，不挑 ClimbableSurfaceTraceTypes
+	//     （地面没配进那个数组的话，原来的写法永远探不到地）；
+	//   - IsWalkableFloor() 自带 WalkableFloorZ（默认 cos44.76°）的坡度判定，
+	//     不用再拿 FVector::Parallel（默认容差只有 1°，地面稍微斜一点就判不过）；
+	//   - GetDistanceToFloor() 量的是「脚底到地面」的真实距离，判断的才是脚下这块地。
+	FFindFloorResult FloorResult;
+	FindFloor(UpdatedComponent->GetComponentLocation(), FloorResult, /*bCanUseCachedLocation=*/false);
 
-	TArray<FHitResult> PossibleFloorHits = DoCapsuleTraceMultiByObject(Start, End);
+	const bool bFloorCloseEnough =
+		FloorResult.IsWalkableFloor() && FloorResult.GetDistanceToFloor() <= ClimbFloorReachedDistance;
 
-	if (PossibleFloorHits.IsEmpty()) return false;
+	// 脚下有地面还不够：起攀是「站在地上按空格」开始的，脚下本来就有地面，
+	// 不加「玩家在往下爬」这个条件，起攀那一帧就会把自己判成到底。
+	const bool bWantsDown = WantsToClimbDown();
 
-	for (const FHitResult& PossibleFloorHit : PossibleFloorHits)
+	if (bDebugClimb && CharacterOwner->IsLocallyControlled())
 	{
-		const bool bFloorReached =
-			FVector::Parallel(-PossibleFloorHit.ImpactNormal, FVector::UpVector) &&
-			GetUnRotatedClimbVelocity().Z < -10.f;
-
-		if (bFloorReached)
-		{
-			return true;
-		}
+		Debug::Print(
+			FString::Printf(
+				TEXT("[Climb.Floor] 可行走地面=%d 地距=%.1f 想往下=%d 加速度Z=%.1f 速度Z=%.1f"),
+				FloorResult.IsWalkableFloor() ? 1 : 0,
+				FloorResult.GetDistanceToFloor(),
+				bWantsDown ? 1 : 0,
+				GetCurrentAcceleration().Z,
+				GetUnRotatedClimbVelocity().Z),
+			TEXT("Climb.Floor"),
+			0.f,
+			(bFloorCloseEnough && bWantsDown) ? FColor::Green : FColor::Cyan);
 	}
 
-	return false;
+	if (!bFloorCloseEnough)
+	{
+		return false;
+	}
+
+	// 玩家在往下爬，或者真的已经在往下滑了，都算到底
+	return bWantsDown || GetUnRotatedClimbVelocity().Z < -10.f;
+}
+
+bool UGeCharacterMovementComp::WantsToClimbDown() const
+{
+	if (!UpdatedComponent) return false;
+
+	// 用 GetCurrentAcceleration() 而不是 Velocity / GetPendingInputVector()：
+	// Acceleration 是 CMC 每帧按输入算好的（PerformMovement 之前就填好），
+	// 被地面挡住位移也不会清零；PendingInputVector 会被消费成 0，和 tick 顺序绑在一起。
+	const FVector Accel = GetCurrentAcceleration();
+	if (Accel.IsNearlyZero()) return false;
+
+	const float DownDot = FVector::DotProduct(Accel.GetSafeNormal(), -UpdatedComponent->GetUpVector());
+	return DownDot > 0.3f;
 }
 
 void UGeCharacterMovementComp::StopClimbing()

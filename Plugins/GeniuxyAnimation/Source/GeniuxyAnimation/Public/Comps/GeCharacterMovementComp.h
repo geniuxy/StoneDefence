@@ -95,6 +95,17 @@ protected:
 
 	bool CheckHasReachedFloor();
 
+	/**
+	 * 玩家当前是不是在「往墙下爬」。
+	 *
+	 * 为什么不能用 Velocity 判断：PhysClimb 末尾会把 Velocity 改写成
+	 * 「本帧真实位移 / DeltaTime」，只要胶囊被地面顶住，每帧算出来的只有
+	 * MaxClimbAcceleration * DeltaTime（60fps、300 时 ≈ 5 cm/s）就当场被清零，
+	 * 永远够不到 -10 这种阈值。Acceleration 是 CMC 每帧按输入算出来的
+	 * （ControlledCharacterMove -> ScaleInputAcceleration），碰撞挡住位移也不会清零。
+	 */
+	bool WantsToClimbDown() const;
+
 	void StopClimbing();
 
 	FQuat GetClimbRotation(float DeltaTime);
@@ -130,10 +141,10 @@ protected:
 	TArray<TEnumAsByte<EObjectTypeQuery>> ClimbableSurfaceTraceTypes;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Character Movement: Climbing")
-	float ClimbCapsuleTraceRadius = 50.f;
+	float ClimbCapsuleTraceRadius = 35.f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Character Movement: Climbing")
-	float ClimbCapsuleTraceHalfHeight = 72.f;
+	float ClimbCapsuleTraceHalfHeight = 50.f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Character Movement: Climbing")
 	float MaxBreakClimbDeceleration = 400.f;
@@ -156,17 +167,18 @@ protected:
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Character Movement: Climbing")
 	float ClimbDownLedgeTraceOffset = 100.f;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Character Movement: Climbing")
-	UAnimMontage* ClimbDownLedgeMontage;
+	/**
+	 * 判定「已经爬到地面」的距离（cm）：脚底到这个距离内的**可行走**地面就算到底、退出攀爬。
+	 *
+	 * 这个阈值必须小：太大 = 人还挂在墙上就被判成到底、提前掉下来；
+	 * 太小 = 已经站到地上也不判到底（会卡在攀爬模式里按向下没反应）。
+	 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Character Movement: Climbing", meta = (ClampMin = "0.0"))
+	float ClimbFloorReachedDistance = 10.f;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Character Movement: Climbing")
-	UAnimMontage* VaultMontage;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Character Movement: Climbing")
-	UAnimMontage* HopUpMontage;
-	
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Character Movement: Climbing")
-	UAnimMontage* HopDownMontage;
+	/** 打开后攀爬期间每帧打一行落地判定（屏幕 + 日志，同键原地刷新），用来查「为什么没退出攀爬」 */
+	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character Movement: Climbing|Debug")
+	bool bDebugClimb = false;
 
 public:
 	/** 当前攀爬墙面的法线（朝角色这一侧）。只在攀爬模式期间有效，其它时候是零向量 */
