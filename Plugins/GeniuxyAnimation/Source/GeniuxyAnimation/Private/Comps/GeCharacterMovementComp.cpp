@@ -10,7 +10,6 @@
 #include "Components/CapsuleComponent.h"
 #include "Comps/Locomotions/GeLocomotionComponent.h"
 #include "GameFramework/Character.h"
-#include "GeniuxyDebugHelper.h"
 #include "Kismet/KismetMathLibrary.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Tags/EventTags.h"
@@ -134,6 +133,15 @@ float UGeCharacterMovementComp::GetMaxBrakingDeceleration() const
 /**********************************************************************/
 /*                               Climb                                */
 /**********************************************************************/
+namespace
+{
+	/** 探针胶囊「中心」的前向偏移（cm）：加上探针半径就是抓墙距离（30 + 32 = 62cm）。 */
+	constexpr float ClimbTraceForwardOffset = 30.f;
+
+	/** 探针胶囊比身体小多少（cm）：放大只会带来穿透、蹭地面、抓侧后方，够得着交给上面的偏移。 */
+	constexpr float ClimbTraceCapsuleShrink = 2.f;
+}
+
 bool UGeCharacterMovementComp::IsClimbing() const
 {
 	return MovementMode == MOVE_Custom && CustomMovementMode == ECustomMovementMode::MOVE_Climb;
@@ -237,17 +245,13 @@ void UGeCharacterMovementComp::PhysClimb(float DeltaTime, int32 Iterations)
 
 bool UGeCharacterMovementComp::TraceClimbableSurfaces()
 {
-	const FVector StartOffset = UpdatedComponent->GetForwardVector() * 30.f;
+	const FVector StartOffset = UpdatedComponent->GetForwardVector() * ClimbTraceForwardOffset;
 	const FVector Start = UpdatedComponent->GetComponentLocation() + StartOffset;
 	const FVector End = Start + UpdatedComponent->GetForwardVector();
 
-	const TArray<FHitResult> HitResults = DoCapsuleTraceMultiByObject(Start, End);
+	const TArray<FHitResult> HitResults = DoClimbCapsuleTraceMulti(Start, End);
 
-	// 只留「爬得动」的面：ClimbableSurfaceTraceTypes 是按物体类型筛的，而墙和地通常都是 WorldStatic，
-	// 选不掉地面。探针胶囊比身体粗、半高通常也不小，人快落地时地面就会进结果；它的 Up 法线一混进
-	// ProcessClimbableSurfaceInfo 的平均值，CheckShouldStopClimbing 的夹角就会从 ~90° 掉到 ~45°
-	// （一面墙 + 一块地），人在离地还有一段距离时就被判成「贴的是可走地面」提前退出攀爬。
-	// 所以能走人的面（法线相对 Up 的坡度 ≤ 可走坡度）不算攀爬面。只影响攀爬结果，不影响碰撞。
+	// 兜底：就算有人把斜坡标成可攀爬，可走面也不算攀爬面（否则地面法线混进平均会让夹角骤降）。
 	const float WalkableZ = GetWalkableFloorZ();
 
 	ClimbableSurfacesTracedResults.Reset();
@@ -262,23 +266,10 @@ bool UGeCharacterMovementComp::TraceClimbableSurfaces()
 		ClimbableSurfacesTracedResults.Add(HitResult);
 	}
 
-	if (bDebugClimb && CharacterOwner && CharacterOwner->IsLocallyControlled())
-	{
-		Debug::Print(
-			FString::Printf(
-				TEXT("[Climb.Trace] 命中=%d 可爬=%d（差值就是被滤掉的可走面，比如地面）"),
-				HitResults.Num(),
-				ClimbableSurfacesTracedResults.Num()),
-			TEXT("Climb.Trace"),
-			0.f,
-			ClimbableSurfacesTracedResults.IsEmpty() ? FColor::Orange : FColor::Cyan);
-	}
-
 	return !ClimbableSurfacesTracedResults.IsEmpty();
 }
 
-FHitResult UGeCharacterMovementComp::TraceFromEyeHeight(
-	float TraceDistance, float TraceStartOffset, bool bShowDebugShape, bool bDrawPersistantShapes)
+FHitResult UGeCharacterMovementComp::TraceFromEyeHeight(float TraceDistance, float TraceStartOffset)
 {
 	const FVector ComponentLocation = UpdatedComponent->GetComponentLocation();
 	// 这里获取眼睛位置要用CharacterOwner->BaseEyeHeight
@@ -288,7 +279,7 @@ FHitResult UGeCharacterMovementComp::TraceFromEyeHeight(
 	const FVector Start = ComponentLocation + EyeHeightOffset;
 	const FVector End = Start + UpdatedComponent->GetForwardVector() * TraceDistance;
 
-	return DoLineTraceSingleByObject(Start, End, bShowDebugShape, bDrawPersistantShapes);
+	return DoClimbLineTraceSingle(Start, End);
 }
 
 void UGeCharacterMovementComp::ProcessClimbableSurfaceInfo()
@@ -298,8 +289,7 @@ void UGeCharacterMovementComp::ProcessClimbableSurfaceInfo()
 
 	if (ClimbableSurfacesTracedResults.IsEmpty()) return;
 
-	// 结果里只剩「可爬的面」了：地面/可走斜面在 TraceClimbableSurfaces 里就被滤掉了，
-	// 所以这里可以直接平均，不用再判法线。
+	// 结果里只剩可爬的面（地面已在 TraceClimbableSurfaces 滤掉），直接平均即可。
 	for (const FHitResult& TracedHitResult : ClimbableSurfacesTracedResults)
 	{
 		CurrentClimbableSurfaceLocation += TracedHitResult.ImpactPoint;
@@ -329,53 +319,30 @@ bool UGeCharacterMovementComp::CheckHasReachedFloor()
 {
 	if (!CharacterOwner || !UpdatedComponent) return false;
 
-	// 用 CMC 自己的落地检测，而不是拿探墙那根大胶囊去探地（那根本来就不是为地面调的）：
-	//   - FindFloor 走的是角色胶囊自己的碰撞通道，不挑 ClimbableSurfaceTraceTypes
-	//     （地面没配进那个数组的话，原来的写法永远探不到地）；
-	//   - IsWalkableFloor() 自带 WalkableFloorZ（默认 cos44.76°）的坡度判定，
-	//     不用再拿 FVector::Parallel（默认容差只有 1°，地面稍微斜一点就判不过）；
-	//   - GetDistanceToFloor() 量的是「脚底到地面」的真实距离，判断的才是脚下这块地。
+	// 用 CMC 自己的落地检测：走角色胶囊通道（不看攀爬通道）、自带可走坡度判定、
+	// 量的是脚底到地面的真实距离，比拿探墙胶囊探地准。
 	FFindFloorResult FloorResult;
 	FindFloor(UpdatedComponent->GetComponentLocation(), FloorResult, /*bCanUseCachedLocation=*/false);
 
 	const bool bFloorCloseEnough =
 		FloorResult.IsWalkableFloor() && FloorResult.GetDistanceToFloor() <= ClimbFloorReachedDistance;
 
-	// 脚下有地面还不够：起攀是「站在地上按空格」开始的，脚下本来就有地面，
-	// 不加「玩家在往下爬」这个条件，起攀那一帧就会把自己判成到底。
+	// 起攀时脚就在地上，所以必须再要求「玩家在往下爬」，否则起攀那一帧就判成到底。
 	const bool bWantsDown = WantsToClimbDown();
-
-	if (bDebugClimb && CharacterOwner->IsLocallyControlled())
-	{
-		Debug::Print(
-			FString::Printf(
-				TEXT("[Climb.Floor] 可行走地面=%d 地距=%.1f 想往下=%d 加速度Z=%.1f 速度Z=%.1f"),
-				FloorResult.IsWalkableFloor() ? 1 : 0,
-				FloorResult.GetDistanceToFloor(),
-				bWantsDown ? 1 : 0,
-				GetCurrentAcceleration().Z,
-				GetUnRotatedClimbVelocity().Z),
-			TEXT("Climb.Floor"),
-			0.f,
-			(bFloorCloseEnough && bWantsDown) ? FColor::Green : FColor::Cyan);
-	}
 
 	if (!bFloorCloseEnough)
 	{
 		return false;
 	}
 
-	// 玩家在往下爬，或者真的已经在往下滑了，都算到底
-	return bWantsDown || GetUnRotatedClimbVelocity().Z < -10.f;
+	return bWantsDown;
 }
 
 bool UGeCharacterMovementComp::WantsToClimbDown() const
 {
 	if (!UpdatedComponent) return false;
 
-	// 用 GetCurrentAcceleration() 而不是 Velocity / GetPendingInputVector()：
-	// Acceleration 是 CMC 每帧按输入算好的（PerformMovement 之前就填好），
-	// 被地面挡住位移也不会清零；PendingInputVector 会被消费成 0，和 tick 顺序绑在一起。
+	// 用 Acceleration 而不是 Velocity / PendingInputVector：前者被碰撞挡住也不会清零，后者会被消费成 0。
 	const FVector Accel = GetCurrentAcceleration();
 	if (Accel.IsNearlyZero()) return false;
 
@@ -466,33 +433,53 @@ bool UGeCharacterMovementComp::CheckHasReachedLedge()
 	return false;
 }
 
-TArray<FHitResult> UGeCharacterMovementComp::DoCapsuleTraceMultiByObject(
-	const FVector& Start, const FVector& End, bool bShowDebugShape, bool bDrawPersistantShapes)
+void UGeCharacterMovementComp::GetClimbTraceCapsuleSize(float& OutRadius, float& OutHalfHeight) const
+{
+	if (CharacterOwner && CharacterOwner->GetCapsuleComponent())
+	{
+		CharacterOwner->GetCapsuleComponent()->GetScaledCapsuleSize(OutRadius, OutHalfHeight);
+	}
+	else
+	{
+		OutRadius = 34.f;
+		OutHalfHeight = 50.f;
+	}
+
+	OutRadius = FMath::Max(1.f, OutRadius - ClimbTraceCapsuleShrink);
+	OutHalfHeight = FMath::Max(OutRadius, OutHalfHeight - ClimbTraceCapsuleShrink);
+}
+
+EDrawDebugTrace::Type UGeCharacterMovementComp::GetClimbDebugTraceType() const
+{
+	if (!bShowClimbDebugShape) return EDrawDebugTrace::None;
+
+	return bDrawPersistantClimbDebugShape ? EDrawDebugTrace::Persistent : EDrawDebugTrace::ForOneFrame;
+}
+
+ETraceTypeQuery UGeCharacterMovementComp::GetClimbTraceType() const
+{
+	// Kismet 的 trace 接口要 ETraceTypeQuery，这里按当前配置查表转换（属性里存的是 ECollisionChannel）
+	return UEngineTypes::ConvertToTraceType(ClimbableSurfaceCollisionChannel);
+}
+
+TArray<FHitResult> UGeCharacterMovementComp::DoClimbCapsuleTraceMulti(const FVector& Start, const FVector& End)
 {
 	TArray<FHitResult> OutCapsuleTraceHitResults;
 
-	EDrawDebugTrace::Type DebugTraceType = EDrawDebugTrace::None;
+	float TraceRadius = 0.f;
+	float TraceHalfHeight = 0.f;
+	GetClimbTraceCapsuleSize(TraceRadius, TraceHalfHeight);
 
-	if (bShowDebugShape)
-	{
-		DebugTraceType = EDrawDebugTrace::ForOneFrame;
-
-		if (bDrawPersistantShapes)
-		{
-			DebugTraceType = EDrawDebugTrace::Persistent;
-		}
-	}
-
-	UKismetSystemLibrary::CapsuleTraceMultiForObjects(
+	UKismetSystemLibrary::CapsuleTraceMulti(
 		this,
 		Start,
 		End,
-		ClimbCapsuleTraceRadius,
-		ClimbCapsuleTraceHalfHeight,
-		ClimbableSurfaceTraceTypes,
+		TraceRadius,
+		TraceHalfHeight,
+		GetClimbTraceType(),
 		false,
 		TArray<AActor*>(),
-		DebugTraceType,
+		GetClimbDebugTraceType(),
 		OutCapsuleTraceHitResults,
 		false
 	);
@@ -500,31 +487,42 @@ TArray<FHitResult> UGeCharacterMovementComp::DoCapsuleTraceMultiByObject(
 	return OutCapsuleTraceHitResults;
 }
 
-FHitResult UGeCharacterMovementComp::DoLineTraceSingleByObject(
-	const FVector& Start, const FVector& End, bool bShowDebugShape, bool bDrawPersistantShapes)
+FHitResult UGeCharacterMovementComp::DoClimbLineTraceSingle(const FVector& Start, const FVector& End)
 {
 	FHitResult OutHit;
 
-	EDrawDebugTrace::Type DebugTraceType = EDrawDebugTrace::None;
+	UKismetSystemLibrary::LineTraceSingle(
+		this,
+		Start,
+		End,
+		GetClimbTraceType(),
+		false,
+		TArray<AActor*>(),
+		GetClimbDebugTraceType(),
+		OutHit,
+		false
+	);
 
-	if (bShowDebugShape)
-	{
-		DebugTraceType = EDrawDebugTrace::ForOneFrame;
+	return OutHit;
+}
 
-		if (bDrawPersistantShapes)
-		{
-			DebugTraceType = EDrawDebugTrace::Persistent;
-		}
-	}
+FHitResult UGeCharacterMovementComp::DoLineTraceSingleByObject(const FVector& Start, const FVector& End)
+{
+	FHitResult OutHit;
+
+	// 只给"找脚下地面"用，所以按物体类型查 WorldStatic，跟可不可爬无关
+	static const TArray<TEnumAsByte<EObjectTypeQuery>> FloorObjectTypes = {
+		UEngineTypes::ConvertToObjectType(ECC_WorldStatic)
+	};
 
 	UKismetSystemLibrary::LineTraceSingleForObjects(
 		this,
 		Start,
 		End,
-		ClimbableSurfaceTraceTypes,
+		FloorObjectTypes,
 		false,
 		TArray<AActor*>(),
-		DebugTraceType,
+		GetClimbDebugTraceType(),
 		OutHit,
 		false
 	);

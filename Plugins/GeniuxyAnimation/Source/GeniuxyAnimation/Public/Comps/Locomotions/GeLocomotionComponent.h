@@ -131,6 +131,10 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "Geniuxy|Swim|Debug")
 	bool bDebugSwimBrake = false;
 
+	/** 打开后每次模式变化打一行：有没有 Climb 这行，就分清了「没进」和「进了又被退」 */
+	UPROPERTY(EditAnywhere, Category = "Geniuxy|Mode|Debug")
+	bool bDebugModeChange = false;
+
 private:
 	/** 每帧按浸没深度 + 下潜 tag 决定浮力；只有 Swim 模式才开 tick */
 	void UpdateSwimBuoyancy();

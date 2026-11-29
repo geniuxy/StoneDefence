@@ -6,7 +6,11 @@
 #include "GameplayTagContainer.h"
 #include "Abilities/GameplayAbilityTypes.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Kismet/KismetSystemLibrary.h"
 #include "GeCharacterMovementComp.generated.h"
+
+/** 可攀爬表面用的自定义通道（在 Config/DefaultEngine.ini 里定义为 "Climbable"）。墙对它 Block 即可攀爬 */
+#define ECC_Climbable ECC_GameTraceChannel1
 
 class UAbilitySystemComponent;
 
@@ -79,12 +83,7 @@ public:
 
 	bool TraceClimbableSurfaces();
 
-	FHitResult TraceFromEyeHeight(
-		float TraceDistance,
-		float TraceStartOffset = 0.f,
-		bool bShowDebugShape = false,
-		bool bDrawPersistantShapes = false
-	);
+	FHitResult TraceFromEyeHeight(float TraceDistance, float TraceStartOffset = 0.f);
 
 protected:
 	virtual void PhysClimb(float DeltaTime, int32 Iterations);
@@ -95,15 +94,7 @@ protected:
 
 	bool CheckHasReachedFloor();
 
-	/**
-	 * 玩家当前是不是在「往墙下爬」。
-	 *
-	 * 为什么不能用 Velocity 判断：PhysClimb 末尾会把 Velocity 改写成
-	 * 「本帧真实位移 / DeltaTime」，只要胶囊被地面顶住，每帧算出来的只有
-	 * MaxClimbAcceleration * DeltaTime（60fps、300 时 ≈ 5 cm/s）就当场被清零，
-	 * 永远够不到 -10 这种阈值。Acceleration 是 CMC 每帧按输入算出来的
-	 * （ControlledCharacterMove -> ScaleInputAcceleration），碰撞挡住位移也不会清零。
-	 */
+	/** 玩家是否在往下爬。不用 Velocity：贴地时 PhysClimb 每帧会把速度改写清零，永远测不到。 */
 	bool WantsToClimbDown() const;
 
 	void StopClimbing();
@@ -116,19 +107,23 @@ protected:
 
 	bool CheckHasReachedLedge();
 
-	TArray<FHitResult> DoCapsuleTraceMultiByObject(
-		const FVector& Start,
-		const FVector& End,
-		bool bShowDebugShape = false,
-		bool bDrawPersistantShapes = false
-	);
+	/** 取探墙胶囊的尺寸：跟随角色自身胶囊（攀爬中半高会被改成 50），比身体小一点点 */
+	void GetClimbTraceCapsuleSize(float& OutRadius, float& OutHalfHeight) const;
 
-	FHitResult DoLineTraceSingleByObject(
-		const FVector& Start,
-		const FVector& End,
-		bool bShowDebugShape = false,
-		bool bDrawPersistantShapes = false
-	);
+	/** 三个 trace 共用的调试绘制模式，由下面两个开关决定 */
+	EDrawDebugTrace::Type GetClimbDebugTraceType() const;
+
+	/** 把 ClimbableSurfaceCollisionChannel 转成 Kismet trace 要的 ETraceTypeQuery */
+	ETraceTypeQuery GetClimbTraceType() const;
+
+	/** 探墙：走 ClimbableSurfaceCollisionChannel，只有标记过的表面才算可攀爬 */
+	TArray<FHitResult> DoClimbCapsuleTraceMulti(const FVector& Start, const FVector& End);
+
+	/** 找墙/找顶：同样走 ClimbableSurfaceCollisionChannel */
+	FHitResult DoClimbLineTraceSingle(const FVector& Start, const FVector& End);
+
+	/** 找地面：按物体类型（WorldStatic）查，和「可不可爬」无关 */
+	FHitResult DoLineTraceSingleByObject(const FVector& Start, const FVector& End);
 
 protected:
 	TArray<FHitResult> ClimbableSurfacesTracedResults;
@@ -137,14 +132,12 @@ protected:
 	FVector CurrentClimbableSurfaceNormal;
 
 protected:
+	/**
+	 * 探墙/找墙用的通道（默认 ECC_Climbable）：墙设 Block，其它保持 Ignore。
+	 * 调用 trace 时用 UEngineTypes::ConvertToTraceType 转成 Trace 类型，不用关心 TraceTypeQuery 序号。
+	 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Character Movement: Climbing")
-	TArray<TEnumAsByte<EObjectTypeQuery>> ClimbableSurfaceTraceTypes;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Character Movement: Climbing")
-	float ClimbCapsuleTraceRadius = 35.f;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Character Movement: Climbing")
-	float ClimbCapsuleTraceHalfHeight = 50.f;
+	TEnumAsByte<ECollisionChannel> ClimbableSurfaceCollisionChannel = ECC_Climbable;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Character Movement: Climbing")
 	float MaxBreakClimbDeceleration = 400.f;
@@ -156,29 +149,22 @@ protected:
 	float MaxClimbAcceleration = 300.f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Character Movement: Climbing")
-	UAnimMontage* IdleToClimbMontage;
+	float ClimbDownWalkableSurfaceTraceOffset = 20.f;
 
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Character Movement: Climbing")
-	UAnimMontage* ClimbToTopMontage;
+	float ClimbDownLedgeTraceOffset = 40.f;
 
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Character Movement: Climbing")
-	float ClimbDownWalkableSurfaceTraceOffset = 50.f;
-
-	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Character Movement: Climbing")
-	float ClimbDownLedgeTraceOffset = 100.f;
-
-	/**
-	 * 判定「已经爬到地面」的距离（cm）：脚底到这个距离内的**可行走**地面就算到底、退出攀爬。
-	 *
-	 * 这个阈值必须小：太大 = 人还挂在墙上就被判成到底、提前掉下来；
-	 * 太小 = 已经站到地上也不判到底（会卡在攀爬模式里按向下没反应）。
-	 */
+	/** 脚底到这个距离（cm）内有可行走地面就算到底。太大=还在墙上就掉下去，太小=站在地上也不判到底。 */
 	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Character Movement: Climbing", meta = (ClampMin = "0.0"))
 	float ClimbFloorReachedDistance = 10.f;
 
-	/** 打开后攀爬期间每帧打一行落地判定（屏幕 + 日志，同键原地刷新），用来查「为什么没退出攀爬」 */
-	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category = "Character Movement: Climbing|Debug")
-	bool bDebugClimb = false;
+	/** 攀爬的三个 trace（探墙 / 找墙 / 找地面）是否画出调试形状 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Character Movement: Climbing|Debug")
+	bool bShowClimbDebugShape = false;
+
+	/** 调试形状是否常驻；关掉时只画一帧 */
+	UPROPERTY(EditDefaultsOnly, BlueprintReadOnly, Category = "Character Movement: Climbing|Debug")
+	bool bDrawPersistantClimbDebugShape = false;
 
 public:
 	/** 当前攀爬墙面的法线（朝角色这一侧）。只在攀爬模式期间有效，其它时候是零向量 */

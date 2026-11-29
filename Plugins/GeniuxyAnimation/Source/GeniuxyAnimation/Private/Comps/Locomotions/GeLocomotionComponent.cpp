@@ -261,6 +261,23 @@ void UGeLocomotionComponent::ChangeModeInternal(EGeLocomotionMode InNewMode, boo
 	PreviousMode = Mode;
 	Mode = InNewMode;
 
+	if (bDebugModeChange && OwnerCharacter && (OwnerCharacter->HasAuthority() || OwnerCharacter->IsLocallyControlled()))
+	{
+		const TCHAR* RoleText = OwnerCharacter->HasAuthority()
+			? (OwnerCharacter->IsLocallyControlled() ? TEXT("本地+权限") : TEXT("服务器"))
+			: TEXT("客户端");
+
+		const UEnum* ModeEnum = StaticEnum<EGeLocomotionMode>();
+		const FString OldName = ModeEnum ? ModeEnum->GetNameStringByValue(static_cast<int64>(OldMode)) : TEXT("?");
+		const FString NewName = ModeEnum ? ModeEnum->GetNameStringByValue(static_cast<int64>(Mode)) : TEXT("?");
+
+		Debug::Print(
+			FString::Printf(TEXT("[Loco.Mode] (%s) %s → %s"), RoleText, *OldName, *NewName),
+			TEXT("Loco.Mode"),
+			4.f,
+			(Mode == EGeLocomotionMode::Climb) ? FColor::Green : FColor::Cyan);
+	}
+
 	if (ShouldDriveMovement())
 	{
 		ApplyMovementMode(Mode);
