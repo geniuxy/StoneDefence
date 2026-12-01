@@ -5,6 +5,7 @@
 
 #if WITH_EDITOR
 #include "Abilities/GameplayAbility.h"
+#include "InputAction.h"
 #include "UObject/UnrealType.h"
 
 namespace
@@ -117,6 +118,54 @@ EDataValidationResult UPA_AbilitySystemGenerics::IsDataValid(FDataValidationCont
 	}
 
 	const UEnum* InputIDEnum = StaticEnum<EAbilityInputID>();
+
+	auto GetInputIDName = [InputIDEnum](EAbilityInputID InInputID)
+	{
+		return InputIDEnum
+			       ? InputIDEnum->GetNameStringByValue(static_cast<int64>(InInputID))
+			       : FString::FromInt(static_cast<int32>(InInputID));
+	};
+
+	// 输入表：一个 IA 只能喂一个 InputID。两个 InputID 都绑它，按一下会同时喂两个能力槽。
+	TMap<UInputAction*, EAbilityInputID> InputIDByAction;
+	for (const FGeAbilityInputEntry& InputEntry : GameplayAbilityInputActions)
+	{
+		TSet<UInputAction*> SeenActions;
+
+		for (UInputAction* InputAction : InputEntry.InputActions)
+		{
+			if (!InputAction)
+			{
+				Context.AddWarning(FText::FromString(FString::Printf(
+					TEXT("[%s] InputID %s 的输入列表里有空元素，绑定时会跳过。"),
+					*GetName(), *GetInputIDName(InputEntry.InputID))));
+				continue;
+			}
+
+			if (SeenActions.Contains(InputAction))
+			{
+				Context.AddWarning(FText::FromString(FString::Printf(
+					TEXT("[%s] InputID %s 上重复配了 %s，绑定时会去重。"),
+					*GetName(), *GetInputIDName(InputEntry.InputID), *InputAction->GetName())));
+				continue;
+			}
+			SeenActions.Add(InputAction);
+
+			const EAbilityInputID* ExistingInputID = InputIDByAction.Find(InputAction);
+			if (!ExistingInputID)
+			{
+				InputIDByAction.Add(InputAction, InputEntry.InputID);
+			}
+			else if (*ExistingInputID != InputEntry.InputID)
+			{
+				Context.AddError(FText::FromString(FString::Printf(
+					TEXT("[%s] %s 同时配给了 InputID %s 和 %s，按一下会同时喂两个能力槽。"),
+					*GetName(), *InputAction->GetName(),
+					*GetInputIDName(*ExistingInputID), *GetInputIDName(InputEntry.InputID))));
+				Result = EDataValidationResult::Invalid;
+			}
+		}
+	}
 
 	for (const TPair<EAbilityInputID, TArray<FString>>& Pair : SignaturesByInput)
 	{

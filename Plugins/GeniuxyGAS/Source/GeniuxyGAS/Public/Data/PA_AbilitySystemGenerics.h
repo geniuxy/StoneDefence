@@ -1,4 +1,4 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
+// Fill out your copyright notice in the Description page of Project Settings.
 
 #pragma once
 
@@ -50,8 +50,8 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category="Base Stats")
 	UDataTable* BaseStatDataTable;
 
-	UPROPERTY(EditDefaultsOnly, Category="Input")
-	TMap<EAbilityInputID, UInputAction*> GameplayAbilityInputActions;
+	UPROPERTY(EditDefaultsOnly, Category="Input", meta = (TitleProperty = "{InputID}"))
+	TArray<FGeAbilityInputEntry> GameplayAbilityInputActions;
 
 	UPROPERTY(EditDefaultsOnly, Category="Input")
 	UInputMappingContext* GameplayInputMappingContext;
@@ -74,7 +74,7 @@ public:
 	}
 
 	FORCEINLINE UInputMappingContext* GetGameplayInputMappingContext() const { return GameplayInputMappingContext; }
-	FORCEINLINE const TMap<EAbilityInputID, UInputAction*>& GetGameplayAbilityInputActions() const
+	FORCEINLINE const TArray<FGeAbilityInputEntry>& GetGameplayAbilityInputActions() const
 	{
 		return GameplayAbilityInputActions;
 	}

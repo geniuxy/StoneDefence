@@ -70,6 +70,12 @@ void ASdCharacterHeroBase::PawnClientRestart()
 {
 	Super::PawnClientRestart();
 
+	// 补一次：组件 BeginPlay 时还没拿到 PlayerController，模式在那之后才切的话也不会漏
+	if (LocomotionComp)
+	{
+		LocomotionComp->ApplyCurrentModeInputMapping();
+	}
+
 	APlayerController* OwningPlayerController = GetController<APlayerController>();
 	if (!OwningPlayerController) return;
 
@@ -107,6 +113,10 @@ void ASdCharacterHeroBase::SetupPlayerInputComponent(UInputComponent* PlayerInpu
 		EnhancedInputComponent->BindAction(
 			JumpInputAction, ETriggerEvent::Started, this, &ThisClass::HandleJumpInput
 		);
+		// 上浮是「按住持续」，和跳跃的 Started 语义不同，所以同一条 IA 再绑一条 Triggered
+		EnhancedInputComponent->BindAction(
+			JumpInputAction, ETriggerEvent::Triggered, this, &ThisClass::HandleSwimAscendInput
+		);
 		EnhancedInputComponent->BindAction(
 			LookInputAction, ETriggerEvent::Triggered, this, &ThisClass::HandleLookInput
 		);
@@ -114,23 +124,31 @@ void ASdCharacterHeroBase::SetupPlayerInputComponent(UInputComponent* PlayerInpu
 			MoveInputAction, ETriggerEvent::Triggered, this, &ThisClass::HandleMoveInput
 		);
 
-		for (const TPair<EAbilityInputID, UInputAction*>& InputActionPair :
-		     AbilitySystemComp->GetGameplayAbilityInputActions())
+		for (const FGeAbilityInputEntry& InputEntry : AbilitySystemComp->GetGameplayAbilityInputActions())
 		{
-			EnhancedInputComponent->BindAction(
-				InputActionPair.Value, ETriggerEvent::Started, this,
-				&ThisClass::HandleAbilityInput, InputActionPair.Key
-			);
-			// 释放 / 取消也必须绑，否则 AbilityLocalInputReleased 永远不会被调用，
-			// WaitInputRelease 之类的 Task 就永远等不到回调。
-			EnhancedInputComponent->BindAction(
-				InputActionPair.Value, ETriggerEvent::Completed, this,
-				&ThisClass::HandleAbilityInput, InputActionPair.Key
-			);
-			EnhancedInputComponent->BindAction(
-				InputActionPair.Value, ETriggerEvent::Canceled, this,
-				&ThisClass::HandleAbilityInput, InputActionPair.Key
-			);
+			// 同一个 IA 在同一 InputID 下配重了会绑两次，按住计数就永远配不平，这里先去重
+			TSet<UInputAction*> BoundInputActions;
+
+			for (UInputAction* InputAction : InputEntry.InputActions)
+			{
+				if (!InputAction || BoundInputActions.Contains(InputAction)) continue;
+				BoundInputActions.Add(InputAction);
+
+				EnhancedInputComponent->BindAction(
+					InputAction, ETriggerEvent::Started, this,
+					&ThisClass::HandleAbilityInput, InputEntry.InputID
+				);
+				// 释放 / 取消也必须绑，否则 AbilityLocalInputReleased 永远不会被调用，
+				// WaitInputRelease 之类的 Task 就永远等不到回调。
+				EnhancedInputComponent->BindAction(
+					InputAction, ETriggerEvent::Completed, this,
+					&ThisClass::HandleAbilityInput, InputEntry.InputID
+				);
+				EnhancedInputComponent->BindAction(
+					InputAction, ETriggerEvent::Canceled, this,
+					&ThisClass::HandleAbilityInput, InputEntry.InputID
+				);
+			}
 		}
 	}
 }
@@ -168,14 +186,11 @@ void ASdCharacterHeroBase::HandleLookInput(const FInputActionValue& InputActionV
 
 void ASdCharacterHeroBase::HandleJumpInput()
 {
-	// 游泳里空格 = 上浮：持续往角色加向上的移动输入（和 GA_Swim_Dive 加向下输入对称）。
-	// 不走 ACharacter::Jump()：游泳时的 Jump 走的是引擎的「出水跳」逻辑，会把
-	// MOVE_Swimming 打断成 MOVE_Falling，人会被直接弹到岸上而不是浮到水面。
+	// 游泳里的空格是「上浮」，由 HandleSwimAscendInput 单独处理；这里只管按下这一刻的跳跃/攀爬
 	if (const UGeLocomotionComponent* LocoComp = GetLocomotionComponent())
 	{
 		if (LocoComp->IsInMode(EGeLocomotionMode::Swim))
 		{
-			AddMovementInput(FVector::UpVector, 1.f);
 			return;
 		}
 
@@ -197,6 +212,20 @@ void ASdCharacterHeroBase::HandleJumpInput()
 
 	// 面前没有可攀的墙 / 能力没授予 / 被 ActivationBlockedTags 挡住：正常跳
 	Jump();
+}
+
+void ASdCharacterHeroBase::HandleSwimAscendInput()
+{
+	const UGeLocomotionComponent* LocoComp = GetLocomotionComponent();
+	if (!LocoComp || !LocoComp->IsInMode(EGeLocomotionMode::Swim))
+	{
+		return;
+	}
+
+	// 按住期间每帧补一次向上输入（IA_Jump 没配 Trigger，Triggered 每帧都会来），
+	// 和 GA_Swim_Dive 加向下输入对称。不走 Jump()：游泳时的 Jump 走的是引擎的「出水跳」
+	// 逻辑，会把 MOVE_Swimming 打断成 MOVE_Falling，人被直接弹到岸上而不是浮到水面。
+	AddMovementInput(FVector::UpVector, 1.f);
 }
 
 void ASdCharacterHeroBase::HandleMoveInput(const FInputActionValue& InputActionValue)
@@ -242,7 +271,8 @@ void ASdCharacterHeroBase::HandleMoveInput(const FInputActionValue& InputActionV
 
 void ASdCharacterHeroBase::HandleAbilityInput(const FInputActionValue& InputActionValue, EAbilityInputID InputID)
 {
-	bool bPressed = InputActionValue.Get<bool>();
+	const bool bPressed = InputActionValue.Get<bool>();
+	int32& HeldCount = HeldAbilityInputCounts.FindOrAdd(InputID);
 
 	// if (bPressed && bIsLearnAbilityLeaderPressedDown)
 	// {
@@ -252,9 +282,23 @@ void ASdCharacterHeroBase::HandleAbilityInput(const FInputActionValue& InputActi
 
 	if (bPressed)
 	{
-		GetAbilitySystemComponent()->AbilityLocalInputPressed((int32)InputID);
+		++HeldCount;
+		if (HeldCount == 1)
+		{
+			GetAbilitySystemComponent()->AbilityLocalInputPressed((int32)InputID);
+		}
+		return;
 	}
-	else
+
+	// 没记过按下就忽略这次松开（切模式拆 IMC 时可能收到一次没有 Started 配对的取消）
+	if (HeldCount <= 0)
+	{
+		HeldCount = 0;
+		return;
+	}
+
+	--HeldCount;
+	if (HeldCount == 0)
 	{
 		GetAbilitySystemComponent()->AbilityLocalInputReleased((int32)InputID);
 	}

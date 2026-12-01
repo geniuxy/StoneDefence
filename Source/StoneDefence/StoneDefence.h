@@ -4,5 +4,3 @@
 
 #include "CoreMinimal.h"
 
-#define ECC_Climbable ECollisionChannel::ECC_GameTraceChannel1
-

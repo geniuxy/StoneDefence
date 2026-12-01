@@ -66,10 +66,10 @@ UInputMappingContext* UGeAbilitySystemComponent::GetInputMappingContext() const
 	return AbilitySystemGenerics ? AbilitySystemGenerics->GetGameplayInputMappingContext() : nullptr;
 }
 
-const TMap<EAbilityInputID, UInputAction*>& UGeAbilitySystemComponent::GetGameplayAbilityInputActions() const
+const TArray<FGeAbilityInputEntry>& UGeAbilitySystemComponent::GetGameplayAbilityInputActions() const
 {
 	// 没配 PA 时返回一个静态空表：调用方（角色的绑定循环）不用再判空
-	static const TMap<EAbilityInputID, UInputAction*> EmptyInputActions;
+	static const TArray<FGeAbilityInputEntry> EmptyInputActions;
 	return AbilitySystemGenerics ? AbilitySystemGenerics->GetGameplayAbilityInputActions() : EmptyInputActions;
 }
 

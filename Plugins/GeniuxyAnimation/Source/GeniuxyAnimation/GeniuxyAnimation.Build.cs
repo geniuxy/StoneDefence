@@ -40,6 +40,8 @@ public class GeniuxyAnimation : ModuleRules
 				"SlateCore",
 				"GameplayAbilities",
 				"GameplayTags",
+				// LocomotionComp 按移动模式挂/拆 InputMappingContext
+				"EnhancedInput",
 				"GeniuxyCommon",
 				"SimpleAdvancedAnimation",
 				// ... add private dependencies that you statically link with here ...	

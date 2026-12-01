@@ -30,7 +30,7 @@ public:
 	void AuthApplyGameplayEffect(TSubclassOf<UGameplayEffect> GameplayEffect, int Level = 1);
 
 	UInputMappingContext* GetInputMappingContext() const;
-	const TMap<EAbilityInputID, UInputAction*>& GetGameplayAbilityInputActions() const;
+	const TArray<FGeAbilityInputEntry>& GetGameplayAbilityInputActions() const;
 
 protected:
 	virtual void BeginPlay() override;

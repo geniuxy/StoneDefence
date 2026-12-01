@@ -5,9 +5,13 @@
 
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
+#include "Engine/LocalPlayer.h"
+#include "EnhancedInputSubsystems.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameFramework/PlayerController.h"
 #include "GeniuxyDebugHelper.h"
+#include "InputMappingContext.h"
 #include "Tags/StatsTags.h"
 
 UGeLocomotionComponent::UGeLocomotionComponent()
@@ -41,6 +45,12 @@ void UGeLocomotionComponent::BeginPlay()
 
 void UGeLocomotionComponent::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	// 换人时新 Pawn 已经接管并挂好键位，这里再拆会把同一份 context 拆掉（AppliedInputContexts 没有引用计数）。
+	if (OwnerCharacter && OwnerCharacter->IsLocallyControlled())
+	{
+		RemoveModeInputMapping();
+	}
+
 	UnbindAbilitySystemTags();
 
 	Super::EndPlay(EndPlayReason);
@@ -297,6 +307,8 @@ void UGeLocomotionComponent::ChangeModeInternal(EGeLocomotionMode InNewMode, boo
 	}
 
 	BroadcastModeChanged(OldMode);
+
+	ApplyCurrentModeInputMapping();
 }
 
 void UGeLocomotionComponent::BroadcastModeChanged(EGeLocomotionMode InOldMode)
@@ -323,6 +335,91 @@ void UGeLocomotionComponent::RefreshModeFromTags()
 	}
 
 	SetMode(DesiredMode);
+}
+
+/**********************************************************************/
+/*                               Input                                */
+/**********************************************************************/
+UEnhancedInputLocalPlayerSubsystem* UGeLocomotionComponent::GetLocalInputSubsystem() const
+{
+	// 只有本地控制端才有 LocalPlayer：服务器 / 模拟端没得挂，也不该挂
+	if (!OwnerCharacter || !OwnerCharacter->IsLocallyControlled())
+	{
+		return nullptr;
+	}
+
+	const APlayerController* OwningPlayerController = Cast<APlayerController>(OwnerCharacter->GetController());
+	ULocalPlayer* LocalPlayer = OwningPlayerController ? OwningPlayerController->GetLocalPlayer() : nullptr;
+	return LocalPlayer ? LocalPlayer->GetSubsystem<UEnhancedInputLocalPlayerSubsystem>() : nullptr;
+}
+
+void UGeLocomotionComponent::RemoveModeInputMapping()
+{
+	UEnhancedInputLocalPlayerSubsystem* InputSubsystem = CachedInputSubsystem.Get();
+	if (!InputSubsystem)
+	{
+		InputSubsystem = GetLocalInputSubsystem();
+	}
+
+	if (!InputSubsystem)
+	{
+		return;
+	}
+
+	for (const FGeLocomotionInputMapping& Entry : ModeInputMappings)
+	{
+		if (Entry.MappingContext)
+		{
+			FModifyContextOptions ModifyOptions;
+			ModifyOptions.bIgnoreAllPressedKeysUntilRelease = false;
+			InputSubsystem->RemoveMappingContext(Entry.MappingContext, ModifyOptions);
+		}
+	}
+
+	CachedInputSubsystem.Reset();
+}
+
+void UGeLocomotionComponent::ApplyCurrentModeInputMapping()
+{
+	// 每次重挂都先拆干净配置里的所有 context（不分模式）：换人后旧 Pawn 可能没拆成功，
+	// 只拆「自己这次加过的」会漏。拆完再按当前模式加，结果只取决于最后一次调用。
+	RemoveModeInputMapping();
+
+	UEnhancedInputLocalPlayerSubsystem* InputSubsystem = GetLocalInputSubsystem();
+	if (!InputSubsystem)
+	{
+		return;
+	}
+
+	CachedInputSubsystem = InputSubsystem;
+
+	// 切模式时玩家往往正按着键：默认的 bIgnoreAllPressedKeysUntilRelease=true 会让
+	// 重建后按住的布尔键失效到松手为止，这里必须关掉。
+	FModifyContextOptions ModifyOptions;
+	ModifyOptions.bIgnoreAllPressedKeysUntilRelease = false;
+
+	int32 AppliedCount = 0;
+	for (const FGeLocomotionInputMapping& Entry : ModeInputMappings)
+	{
+		if (Entry.Mode != Mode || !Entry.MappingContext)
+		{
+			continue;
+		}
+
+		InputSubsystem->AddMappingContext(Entry.MappingContext, Entry.Priority, ModifyOptions);
+		++AppliedCount;
+	}
+
+	if (bDebugModeChange && OwnerCharacter && OwnerCharacter->IsLocallyControlled())
+	{
+		const UEnum* ModeEnum = StaticEnum<EGeLocomotionMode>();
+		Debug::Print(
+			FString::Printf(
+				TEXT("[Loco.Input] %s → 挂 %d 条键位"),
+				ModeEnum ? *ModeEnum->GetNameStringByValue(static_cast<int64>(Mode)) : TEXT("?"),
+				AppliedCount),
+			TEXT("Loco.Input"), 4.f, AppliedCount > 0 ? FColor::Cyan : FColor::Yellow);
+	}
 }
 
 /**********************************************************************/

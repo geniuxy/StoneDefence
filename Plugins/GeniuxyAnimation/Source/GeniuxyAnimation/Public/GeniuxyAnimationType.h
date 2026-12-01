@@ -52,3 +52,27 @@ namespace ECustomMovementMode
 		MOVE_Climb UMETA(DisplayName = "Climb Mode")
 	};
 }
+
+class UInputMappingContext;
+
+/**
+ * 某个移动模式专用的键位方案（由 UGeLocomotionComponent 在切模式时挂上/拆掉）。
+ *
+ * 允许同一模式配多条，是为了把「模式基础键位」和「临时/实验性键位」分开：
+ * 拆的时候成组拆，不用为了加一个键去动共用资产。
+ */
+USTRUCT(BlueprintType)
+struct FGeLocomotionInputMapping
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditDefaultsOnly, Category="Geniuxy|Input")
+	EGeLocomotionMode Mode = EGeLocomotionMode::Ground;
+
+	UPROPERTY(EditDefaultsOnly, Category="Geniuxy|Input")
+	UInputMappingContext* MappingContext = nullptr;
+
+	/** 越大越优先（Enhanced Input 按优先级排映射表）。基础键位是 0，模式键位默认压在它上面 */
+	UPROPERTY(EditDefaultsOnly, Category="Geniuxy|Input")
+	int32 Priority = 1;
+};

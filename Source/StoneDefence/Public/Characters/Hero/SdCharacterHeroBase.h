@@ -91,10 +91,20 @@ private:
 	void HandleLookInput(const FInputActionValue& InputActionValue);
 	void HandleMoveInput(const FInputActionValue& InputActionValue);
 
-	/** 空格：地面上是跳跃，游泳里是上浮（不再直接绑 ACharacter::Jump） */
+	/** 空格按下：地面/空中的跳跃 + 攀爬入口（游泳里的上浮不在这里） */
 	void HandleJumpInput();
 
+	/** 空格按住：游泳里的上浮（Ascend），和 GA_Swim_Dive 的下潜对称 */
+	void HandleSwimAscendInput();
+
 	void HandleAbilityInput(const FInputActionValue& InputActionValue, EAbilityInputID InputID);
+
+	/**
+	 * 每个 InputID 上当前被按住的 IA 个数。
+	 * 一个 InputID 可以挂多个 IA（不同模式 IMC 用不同的键喂同一个能力槽），
+	 * 只在 0→1 转发 Pressed、1→0 转发 Released，否则按住两个键时能力会被提前结束。
+	 */
+	TMap<EAbilityInputID, int32> HeldAbilityInputCounts;
 
 	/**********************************************************************/
 	/*                          Face Sculpting                            */

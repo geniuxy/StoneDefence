@@ -10,6 +10,7 @@
 
 class UCharacterMovementComponent;
 class UAbilitySystemComponent;
+class UEnhancedInputLocalPlayerSubsystem;
 
 /** 模式变化（蓝图侧） */
 DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(
@@ -252,4 +253,31 @@ public:
 	bool IsFlyingFast() const { return bFlyFastTagActive; }
 	UFUNCTION(BlueprintPure, Category = "Geniuxy|Locomotion")
 	bool IsSwimmingFast() const { return bSwimFastTagActive; }
+
+	/**********************************************************************/
+	/*                               Input                                */
+	/**********************************************************************/
+public:
+	/** 按当前模式重挂键位方案；只对本地控制端生效，其它端没有 LocalPlayer 直接返回。 */
+	UFUNCTION(BlueprintCallable, Category = "Geniuxy|Locomotion")
+	void ApplyCurrentModeInputMapping();
+
+protected:
+	/**
+	 * 进入某模式时叠加的 InputMappingContext。
+	 * 只放该模式独有的键：通用键（移动/视角/跳跃）留在基础 IMC，
+	 * 同一个 IA 在两套上下文里都映射会触发两次。
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Geniuxy|Input")
+	TArray<FGeLocomotionInputMapping> ModeInputMappings;
+
+private:
+	/** 拿本地控制的输入子系统；服务器 / 模拟端返回 nullptr */
+	UEnhancedInputLocalPlayerSubsystem* GetLocalInputSubsystem() const;
+
+	/** 拆掉配置里出现过的所有 context（不区分当前模式），保证重挂时干净 */
+	void RemoveModeInputMapping();
+
+	/** 上次拿到的输入子系统：EndPlay 时控制器可能已经被摘掉，用它兜底 */
+	TWeakObjectPtr<UEnhancedInputLocalPlayerSubsystem> CachedInputSubsystem;
 };

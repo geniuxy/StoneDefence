@@ -1,4 +1,4 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
+// Fill out your copyright notice in the Description page of Project Settings.
 
 #pragma once
 
@@ -6,6 +6,7 @@
 #include "GeniuxyGASType.generated.h"
 
 class UGameplayAbility;
+class UInputAction;
 
 UENUM(BlueprintType)
 enum class EAbilityInputID : uint8
@@ -67,6 +68,28 @@ struct FGeAbilitySpecEntry
 	 */
 	UPROPERTY(EditDefaultsOnly, Category = "Ability")
 	FString EditorComment;
+};
+
+/**
+ * 一个能力输入槽的键位：InputID + 这个槽上的所有 InputAction。
+ *
+ * 为什么不用 TMap<EAbilityInputID, TArray<UInputAction*>>：UHT 不允许 TArray 做 TMap 的值
+ * （map 值类型没有 CanBeContainerValue），所以拆成结构体数组，顺带和 CommonAbilities 一个写法。
+ *
+ * 为什么一个槽要挂多个 IA：不同移动模式的 IMC 可以用不同的键喂同一个 InputID，
+ * 能力那边仍按 Tag 门控二选一。注意**所有模式会用到的 IA 都必须在这里列全** ——
+ * 绑定只在 SetupPlayerInputComponent 里做一次，IMC 只决定哪几个键现在有效。
+ */
+USTRUCT(BlueprintType)
+struct FGeAbilityInputEntry
+{
+	GENERATED_BODY()
+
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	EAbilityInputID InputID = EAbilityInputID::None;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Input")
+	TArray<UInputAction*> InputActions;
 };
 
 /**
