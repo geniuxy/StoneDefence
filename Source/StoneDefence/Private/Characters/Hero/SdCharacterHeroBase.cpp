@@ -113,10 +113,6 @@ void ASdCharacterHeroBase::SetupPlayerInputComponent(UInputComponent* PlayerInpu
 		EnhancedInputComponent->BindAction(
 			JumpInputAction, ETriggerEvent::Started, this, &ThisClass::HandleJumpInput
 		);
-		// 上浮是「按住持续」，和跳跃的 Started 语义不同，所以同一条 IA 再绑一条 Triggered
-		EnhancedInputComponent->BindAction(
-			JumpInputAction, ETriggerEvent::Triggered, this, &ThisClass::HandleSwimAscendInput
-		);
 		EnhancedInputComponent->BindAction(
 			LookInputAction, ETriggerEvent::Triggered, this, &ThisClass::HandleLookInput
 		);
@@ -186,19 +182,12 @@ void ASdCharacterHeroBase::HandleLookInput(const FInputActionValue& InputActionV
 
 void ASdCharacterHeroBase::HandleJumpInput()
 {
-	// 游泳里的空格是「上浮」，由 HandleSwimAscendInput 单独处理；这里只管按下这一刻的跳跃/攀爬
-	if (const UGeLocomotionComponent* LocoComp = GetLocomotionComponent())
+	// 空格只在地面语义下响应：游泳上浮 / 攀爬窜升 / 飞行各有自己的通道，
+	// 而同一个键可能同时命中多条 IMC 映射，这里按模式闸掉最省心。
+	const UGeLocomotionComponent* LocoComp = GetLocomotionComponent();
+	if (LocoComp && !LocoComp->IsInMode(EGeLocomotionMode::Ground))
 	{
-		if (LocoComp->IsInMode(EGeLocomotionMode::Swim))
-		{
-			return;
-		}
-
-		// 已经在攀爬：空格另有含义（往上窜 / 松手），不在这里再起一次
-		if (LocoComp->IsInMode(EGeLocomotionMode::Climb))
-		{
-			return;
-		}
+		return;
 	}
 
 	// 攀爬优先：门控先探一次，能爬就交给 GA_Climb（能力里两端会各探一次来算 warp 数据）。
@@ -212,20 +201,6 @@ void ASdCharacterHeroBase::HandleJumpInput()
 
 	// 面前没有可攀的墙 / 能力没授予 / 被 ActivationBlockedTags 挡住：正常跳
 	Jump();
-}
-
-void ASdCharacterHeroBase::HandleSwimAscendInput()
-{
-	const UGeLocomotionComponent* LocoComp = GetLocomotionComponent();
-	if (!LocoComp || !LocoComp->IsInMode(EGeLocomotionMode::Swim))
-	{
-		return;
-	}
-
-	// 按住期间每帧补一次向上输入（IA_Jump 没配 Trigger，Triggered 每帧都会来），
-	// 和 GA_Swim_Dive 加向下输入对称。不走 Jump()：游泳时的 Jump 走的是引擎的「出水跳」
-	// 逻辑，会把 MOVE_Swimming 打断成 MOVE_Falling，人被直接弹到岸上而不是浮到水面。
-	AddMovementInput(FVector::UpVector, 1.f);
 }
 
 void ASdCharacterHeroBase::HandleMoveInput(const FInputActionValue& InputActionValue)

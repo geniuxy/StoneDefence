@@ -20,6 +20,7 @@ namespace StatsTags
 	UE_DEFINE_GAMEPLAY_TAG(Ge_Stats_Swimming, "Ge.Stats.Swimming");
 	UE_DEFINE_GAMEPLAY_TAG(Ge_Stats_Swim_Fast, "Ge.Stats.Swim.Fast");
 	UE_DEFINE_GAMEPLAY_TAG(Ge_Stats_Swim_Dive, "Ge.Stats.Swim.Dive");
+	UE_DEFINE_GAMEPLAY_TAG(Ge_Stats_Swim_Ascend, "Ge.Stats.Swim.Ascend");
 	UE_DEFINE_GAMEPLAY_TAG(Ge_Stats_Dodging, "Ge.Stats.Dodging");
 	UE_DEFINE_GAMEPLAY_TAG(Ge_Stats_Landing, "Ge.Stats.Landing");
 	UE_DEFINE_GAMEPLAY_TAG(Ge_Stats_Sprinting, "Ge.Stats.Sprinting");

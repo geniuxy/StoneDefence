@@ -30,6 +30,7 @@ enum class EAbilityInputID : uint8
 	Ctrl UMETA(DisplayName="Ctrl"),
 	Dodge UMETA(DisplayName="Dodge"),
 	T UMETA(DisplayName="T"),
+	Space UMETA(DisplayName="Space"),
 };
 
 /**

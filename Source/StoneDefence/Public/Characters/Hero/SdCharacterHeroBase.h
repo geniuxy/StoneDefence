@@ -91,11 +91,8 @@ private:
 	void HandleLookInput(const FInputActionValue& InputActionValue);
 	void HandleMoveInput(const FInputActionValue& InputActionValue);
 
-	/** 空格按下：地面/空中的跳跃 + 攀爬入口（游泳里的上浮不在这里） */
+	/** 空格按下：只在 Ground 模式下响应（跳跃 + 攀爬入口）；游泳上浮走 GA_Swim_Ascend */
 	void HandleJumpInput();
-
-	/** 空格按住：游泳里的上浮（Ascend），和 GA_Swim_Dive 的下潜对称 */
-	void HandleSwimAscendInput();
 
 	void HandleAbilityInput(const FInputActionValue& InputActionValue, EAbilityInputID InputID);
 
