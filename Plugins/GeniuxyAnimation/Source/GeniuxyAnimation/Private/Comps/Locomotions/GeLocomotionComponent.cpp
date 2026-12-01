@@ -370,9 +370,7 @@ void UGeLocomotionComponent::RemoveModeInputMapping()
 	{
 		if (Entry.MappingContext)
 		{
-			FModifyContextOptions ModifyOptions;
-			ModifyOptions.bIgnoreAllPressedKeysUntilRelease = false;
-			InputSubsystem->RemoveMappingContext(Entry.MappingContext, ModifyOptions);
+			InputSubsystem->RemoveMappingContext(Entry.MappingContext);
 		}
 	}
 
@@ -393,11 +391,6 @@ void UGeLocomotionComponent::ApplyCurrentModeInputMapping()
 
 	CachedInputSubsystem = InputSubsystem;
 
-	// 切模式时玩家往往正按着键：默认的 bIgnoreAllPressedKeysUntilRelease=true 会让
-	// 重建后按住的布尔键失效到松手为止，这里必须关掉。
-	FModifyContextOptions ModifyOptions;
-	ModifyOptions.bIgnoreAllPressedKeysUntilRelease = false;
-
 	int32 AppliedCount = 0;
 	for (const FGeLocomotionInputMapping& Entry : ModeInputMappings)
 	{
@@ -406,7 +399,7 @@ void UGeLocomotionComponent::ApplyCurrentModeInputMapping()
 			continue;
 		}
 
-		InputSubsystem->AddMappingContext(Entry.MappingContext, Entry.Priority, ModifyOptions);
+		InputSubsystem->AddMappingContext(Entry.MappingContext, Entry.Priority);
 		++AppliedCount;
 	}
 

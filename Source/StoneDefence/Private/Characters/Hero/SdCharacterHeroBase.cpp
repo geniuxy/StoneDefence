@@ -122,7 +122,7 @@ void ASdCharacterHeroBase::SetupPlayerInputComponent(UInputComponent* PlayerInpu
 
 		for (const FGeAbilityInputEntry& InputEntry : AbilitySystemComp->GetGameplayAbilityInputActions())
 		{
-			// 同一个 IA 在同一 InputID 下配重了会绑两次，按住计数就永远配不平，这里先去重
+			// 同一个 IA 在同一 InputID 下配重了会绑两次，这里先去重
 			TSet<UInputAction*> BoundInputActions;
 
 			for (UInputAction* InputAction : InputEntry.InputActions)
@@ -130,6 +130,7 @@ void ASdCharacterHeroBase::SetupPlayerInputComponent(UInputComponent* PlayerInpu
 				if (!InputAction || BoundInputActions.Contains(InputAction)) continue;
 				BoundInputActions.Add(InputAction);
 
+				// 按下 / 松开 / 取消都走同一个入口，由 InputActionValue 的布尔值区分
 				EnhancedInputComponent->BindAction(
 					InputAction, ETriggerEvent::Started, this,
 					&ThisClass::HandleAbilityInput, InputEntry.InputID
@@ -247,33 +248,12 @@ void ASdCharacterHeroBase::HandleMoveInput(const FInputActionValue& InputActionV
 void ASdCharacterHeroBase::HandleAbilityInput(const FInputActionValue& InputActionValue, EAbilityInputID InputID)
 {
 	const bool bPressed = InputActionValue.Get<bool>();
-	int32& HeldCount = HeldAbilityInputCounts.FindOrAdd(InputID);
-
-	// if (bPressed && bIsLearnAbilityLeaderPressedDown)
-	// {
-	// 	UpgradeAbilityWithInputID(InputID);
-	// 	return;
-	// }
 
 	if (bPressed)
 	{
-		++HeldCount;
-		if (HeldCount == 1)
-		{
-			GetAbilitySystemComponent()->AbilityLocalInputPressed((int32)InputID);
-		}
-		return;
+		GetAbilitySystemComponent()->AbilityLocalInputPressed((int32)InputID);
 	}
-
-	// 没记过按下就忽略这次松开（切模式拆 IMC 时可能收到一次没有 Started 配对的取消）
-	if (HeldCount <= 0)
-	{
-		HeldCount = 0;
-		return;
-	}
-
-	--HeldCount;
-	if (HeldCount == 0)
+	else
 	{
 		GetAbilitySystemComponent()->AbilityLocalInputReleased((int32)InputID);
 	}

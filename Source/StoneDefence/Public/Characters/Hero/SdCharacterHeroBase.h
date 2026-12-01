@@ -94,14 +94,8 @@ private:
 	/** 空格按下：只在 Ground 模式下响应（跳跃 + 攀爬入口）；游泳上浮走 GA_Swim_Ascend */
 	void HandleJumpInput();
 
+	/** 能力输入：按下转发 Pressed、松开转发 Released */
 	void HandleAbilityInput(const FInputActionValue& InputActionValue, EAbilityInputID InputID);
-
-	/**
-	 * 每个 InputID 上当前被按住的 IA 个数。
-	 * 一个 InputID 可以挂多个 IA（不同模式 IMC 用不同的键喂同一个能力槽），
-	 * 只在 0→1 转发 Pressed、1→0 转发 Released，否则按住两个键时能力会被提前结束。
-	 */
-	TMap<EAbilityInputID, int32> HeldAbilityInputCounts;
 
 	/**********************************************************************/
 	/*                          Face Sculpting                            */
