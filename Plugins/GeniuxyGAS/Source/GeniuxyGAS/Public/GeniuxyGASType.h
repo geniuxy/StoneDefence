@@ -94,20 +94,24 @@ struct FGeAbilityInputEntry
 };
 
 /**
- * 四向闪避的方向。方向是相对「视角」算的，不是相对角色。
+ * 闪避 / 爬墙跳跃共用的方向。
  *
- * - 地面闪避：前 / 后 / 左 / 右（只看水平面）
- * - 飞行闪避：上 / 下 / 左 / 右（Forward 就是飞行蒙太奇里的 U，Backward 是 D）
+ * - 地面闪避、飞行闪避用前四个：前 / 后 / 左 / 右（飞行时 Forward 就是蒙太奇里的 U，Backward 是 D）
+ * - 后四个是斜向，目前只有爬墙跳跃（GA_Climb_Hop）会用；旧角色的表里只填四向就行
  */
 UENUM(BlueprintType)
-enum class EDodgeDirection : uint8
+enum class EInputDirection : uint8
 {
-	/** 地面：向前；飞行：向上（U） */
 	Forward UMETA(DisplayName = "Forward / Up"),
-	/** 地面：向后；飞行：向下（D） */
 	Backward UMETA(DisplayName = "Backward / Down"),
 	Left UMETA(DisplayName = "Left"),
-	Right UMETA(DisplayName = "Right")
+	Right UMETA(DisplayName = "Right"),
+
+	/* 只有八向才会用到；没配资源的角色由 GA_Climb_Hop 退回上面四个 */
+	ForwardLeft UMETA(DisplayName = "Forward-Left / Up-Left"),
+	ForwardRight UMETA(DisplayName = "Forward-Right / Up-Right"),
+	BackwardLeft UMETA(DisplayName = "Backward-Left / Down-Left"),
+	BackwardRight UMETA(DisplayName = "Backward-Right / Down-Right")
 };
 
 USTRUCT(BlueprintType)

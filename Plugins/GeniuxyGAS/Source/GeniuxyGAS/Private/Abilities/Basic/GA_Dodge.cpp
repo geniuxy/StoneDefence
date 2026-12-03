@@ -19,17 +19,17 @@ namespace
 	const TCHAR* Key_MontageCancelled = TEXT("Dodge.MontageCancelled");
 	const TCHAR* Key_Blocked = TEXT("Dodge.Blocked");
 
-	FString DodgeDirectionToString(EDodgeDirection InDirection)
+	FString DodgeDirectionToString(EInputDirection InDirection)
 	{
 		switch (InDirection)
 		{
-		case EDodgeDirection::Forward:
+		case EInputDirection::Forward:
 			return TEXT("Forward");
-		case EDodgeDirection::Backward:
+		case EInputDirection::Backward:
 			return TEXT("Backward");
-		case EDodgeDirection::Left:
+		case EInputDirection::Left:
 			return TEXT("Left");
-		case EDodgeDirection::Right:
+		case EInputDirection::Right:
 			return TEXT("Right");
 		default:
 			break;
@@ -56,16 +56,16 @@ UGA_Dodge::UGA_Dodge()
 	// 放在下面的 CanActivateAbility 里判断。
 
 	// 默认蒙太奇 Tag
-	GroundDodgeMontageTags.Add(EDodgeDirection::Forward, MontageTags::Ge_Montage_Dodge_Forward);
-	GroundDodgeMontageTags.Add(EDodgeDirection::Backward, MontageTags::Ge_Montage_Dodge_Backward);
-	GroundDodgeMontageTags.Add(EDodgeDirection::Left, MontageTags::Ge_Montage_Dodge_Left);
-	GroundDodgeMontageTags.Add(EDodgeDirection::Right, MontageTags::Ge_Montage_Dodge_Right);
+	GroundDodgeMontageTags.Add(EInputDirection::Forward, MontageTags::Ge_Montage_Dodge_Forward);
+	GroundDodgeMontageTags.Add(EInputDirection::Backward, MontageTags::Ge_Montage_Dodge_Backward);
+	GroundDodgeMontageTags.Add(EInputDirection::Left, MontageTags::Ge_Montage_Dodge_Left);
+	GroundDodgeMontageTags.Add(EInputDirection::Right, MontageTags::Ge_Montage_Dodge_Right);
 
 	// TODO: 感觉这里向上、下闪也得用合适的Dodge Montage(如果有合理的动画资源)
-	FlyDodgeMontageTags.Add(EDodgeDirection::Forward, MontageTags::Ge_Montage_Dodge_Fly_Up);
-	FlyDodgeMontageTags.Add(EDodgeDirection::Backward, MontageTags::Ge_Montage_Dodge_Fly_Down);
-	FlyDodgeMontageTags.Add(EDodgeDirection::Left, MontageTags::Ge_Montage_Dodge_Fly_Left);
-	FlyDodgeMontageTags.Add(EDodgeDirection::Right, MontageTags::Ge_Montage_Dodge_Fly_Right);
+	FlyDodgeMontageTags.Add(EInputDirection::Forward, MontageTags::Ge_Montage_Dodge_Fly_Up);
+	FlyDodgeMontageTags.Add(EInputDirection::Backward, MontageTags::Ge_Montage_Dodge_Fly_Down);
+	FlyDodgeMontageTags.Add(EInputDirection::Left, MontageTags::Ge_Montage_Dodge_Fly_Left);
+	FlyDodgeMontageTags.Add(EInputDirection::Right, MontageTags::Ge_Montage_Dodge_Fly_Right);
 }
 
 bool UGA_Dodge::PrepareActivation()
@@ -256,7 +256,6 @@ bool UGA_Dodge::BuildDodgeContext()
 			InputDir = MoveComp->GetCurrentAcceleration();
 		}
 	}
-	DebugDodgeAcceleration = InputDir.Size();
 	if (!bIsFlying)
 	{
 		InputDir.Z = 0.f;
@@ -285,31 +284,31 @@ bool UGA_Dodge::BuildDodgeContext()
 		if (AbsUp > AbsForward && AbsUp > AbsRight)
 		{
 			bVerticalInput = true;
-			DodgeDirection = UpDot >= 0.f ? EDodgeDirection::Forward : EDodgeDirection::Backward;
+			DodgeDirection = UpDot >= 0.f ? EInputDirection::Forward : EInputDirection::Backward;
 		}
 		else if (AbsForward >= AbsRight)
 		{
-			DodgeDirection = ForwardDot >= 0.f ? EDodgeDirection::Forward : EDodgeDirection::Backward;
+			DodgeDirection = ForwardDot >= 0.f ? EInputDirection::Forward : EInputDirection::Backward;
 		}
 		else
 		{
-			DodgeDirection = RightDot >= 0.f ? EDodgeDirection::Right : EDodgeDirection::Left;
+			DodgeDirection = RightDot >= 0.f ? EInputDirection::Right : EInputDirection::Left;
 		}
 	}
 
 	// 位移方向跟着主轴走，避免「斜着按、蒙太奇却只有一个方向」的错位
 	switch (DodgeDirection)
 	{
-	case EDodgeDirection::Forward:
+	case EInputDirection::Forward:
 		DodgeWorldDirection = bVerticalInput ? RefUp : RefForward;
 		break;
-	case EDodgeDirection::Backward:
+	case EInputDirection::Backward:
 		DodgeWorldDirection = bVerticalInput ? -RefUp : -RefForward;
 		break;
-	case EDodgeDirection::Left:
+	case EInputDirection::Left:
 		DodgeWorldDirection = -RefRight;
 		break;
-	case EDodgeDirection::Right:
+	case EInputDirection::Right:
 		DodgeWorldDirection = RefRight;
 		break;
 	}
@@ -321,7 +320,7 @@ bool UGA_Dodge::BuildDodgeContext()
 
 FGameplayTag UGA_Dodge::GetDodgeMontageTag() const
 {
-	const TMap<EDodgeDirection, FGameplayTag>& TagMap = bIsFlying ? FlyDodgeMontageTags : GroundDodgeMontageTags;
+	const TMap<EInputDirection, FGameplayTag>& TagMap = bIsFlying ? FlyDodgeMontageTags : GroundDodgeMontageTags;
 
 	if (const FGameplayTag* FoundTag = TagMap.Find(DodgeDirection))
 	{

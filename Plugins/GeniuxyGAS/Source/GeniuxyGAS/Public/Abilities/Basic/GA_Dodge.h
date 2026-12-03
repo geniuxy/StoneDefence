@@ -111,11 +111,11 @@ private:
 	/**********************************************************************/
 	/** 地面四向闪避蒙太奇：方向 -> MontageMap 里的 Tag */
 	UPROPERTY(EditDefaultsOnly, Category = "Dodge|Montage", meta = (Categories = "Ge.Montage"))
-	TMap<EDodgeDirection, FGameplayTag> GroundDodgeMontageTags;
+	TMap<EInputDirection, FGameplayTag> GroundDodgeMontageTags;
 
 	/** 飞行四向闪避蒙太奇：方向 -> Tag（Forward/Backward 对应 U/D）；整张表留空则回退到地面那套 */
 	UPROPERTY(EditDefaultsOnly, Category = "Dodge|Montage", meta = (Categories = "Ge.Montage"))
-	TMap<EDodgeDirection, FGameplayTag> FlyDodgeMontageTags;
+	TMap<EInputDirection, FGameplayTag> FlyDodgeMontageTags;
 
 	/** 位移距离（bUseMontageRootMotion 打开时才会被动画的位移取代）；填 0 表示只播动画不位移 */
 	UPROPERTY(EditDefaultsOnly, Category = "Dodge|Movement", meta = (ClampMin = "0"))
@@ -140,7 +140,7 @@ private:
 
 	/** 一点方向输入都没有时往哪闪（默认向后 / 向下） */
 	UPROPERTY(EditDefaultsOnly, Category = "Dodge|Movement")
-	EDodgeDirection DefaultDodgeDirection = EDodgeDirection::Backward;
+	EInputDirection DefaultDodgeDirection = EInputDirection::Backward;
 
 	/**********************************************************************/
 	/*                            Direction Space                          */
@@ -173,7 +173,7 @@ private:
 	UPROPERTY()
 	UAnimMontage* DodgeMontage = nullptr;
 
-	EDodgeDirection DodgeDirection = EDodgeDirection::Forward;
+	EInputDirection DodgeDirection = EInputDirection::Forward;
 
 	/** 世界空间位移方向（已经收敛到四向主轴，不会斜着走） */
 	FVector DodgeWorldDirection = FVector::ForwardVector;
@@ -181,12 +181,6 @@ private:
 	bool bIsFlying = false;
 
 	bool bRotationLocked = false;
-
-	/** 兜底位移开始时的位置，只用来打日志确认 RootMotion 到底有没有推起来 */
-	FVector DashStartLocation = FVector::ZeroVector;
-
-	/** 激活那一刻 CMC 给的方向（只用于日志排查，不参与逻辑） */
-	float DebugDodgeAcceleration = 0.f;
 
 	bool bMontageFinished = true;
 	bool bDashFinished = true;
