@@ -32,4 +32,9 @@ namespace MontageTags
 	UE_DEFINE_GAMEPLAY_TAG(Ge_Montage_Climb_Hop_Down, "Ge.Montage.Climb.Hop.Down");
 	UE_DEFINE_GAMEPLAY_TAG(Ge_Montage_Climb_Hop_Left, "Ge.Montage.Climb.Hop.Left");
 	UE_DEFINE_GAMEPLAY_TAG(Ge_Montage_Climb_Hop_Right, "Ge.Montage.Climb.Hop.Right");
+
+	UE_DEFINE_GAMEPLAY_TAG(Ge_Montage_Climb_Hop_UpLeft, "Ge.Montage.Climb.Hop.UpLeft");
+	UE_DEFINE_GAMEPLAY_TAG(Ge_Montage_Climb_Hop_UpRight, "Ge.Montage.Climb.Hop.UpRight");
+	UE_DEFINE_GAMEPLAY_TAG(Ge_Montage_Climb_Hop_DownLeft, "Ge.Montage.Climb.Hop.DownLeft");
+	UE_DEFINE_GAMEPLAY_TAG(Ge_Montage_Climb_Hop_DownRight, "Ge.Montage.Climb.Hop.DownRight");
 }

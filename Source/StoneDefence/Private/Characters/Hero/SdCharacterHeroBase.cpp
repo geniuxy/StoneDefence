@@ -26,6 +26,7 @@
 #include "Tags/AbilityTags.h"
 #include "Tags/CharacterTags.h"
 #include "Tags/EventTags.h"
+#include "Tags/StatsTags.h"
 #include "Widgets/GameHud/Partners/SdButtonPartnerInfo.h"
 
 ASdCharacterHeroBase::ASdCharacterHeroBase(const FObjectInitializer& ObjectInitializer)
@@ -206,6 +207,13 @@ void ASdCharacterHeroBase::HandleJumpInput()
 
 void ASdCharacterHeroBase::HandleMoveInput(const FInputActionValue& InputActionValue)
 {
+	// 爬墙跳跃（Ge.Stats.Hopping）期间不响应移动输入：这段时间的位移只归能力的 RootMotion，
+	// 否则按住方向键会和跳跃的冲量叠在一起（表现就是跳着跳着还在往上爬）。
+	if (AbilitySystemComp && AbilitySystemComp->HasMatchingGameplayTag(StatsTags::Ge_Stats_Cannot_Move))
+	{
+		return;
+	}
+
 	const FVector2D MoveInput = InputActionValue.Get<FVector2D>();
 	const FRotator YawRotation(0.f, GetControlRotation().Yaw, 0.f);
 
