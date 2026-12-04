@@ -39,6 +39,13 @@ protected:
 	/** 攀爬前记下的胶囊半高（BeginPlay 里初始化；为 0 表示还没记过，退出攀爬时不要拿它恢复） */
 	float CachedCapsuleHalfHeight = 0.f;
 
+	virtual FVector ConstrainAnimRootMotionVelocity(
+		const FVector& RootMotionVelocity,
+		const FVector& CurrentVelocity
+	) const override;
+
+	UPROPERTY()
+	UAnimInstance* OwningPlayerAnimInstance;
 	/**********************************************************************/
 	/*                               GAS                                  */
 	/**********************************************************************/
@@ -78,6 +85,7 @@ protected:
 public:
 	bool CanStartClimbing();
 	bool CanClimbDownLedge();
+	bool CanStartVaulting(FVector& OutVaultStartPosition, FVector& OutVaultLandPosition);
 
 	bool TraceClimbableSurfaces();
 

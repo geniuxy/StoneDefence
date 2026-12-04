@@ -201,6 +201,14 @@ void ASdCharacterHeroBase::HandleJumpInput()
 		return;
 	}
 
+	FVector TempStartPosition;
+	FVector TempLandPosition;
+	if (CanStartVaulting(TempStartPosition, TempLandPosition) && AbilitySystemComp &&
+		AbilitySystemComp->TryActivateAbilitiesByTag(FGameplayTagContainer(AbilityTags::Ge_Ability_Climb_Vaulting)))
+	{
+		return;
+	}
+
 	// 面前没有可攀的墙 / 能力没授予 / 被 ActivationBlockedTags 挡住：正常跳
 	Jump();
 }

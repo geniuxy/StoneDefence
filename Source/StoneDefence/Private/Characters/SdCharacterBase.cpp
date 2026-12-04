@@ -98,6 +98,11 @@ bool ASdCharacterBase::CanClimbDownLedge() const
 	return OwnerCMC && OwnerCMC->CanClimbDownLedge();
 }
 
+bool ASdCharacterBase::CanStartVaulting(FVector& OutVaultStartPosition, FVector& OutVaultLandPosition) const
+{
+	return OwnerCMC && OwnerCMC->CanStartVaulting(OutVaultStartPosition, OutVaultLandPosition);
+}
+
 void ASdCharacterBase::BeginPlay()
 {
 	Super::BeginPlay();

@@ -28,6 +28,8 @@ void UGeCharacterMovementComp::BeginPlay()
 
 	OwnerASC = UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(CharacterOwner);
 
+	OwningPlayerAnimInstance = CharacterOwner->GetMesh()->GetAnimInstance();
+
 	BindGASChangeDelegates();
 }
 
@@ -82,6 +84,21 @@ void UGeCharacterMovementComp::OnMovementModeChanged(EMovementMode PreviousMovem
 /**********************************************************************/
 /*                               GAS                                  */
 /**********************************************************************/
+
+FVector UGeCharacterMovementComp::ConstrainAnimRootMotionVelocity(const FVector& RootMotionVelocity,
+	const FVector& CurrentVelocity) const
+{
+	// 这里就是为了falling状态时，考虑到根运动的速度，不考虑重力的影响
+	// 这段代码在Vaulting中是必须用到的
+	const bool bIsPlayingRMMontage =
+		IsFalling() && OwningPlayerAnimInstance && OwningPlayerAnimInstance->IsAnyMontagePlaying();
+	if (bIsPlayingRMMontage)
+	{
+		return RootMotionVelocity;
+	}
+
+	return Super::ConstrainAnimRootMotionVelocity(RootMotionVelocity, CurrentVelocity);
+}
 
 void UGeCharacterMovementComp::BindGASChangeDelegates()
 {
@@ -176,6 +193,47 @@ bool UGeCharacterMovementComp::CanClimbDownLedge()
 	FHitResult LedgeTraceHit = DoLineTraceSingleByObject(LedgeTraceStart, LedgeTraceEnd);
 
 	if (WalkableSurfaceHit.bBlockingHit && !LedgeTraceHit.bBlockingHit)
+	{
+		return true;
+	}
+
+	return false;
+}
+
+bool UGeCharacterMovementComp::CanStartVaulting(FVector& OutVaultStartPosition, FVector& OutVaultLandPosition)
+{
+	if (IsFalling()) return false;
+
+	OutVaultStartPosition = FVector::ZeroVector;
+	OutVaultLandPosition = FVector::ZeroVector;
+
+	const FVector ComponentLocation = UpdatedComponent->GetComponentLocation();
+	const FVector ComponentForward = UpdatedComponent->GetForwardVector();
+	const FVector UpVector = UpdatedComponent->GetUpVector();
+	const FVector DownVector = -UpdatedComponent->GetUpVector();
+
+	for (int32 i = 0; i < 5; i++)
+	{
+		// 这里的检测距离distance 75.f 是为了适当小于 检测能否start climb 的检测距离(30+50)
+		const FVector Start = ComponentLocation + UpVector * 75.f +
+			ComponentForward * 75.f * (i + 1);
+
+		const FVector End = Start + DownVector * 75.f * (i + 1);
+
+		FHitResult VaultTraceHit = DoLineTraceSingleByObject(Start, End);
+
+		if (i == 0 && VaultTraceHit.bBlockingHit)
+		{
+			OutVaultStartPosition = VaultTraceHit.ImpactPoint;
+		}
+
+		if (i == 4 && VaultTraceHit.bBlockingHit)
+		{
+			OutVaultLandPosition = VaultTraceHit.ImpactPoint;
+		}
+	}
+
+	if (OutVaultStartPosition != FVector::ZeroVector && OutVaultLandPosition != FVector::ZeroVector)
 	{
 		return true;
 	}

@@ -15,4 +15,5 @@ namespace AbilityTags
 	UE_DEFINE_GAMEPLAY_TAG(Ge_Ability_Climb_End, "Ge.Ability.Climb.End");
 	UE_DEFINE_GAMEPLAY_TAG(Ge_Ability_Climb_ToTop, "Ge.Ability.Climb.ToTop");
 	UE_DEFINE_GAMEPLAY_TAG(Ge_Ability_Climb_LedgeDrop, "Ge.Ability.Climb.LedgeDrop");
+	UE_DEFINE_GAMEPLAY_TAG(Ge_Ability_Climb_Vaulting, "Ge.Ability.Climb.Vaulting");
 }

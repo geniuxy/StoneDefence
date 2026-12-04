@@ -24,4 +24,5 @@ class GENIUXYCOMMON_API IGeStateEvaluator
 public:
 	virtual bool CanStartClimb() const = 0;
 	virtual bool CanClimbDownLedge() const = 0;
+	virtual bool CanStartVaulting(FVector& OutVaultStartPosition, FVector& OutVaultLandPosition) const = 0;
 };

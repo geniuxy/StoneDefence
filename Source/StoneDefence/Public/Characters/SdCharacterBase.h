@@ -96,6 +96,7 @@ public:
 public:
 	virtual bool CanStartClimb() const override;
 	virtual bool CanClimbDownLedge() const override;
+	virtual bool CanStartVaulting(FVector& OutVaultStartPosition, FVector& OutVaultLandPosition) const override;
 
 	/**********************************************************************/
 	/*                            Equipment                               */
