@@ -15,10 +15,10 @@
 
 namespace
 {
-	const TCHAR* Key_PreLoad = TEXT("Hop.PreLoad");
-	const TCHAR* Key_Fallback = TEXT("Hop.Fallback");
-	const TCHAR* Key_Dash = TEXT("Hop.Dash");
-	const TCHAR* Key_MontageCancelled = TEXT("Hop.MontageCancelled");
+	const TCHAR* Hop_PreLoad = TEXT("Hop.PreLoad");
+	const TCHAR* Hop_Fallback = TEXT("Hop.Fallback");
+	const TCHAR* Hop_Dash = TEXT("Hop.Dash");
+	const TCHAR* Hop_MontageCancelled = TEXT("Hop.MontageCancelled");
 
 	/** 角度归一到 [0, 360) */
 	float NormalizeAngle(float InAngle)
@@ -152,7 +152,7 @@ bool UGA_Climb_Hop::PreLoadMontage()
 			FString::Printf(
 				TEXT("[GA_Climb_Hop] %s 没有%s方向的蒙太奇，本次退回%s"),
 				*GetName(), *HopDirectionToString(HopDirection), *HopDirectionToString(CardinalDirection)),
-			Key_Fallback, 6.f, FColor::Yellow);
+			Hop_Fallback, 6.f, FColor::Yellow);
 
 		HopDirection = CardinalDirection;
 		UpdateHopWorldDirection();
@@ -170,7 +170,7 @@ bool UGA_Climb_Hop::PreLoadMontage()
 				MontageTag.IsValid()
 					? TEXT("在 AnimationSet 里没有对应的蒙太奇（或加载失败）")
 					: TEXT("没有配置蒙太奇 Tag")),
-			Key_PreLoad, 8.f, FColor::Yellow);
+			Hop_PreLoad, 8.f, FColor::Yellow);
 	}
 
 	return true;
@@ -334,7 +334,7 @@ void UGA_Climb_Hop::StartFallbackDash()
 			FString::Printf(
 				TEXT("[GA_Climb_Hop] %s 的 HopDistance=%.1f / HopDuration=%.2f，本次不位移"),
 				*GetName(), HopDistance, HopDuration),
-			Key_Dash, 8.f, FColor::Yellow);
+			Hop_Dash, 8.f, FColor::Yellow);
 		bDashFinished = true;
 		return;
 	}
@@ -358,7 +358,7 @@ void UGA_Climb_Hop::StartFallbackDash()
 	{
 		Debug::Print(
 			FString::Printf(TEXT("[GA_Climb_Hop] %s 创建位移 Task 失败"), *GetName()),
-			Key_Dash, 8.f, FColor::Red);
+			Hop_Dash, 8.f, FColor::Red);
 		bDashFinished = true;
 		return;
 	}
@@ -381,7 +381,7 @@ void UGA_Climb_Hop::HandleMontageCancelled()
 	Debug::Print(
 		FString::Printf(
 			TEXT("[GA_Climb_Hop] %s 的蒙太奇被打断/没能播放，本次跳跃提前结束"), *GetName()),
-		Key_MontageCancelled, 8.f, FColor::Orange);
+		Hop_MontageCancelled, 8.f, FColor::Orange);
 
 	bMontageFinished = true;
 	bDashFinished = true;
