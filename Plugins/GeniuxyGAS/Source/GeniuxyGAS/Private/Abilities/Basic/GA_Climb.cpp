@@ -73,8 +73,6 @@ void UGA_Climb::OnActivateAbility(
 	const FGameplayAbilityActivationInfo ActivationInfo,
 	const FGameplayEventData* TriggerEventData)
 {
-	// 起攀要让动画自带的 RootMotion 生效（MotionWarping 就是在它的基础上纠偏），
-	// 所以这里**不要**像 GA_Land 那样传 AnimRootMotionTranslationScale = 0。
 	UAbilityTask_PlayMontageAndWait* MontageTask =
 		UAbilityTask_PlayMontageAndWait::CreatePlayMontageAndWaitProxy(this, NAME_None, ClimbStartMontage);
 
