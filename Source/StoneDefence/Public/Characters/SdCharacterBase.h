@@ -6,6 +6,7 @@
 #include "GameplayTagContainer.h"
 #include "Abilities/GameplayAbilityTypes.h"
 #include "GameFramework/Character.h"
+#include "Characters/GeCharacterBase.h"
 #include "Interfaces/GeStateEvaluator.h"
 #include "Types/GeniuxyCommonMacro.h"
 #include "SdCharacterBase.generated.h"
@@ -20,7 +21,7 @@ class UGeAbilitySystemComponent;
 class UMotionWarpingComponent;
 
 UCLASS()
-class STONEDEFENCE_API ASdCharacterBase : public ACharacter, public IGeStateEvaluator
+class STONEDEFENCE_API ASdCharacterBase : public AGeCharacterBase, public IGeStateEvaluator
 {
 	GENERATED_BODY()
 
