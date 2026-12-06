@@ -134,3 +134,54 @@
 - 关键数值用 `Debug::Print` 上屏一条，第二天打开就能看
 - 提交一次 git，提交信息写"今天做了什么/卡在哪"
 - 没做完的写在第二天第一条，别留在脑子里
+
+---
+
+## 八、交接备忘（每个新会话先读这段）
+
+> 阅读顺序：`AGENTS.md`（工程约定）→ 本节（进度 + 坑）→ 当天的计划行。
+
+### 环境与工具
+
+- 源码版引擎 `E:\UE\UE_Source\UnrealEngine`；编译规则见 `AGENTS.md` 的「编译 / 验证」
+  （**编辑器开着编不了类布局变更，必须让用户关一次编辑器**）。
+- UE 走 MCP：工具名 `mcp__unreal__*`（`editor_run_python` / `editor_get_map_info` / `editor_take_screenshot`）。
+- MCP 断线（报 `No command channel open`）时调插件工具 **`ue_mcp_reconnect`**，不用重启 DSH。
+  插件源码在 `D:\DSH-plugins\ue-mcp-bridge`（profile 里 `@stonedefence/ue-mcp` 是它的软链），
+  不在本工程仓库内；编辑器后启动会自动重连。
+- 关卡 `Content/_Blueprints/Maps/TDMap.umap`：走 `TDGameMode`，网格、路径、4 个高台都在里面。
+  ⚠️ 整个 `Content/` 被 `.gitignore` 忽略，**关卡不在版本管理里**，改动只存在本地。
+
+### 已完成（12.05 – 12.06）
+
+| 类 / 资产 | 职责 |
+| --- | --- |
+| `ATDGridVolume` | 世界↔格子换算、`Free/Occupied/Blocked` 状态位、PIE 网格 + 鼠标悬停高亮、路径占格、高台高度查询 `GetSurfaceZ()` |
+| `ATDCameraPawn` | WASD 平移 + 滚轮缩放 + 鼠标贴边滚屏；由 `ATDGameMode` 当 DefaultPawn |
+| `ATDGameMode` / `ATDPlayerControllerBase` / `ATDPlayerStateBase` | TD 关卡三件套；控制器在 `BeginPlay` 设 `GameAndUI`（鼠标常驻，HUD 可点，键盘仍进游戏） |
+| `ATDPathSpline` | 格子摆法 `WaypointCells`（起点→弯→终点）+ 拐角倒角；`GetLocationAtDistance/GetRotationAtDistance/GetPathLength`；PIE 蓝线 + 每 500cm 距离坐标点；路面自动标不可建 |
+| `ATDBuildPlatform` | 单格高台，`Grid` + `Cell` + `Height` + `WidthRatio`，自动吸附格子；2×2 跨格已回退（用户明确不要） |
+| TDMap 灰盒 | 模板地板 + 27 块路砖（`Graybox/Road`）+ 4 个台子（`Graybox/Platforms`，200×200×60） |
+
+### 踩过的坑（别再踩）
+
+1. **PIE 不重跑 `OnConstruction`**：需要运行期生效的初始化（如高台登记自己）必须放 `BeginPlay`，否则编辑器里正常、PIE 里失效。
+2. `USplineComponent` 的编辑器白线**不做深度测试**，永远盖在几何体上——别拿它判断路径高低，要看得看 PIE 里画的调试线。
+3. 高台尺寸只由 `Height` / `WidthRatio` 决定，**不要动 Actor 缩放**（会和 Mesh 缩放相乘）。
+4. `Blocked` 位目前同时表示「路面」和「地形阻挡」；要做「塔只能建在台子上」，得先加 `Platform` 状态位，
+   否则台子格会被判成不可建。
+5. 路径高度是「网格平面 + `PathHeightOffset`」，**不认识高台**；要让路径避让高台需要单独做。
+
+### 12.07 开工顺序（2h）
+
+1. ⚑ 找资源 40min：3 个塔模型、场景模块、6 张卡牌图标（先占位也行）。
+2. `ATDTowerBase`：射程、间隔、伤害、`FindTarget()`、炮塔转头。
+   - 完成标准：占位塔能锁定并转头跟着走过的敌人。
+   - 现成接口：敌人位置用 `ATDPathSpline::GetLocationAtDistance()`；放置判据 `ATDGridVolume::CanBuildAt()`；
+     塔要摆的高度用 `ATDGridVolume::GetSurfaceZ(Cell)`（高台顶面）。
+
+### 每天开工先做的三件事
+
+1. 打开编辑器 → 进 PIE，看左上角 `[Path] 长度 …cm，终点 …，占用 N 格` 是否正常（`Debug::Print` 的固定键 `TD.Path`）。
+2. 鼠标贴路面应变**红 + 不可建**，贴高台变**绿 + 可建**且高亮浮在台面上方。
+3. 相机：鼠标可见、WASD 平移、滚轮缩放、贴边滚屏。

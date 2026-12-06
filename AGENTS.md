@@ -60,6 +60,8 @@
   命令行编译走它：
   `E:\UE\UE_Source\UnrealEngine\Engine\Build\BatchFiles\Build.bat StoneDefenceEditor Win64 DebugGame -Project="E:\UE\UE_project\StoneDefence\StoneDefence.uproject" -WaitMutex`
 - 别用 `E:\UE\UE_5.4` 那套安装版编本工程：它没有 `SimpleNetChannel` 等插件，会直接报 `Unable to find plugin`。
+- **编辑器开着时 UBT 会以「Live Coding is active」拒编**；加 `-LiveCoding` 参数只做语法验证（产出 patch 二进制，不更新可加载的基础 DLL）。
+  改类布局（新 UPROPERTY、新虚函数、新类）必须请用户**关掉编辑器**再正常 build，编完用户重开编辑器才生效。
 - 沙箱写不进 `Intermediate` / `Binaries` 时编译不了，要明确说明「未编译验证」，并提示用户在 IDE / 命令行里 Build 一次。
 - 不要提交 `User/`、`Saved/` 下的临时文件。
 
