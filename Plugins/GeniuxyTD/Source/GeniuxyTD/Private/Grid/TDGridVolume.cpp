@@ -158,6 +158,27 @@ void ATDGridVolume::ResetCells()
 {
 	EnsureCellData();
 	CellStates.Init(static_cast<uint8>(ETDCellState::Free), CellStates.Num());
+	PathCells.Reset();
+}
+
+void ATDGridVolume::SetPathCells(const TArray<FIntPoint>& InCells)
+{
+	for (const FIntPoint& Cell : PathCells)
+	{
+		SetCellBlocked(Cell, false);
+	}
+	PathCells.Reset();
+
+	for (const FIntPoint& Cell : InCells)
+	{
+		if (!IsInside(Cell) || PathCells.Contains(Cell))
+		{
+			continue;
+		}
+
+		PathCells.Add(Cell);
+		SetCellBlocked(Cell, true);
+	}
 }
 
 /**********************************************************************/
@@ -170,6 +191,9 @@ void ATDGridVolume::EnsureCellData()
 	if (CellStates.Num() != Num)
 	{
 		CellStates.Init(static_cast<uint8>(ETDCellState::Free), Num);
+
+		// 尺寸变了等于格子重排，旧的路径占用记录全部失效
+		PathCells.Reset();
 	}
 }
 
@@ -215,12 +239,15 @@ bool ATDGridVolume::GetHoveredCell(FIntPoint& OutCell) const
 
 	// 没有碰撞体可打，直接和网格所在平面求交
 	const FVector PlaneNormal = GetActorUpVector();
+	// Denom是射线与平面法线的夹角点积，也是cosθ
 	const float Denom = FVector::DotProduct(RayDir, PlaneNormal);
 	if (FMath::IsNearlyZero(Denom))
 	{
 		return false;
 	}
 
+	// Distance是相机到鼠标点的斜线长度
+	// FVector::DotProduct(GetActorLocation() - RayOrigin, PlaneNormal)是垂直距离，点积只留垂直分量
 	const float Distance = FVector::DotProduct(GetActorLocation() - RayOrigin, PlaneNormal) / Denom;
 	if (Distance <= 0.f)
 	{

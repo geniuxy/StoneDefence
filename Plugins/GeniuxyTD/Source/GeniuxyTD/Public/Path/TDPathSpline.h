@@ -54,6 +54,9 @@ protected:
 	/** PIE 里画路径线，并每隔 DebugSampleInterval 打一个带距离/坐标的采样点 */
 	void DrawDebugPath() const;
 
+	/** 把路径经过的格子整批标成不可建；两种摆法都生效，只要配了 Grid */
+	void MarkPathBlockedCells();
+
 	/** 直线段之间插二次贝塞尔倒角，避免 90° 急转 */
 	void AddRoundedCorner(const FVector& Prev, const FVector& Corner, const FVector& Next, bool bUpdateSpline);
 
@@ -78,6 +81,10 @@ protected:
 
 	UPROPERTY(EditAnywhere, Category = "TD|Path")
 	bool bDrawDebugPath = true;
+
+	/** 路径压过的格子自动标成不可建，塔放不上去 */
+	UPROPERTY(EditAnywhere, Category = "TD|Path")
+	bool bBlockCellsUnderPath = true;
 
 	/** 调试采样间距（cm） */
 	UPROPERTY(EditAnywhere, Category = "TD|Path", meta = (ClampMin = "50.0"))

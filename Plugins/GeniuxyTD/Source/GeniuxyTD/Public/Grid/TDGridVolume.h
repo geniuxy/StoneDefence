@@ -62,6 +62,11 @@ public:
 
 	void ResetCells();
 
+	/** 路径压住的格子整批替换：旧的清掉、新的标 Blocked，不影响 PreBlockedCells */
+	void SetPathCells(const TArray<FIntPoint>& InCells);
+
+	FORCEINLINE const TArray<FIntPoint>& GetPathCells() const { return PathCells; }
+
 	FORCEINLINE float GetCellSize() const { return CellSize; }
 	FORCEINLINE FIntPoint GetGridSize() const { return GridSize; }
 
@@ -96,6 +101,10 @@ protected:
 	/** 每格状态位，见 ETDCellState */
 	UPROPERTY(Transient)
 	TArray<uint8> CellStates;
+
+	/** 被路径压住的格子；由路径 Actor 每次重建时整批替换，存在这里才好精确清掉旧标记 */
+	UPROPERTY(Transient)
+	TArray<FIntPoint> PathCells;
 
 	/** 上一次打屏的鼠标格，用来避免每帧重复打印 */
 	FIntPoint LastHoverCell = FIntPoint(-1, -1);
