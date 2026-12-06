@@ -3,7 +3,7 @@
 
 #include "Animations/Instances/GeAnimInstanceBase.h"
 
-#include "GeniuxyDebugHelper.h"
+#include "Utils/GeDebugHelper.h"
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
 #include "Comps/GeAnimationComponent.h"

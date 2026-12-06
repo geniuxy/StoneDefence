@@ -3,8 +3,8 @@
 
 #include "Widgets/Lobby/SdWidgetLobbyMain.h"
 
-#include "GeniuxyCommonBPLibrary.h"
-#include "GeniuxyDebugHelper.h"
+#include "Utils/GeCommonBPLibrary.h"
+#include "Utils/GeDebugHelper.h"
 #include "Frameworks/GameInstance/SdGameInstance.h"
 #include "Frameworks/PlayerStates/SdPlayerStateLobby.h"
 #include "Kismet/GameplayStatics.h"

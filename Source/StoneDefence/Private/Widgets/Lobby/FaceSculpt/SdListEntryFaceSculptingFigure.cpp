@@ -5,7 +5,7 @@
 
 #include "AnalogSlider.h"
 #include "CommonTextBlock.h"
-#include "GeniuxyCommonBPLibrary.h"
+#include "Utils/GeCommonBPLibrary.h"
 #include "Actors/SdActorPreview.h"
 #include "Subsystems/GameInstanceSubsytems/SdGISubsystemLobby.h"
 

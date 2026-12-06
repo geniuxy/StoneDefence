@@ -12,7 +12,7 @@
 #include "Engine/StreamableManager.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerState.h"
-#include "GeniuxyDebugHelper.h"
+#include "Utils/GeDebugHelper.h"
 #include "AttributeSets/GeAttributeSetBase.h"
 #include "Comps/Locomotions/GeLocomotionComponent.h"
 #include "Components/SkeletalMeshComponent.h"

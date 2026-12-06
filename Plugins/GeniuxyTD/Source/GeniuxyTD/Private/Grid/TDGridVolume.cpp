@@ -3,7 +3,7 @@
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
-#include "GeniuxyDebugHelper.h"
+#include "Utils/GeDebugHelper.h"
 
 ATDGridVolume::ATDGridVolume()
 {

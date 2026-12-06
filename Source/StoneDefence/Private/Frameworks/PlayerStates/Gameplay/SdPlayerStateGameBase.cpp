@@ -5,7 +5,7 @@
 
 #include "Datas/PrimaryDataAssets/PA_CharacterDefinition.h"
 #include "Frameworks/SdAssetManager.h"
-#include "GeniuxyDebugHelper.h"
+#include "Utils/GeDebugHelper.h"
 #include "Net/UnrealNetwork.h"
 #include "Subsystems/GameInstanceSubsytems/SdGISubsystemCharacter.h"
 #include "Widgets/GameHud/Partners/SdButtonPartnerInfo.h"

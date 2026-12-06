@@ -3,7 +3,7 @@
 
 #include "Frameworks/GameModes/Gameplay/SdGameModeGameBase.h"
 
-#include "GeniuxyCommonBPLibrary.h"
+#include "Utils/GeCommonBPLibrary.h"
 #include "Channel/SimpleChannel.h"
 #include "Characters/Hero/SdCharacterHeroBase.h"
 #include "Controllers/PlayerControllers/Gameplay/SdPlayerControllerGameBase.h"

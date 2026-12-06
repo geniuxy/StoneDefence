@@ -5,7 +5,7 @@
 
 #include "AbilitySystemBlueprintLibrary.h"
 #include "GameplayEffectExtension.h"
-#include "GeniuxyDebugHelper.h"
+#include "Utils/GeDebugHelper.h"
 #include "GeniuxyGASType.h"
 #include "AttributeSets/GeAttributeSetBase.h"
 #include "AttributeSets/GeAttributeSetHero.h"

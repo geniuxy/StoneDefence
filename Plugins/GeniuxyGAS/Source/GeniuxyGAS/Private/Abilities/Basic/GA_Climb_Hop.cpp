@@ -3,7 +3,7 @@
 
 #include "Abilities/Basic/GA_Climb_Hop.h"
 
-#include "GeniuxyDebugHelper.h"
+#include "Utils/GeDebugHelper.h"
 #include "Abilities/Tasks/AbilityTask_ApplyRootMotionConstantForce.h"
 #include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
 #include "Animation/AnimMontage.h"

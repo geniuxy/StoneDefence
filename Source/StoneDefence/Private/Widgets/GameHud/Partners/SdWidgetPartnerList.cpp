@@ -5,7 +5,7 @@
 
 #include "CommonListView.h"
 #include "Frameworks/PlayerStates/Gameplay/SdPlayerStateGameBase.h"
-#include "GeniuxyDebugHelper.h"
+#include "Utils/GeDebugHelper.h"
 #include "GeniuxyGASType.h"
 #include "Tags/CharacterTags.h"
 #include "TimerManager.h"

@@ -3,7 +3,7 @@
 
 #include "Widgets/Lobby/FaceSculpt/SdButtonFaceSculptType.h"
 
-#include "GeniuxyCommonBPLibrary.h"
+#include "Utils/GeCommonBPLibrary.h"
 
 void USdButtonFaceSculptType::NativeOnListItemObjectSet(UObject* ListItemObject)
 {

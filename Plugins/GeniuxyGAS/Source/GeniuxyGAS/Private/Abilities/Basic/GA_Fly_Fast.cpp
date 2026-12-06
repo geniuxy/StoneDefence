@@ -10,7 +10,7 @@
 #include "Comps/GeAbilitySystemComponent.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
-#include "GeniuxyDebugHelper.h"
+#include "Utils/GeDebugHelper.h"
 #include "Effects/Modifier/GE_Fly_Fast_Speed.h"
 #include "Tags/AbilityTags.h"
 #include "Tags/EventTags.h"

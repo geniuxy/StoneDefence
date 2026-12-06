@@ -7,7 +7,7 @@
 #include "Engine/LocalPlayer.h"
 #include "EnhancedInputSubsystems.h"
 #include "EnhancedInputComponent.h"
-#include "GeniuxyDebugHelper.h"
+#include "Utils/GeDebugHelper.h"
 #include "GeniuxyGASType.h"
 #include "AttributeSets/GeAttributeSetHero.h"
 #include "SdTypes/SdMacros.h"

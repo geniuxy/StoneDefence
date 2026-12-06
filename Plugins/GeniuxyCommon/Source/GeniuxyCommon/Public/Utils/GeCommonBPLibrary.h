@@ -4,7 +4,7 @@
 
 #include "Types/GeEnums.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
-#include "GeniuxyCommonBPLibrary.generated.h"
+#include "GeCommonBPLibrary.generated.h"
 
 /* 
 *	Function library class.

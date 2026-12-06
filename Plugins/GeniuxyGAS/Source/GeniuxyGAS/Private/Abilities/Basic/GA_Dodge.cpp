@@ -9,7 +9,7 @@
 #include "Comps/GeAbilitySystemComponent.h"
 #include "GameFramework/Character.h"
 #include "GameFramework/CharacterMovementComponent.h"
-#include "GeniuxyDebugHelper.h"
+#include "Utils/GeDebugHelper.h"
 #include "Tags/StatsTags.h"
 
 namespace

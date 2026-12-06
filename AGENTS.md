@@ -16,7 +16,7 @@
 
 ## 调试输出：优先 Debug::Print，尽量不用 UE_LOG
 
-- 统一用 `Debug::Print(...)`（`Plugins/GeniuxyCommon/Source/GeniuxyCommon/Public/GeniuxyDebugHelper.h`）。
+- 统一用 `Debug::Print(...)`（`Plugins/GeniuxyCommon/Source/GeniuxyCommon/Public/Utils/GeDebugHelper.h`）。
   它同时打屏幕（`AddOnScreenDebugMessage`）和日志（内部就是 `UE_LOG(LogTemp, Warning, ...)`），
   PIE / 联机调试时两边都能看到，比裸 `UE_LOG` 更适合调手感和定位。
 - **打包版静默**：`WITH_EDITOR == 0` 时整个函数体编译掉（不上屏、不写日志）。
@@ -30,7 +30,7 @@
 - 颜色/时长按语义给：警告 = `FColor::Yellow`、流程 = `FColor::Cyan`、成功 = `FColor::Green`、
   被打断 = `FColor::Orange` / `FColor::Red`。
 - 只有下列情况才用 `UE_LOG`，并且要写清楚原因：
-  - 该模块拿不到 `GeniuxyDebugHelper.h`（例如引擎层 / 不依赖 `GeniuxyCommon` 的模块）；
+  - 该模块拿不到 `Utils/GeDebugHelper.h`（例如引擎层 / 不依赖 `GeniuxyCommon` 的模块）；
   - 需要 `Verbose` / `VeryVerbose`、`Error` 等分级，或需要非 `LogTemp` 的自定义日志类别；
   - 高频日志（每帧）——屏幕会刷爆。
 
@@ -56,8 +56,11 @@
 
 ## 编译 / 验证
 
-- 本会话沙箱通常写不进 `Intermediate` / `Binaries`，UE 工程编译不了；
-  这种情况下要明确说明「未编译验证」，并提示用户在 IDE / 命令行里 Build 一次。
+- 本工程绑的是**源码版引擎** `E:\UE\UE_Source\UnrealEngine`（5.4.4，自编，故意用源码级：需要时可以直接改引擎源码一起编），
+  命令行编译走它：
+  `E:\UE\UE_Source\UnrealEngine\Engine\Build\BatchFiles\Build.bat StoneDefenceEditor Win64 DebugGame -Project="E:\UE\UE_project\StoneDefence\StoneDefence.uproject" -WaitMutex`
+- 别用 `E:\UE\UE_5.4` 那套安装版编本工程：它没有 `SimpleNetChannel` 等插件，会直接报 `Unable to find plugin`。
+- 沙箱写不进 `Intermediate` / `Binaries` 时编译不了，要明确说明「未编译验证」，并提示用户在 IDE / 命令行里 Build 一次。
 - 不要提交 `User/`、`Saved/` 下的临时文件。
 
 ## Git：新建文件要进待提交区

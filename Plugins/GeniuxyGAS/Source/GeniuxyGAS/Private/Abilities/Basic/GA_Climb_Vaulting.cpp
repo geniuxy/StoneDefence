@@ -3,7 +3,7 @@
 
 #include "Abilities/Basic/GA_Climb_Vaulting.h"
 
-#include "GeniuxyDebugHelper.h"
+#include "Utils/GeDebugHelper.h"
 #include "Abilities/Tasks/AbilityTask_PlayMontageAndWait.h"
 #include "Components/CapsuleComponent.h"
 #include "GameFramework/Character.h"

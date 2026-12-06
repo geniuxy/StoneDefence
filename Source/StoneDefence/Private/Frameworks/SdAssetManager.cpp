@@ -3,7 +3,7 @@
 
 #include "Frameworks/SdAssetManager.h"
 
-#include "GeniuxyDebugHelper.h"
+#include "Utils/GeDebugHelper.h"
 #include "Datas/PrimaryDataAssets/PA_CharacterDefinition.h"
 
 USdAssetManager& USdAssetManager::Get()
