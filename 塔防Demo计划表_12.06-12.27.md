@@ -179,9 +179,3 @@
    - 完成标准：占位塔能锁定并转头跟着走过的敌人。
    - 现成接口：敌人位置用 `ATDPathSpline::GetLocationAtDistance()`；放置判据 `ATDGridVolume::CanBuildAt()`；
      塔要摆的高度用 `ATDGridVolume::GetSurfaceZ(Cell)`（高台顶面）。
-
-### 每天开工先做的三件事
-
-1. 打开编辑器 → 进 PIE，看左上角 `[Path] 长度 …cm，终点 …，占用 N 格` 是否正常（`Debug::Print` 的固定键 `TD.Path`）。
-2. 鼠标贴路面应变**红 + 不可建**，贴高台变**绿 + 可建**且高亮浮在台面上方。
-3. 相机：鼠标可见、WASD 平移、滚轮缩放、贴边滚屏。
