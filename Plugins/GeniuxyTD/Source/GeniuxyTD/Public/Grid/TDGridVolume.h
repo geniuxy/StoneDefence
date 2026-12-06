@@ -7,6 +7,7 @@
 #include "TDGridVolume.generated.h"
 
 class ATDPathSpline;
+class ATDBuildPlatform;
 
 /** 格子状态位：Free 之外用位标记，方便后面挂「被塔占 / 路径上 / 地形挡」多种原因 */
 UENUM()
@@ -60,6 +61,12 @@ public:
 	/** 重算所有路径的占用并集 */
 	void RebuildPathCells();
 
+	/** 高台登记进网格：查这一格台面高度的时候要问它 */
+	void RegisterPlatform(ATDBuildPlatform* Platform);
+
+	/** 该格最高的台面世界高度；这一格没高台就返回网格平面高度 */
+	float GetSurfaceZ(const FIntPoint& Cell);
+
 	FORCEINLINE int32 GetPathCellCount() const { return PathCells.Num(); }
 	FORCEINLINE float GetCellSize() const { return CellSize; }
 	FORCEINLINE FIntPoint GetGridSize() const { return GridSize; }
@@ -106,6 +113,9 @@ protected:
 
 	/** 登记过的路径；弱引用，路径删了自动跳过 */
 	TArray<TWeakObjectPtr<ATDPathSpline>> RegisteredPaths;
+
+	/** 登记过的高台；弱引用，删了自动跳过 */
+	TArray<TWeakObjectPtr<ATDBuildPlatform>> Platforms;
 
 	/** 上一次打屏的鼠标格，用来避免每帧重复打印 */
 	FIntPoint LastHoverCell = FIntPoint(-1, -1);

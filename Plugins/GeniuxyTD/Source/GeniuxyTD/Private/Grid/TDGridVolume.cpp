@@ -4,7 +4,14 @@
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Path/TDPathSpline.h"
+#include "Actors/TDBuildPlatform.h"
 #include "Utils/GeDebugHelper.h"
+
+namespace
+{
+	/** 鼠标高亮块离台面的余量（cm），避免和台面 z-fighting */
+	constexpr float HoverMarkerMargin = 10.f;
+}
 
 ATDGridVolume::ATDGridVolume()
 {
@@ -49,14 +56,12 @@ void ATDGridVolume::Tick(float DeltaSeconds)
 	const bool bCanBuild = CanBuildAt(HoverCell);
 	const FColor Color = bCanBuild ? FColor::Green : FColor::Red;
 
-	DrawDebugSolidBox(
-		GetWorld(),
-		CellToWorld(HoverCell),
-		FVector(CellSize * 0.45f, CellSize * 0.45f, 4.f),
-		GetActorQuat(),
-		Color,
-		false,
-		0.f);
+	// 画在格子中间高度会被路面砖和高台盖住，按这一格的台面高度再抬一点
+	FVector HoverCenter = CellToWorld(HoverCell);
+	HoverCenter.Z = GetSurfaceZ(HoverCell) + HoverMarkerMargin;
+	const FVector HoverExtent(CellSize * 0.45f, CellSize * 0.45f, 2.f);
+	DrawDebugSolidBox(GetWorld(), HoverCenter, HoverExtent, GetActorQuat(), Color, false, 0.f);
+	DrawDebugBox(GetWorld(), HoverCenter, HoverExtent, GetActorQuat(), Color, false, 0.f, 0, 3.f);
 
 	// 只在换格时打屏，每帧打会把日志刷满
 	if (HoverCell != LastHoverCell)
@@ -189,6 +194,39 @@ void ATDGridVolume::RebuildPathCells()
 			SetCellFlag(PathCells[CellIndex], ETDCellState::Blocked, true);
 		}
 	}
+}
+
+/**********************************************************************/
+/*                            高台高度                                */
+/**********************************************************************/
+
+void ATDGridVolume::RegisterPlatform(ATDBuildPlatform* Platform)
+{
+	if (Platform)
+	{
+		Platforms.AddUnique(Platform);
+	}
+}
+
+float ATDGridVolume::GetSurfaceZ(const FIntPoint& Cell)
+{
+	float TopZ = GetActorLocation().Z;
+	for (int32 Index = Platforms.Num() - 1; Index >= 0; --Index)
+	{
+		ATDBuildPlatform* Platform = Platforms[Index].Get();
+		if (!Platform)
+		{
+			Platforms.RemoveAt(Index);
+			continue;
+		}
+
+		if (Platform->GetCell() == Cell)
+		{
+			TopZ = FMath::Max(TopZ, Platform->GetTopZ());
+		}
+	}
+
+	return TopZ;
 }
 
 /**********************************************************************/
