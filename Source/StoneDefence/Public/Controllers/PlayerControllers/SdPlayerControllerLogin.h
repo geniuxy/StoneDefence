@@ -1,9 +1,9 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
+// Fill out your copyright notice in the Description page of Project Settings.
 
 #pragma once
 
 #include "CoreMinimal.h"
-#include "SdPlayerControllerBase.h"
+#include "Controllers/GePlayerControllerBase.h"
 #include "SdPlayerControllerLogin.generated.h"
 
 class USdWidgetLoginMain;
@@ -11,7 +11,7 @@ class USdWidgetLoginMain;
  * 
  */
 UCLASS()
-class STONEDEFENCE_API ASdPlayerControllerLogin : public ASdPlayerControllerBase
+class STONEDEFENCE_API ASdPlayerControllerLogin : public AGePlayerControllerBase
 {
 	GENERATED_BODY()
 

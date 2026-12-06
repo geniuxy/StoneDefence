@@ -1,9 +1,9 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
+// Fill out your copyright notice in the Description page of Project Settings.
 
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Controllers/PlayerControllers/SdPlayerControllerBase.h"
+#include "Controllers/GePlayerControllerBase.h"
 #include "SdPlayerControllerGameBase.generated.h"
 
 class UGeAbilitySystemComponent;
@@ -13,7 +13,7 @@ class USdWidgetGameHudMain;
  * 
  */
 UCLASS()
-class STONEDEFENCE_API ASdPlayerControllerGameBase : public ASdPlayerControllerBase
+class STONEDEFENCE_API ASdPlayerControllerGameBase : public AGePlayerControllerBase
 {
 	GENERATED_BODY()
 

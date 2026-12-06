@@ -1,10 +1,10 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
+// Fill out your copyright notice in the Description page of Project Settings.
 
 #pragma once
 
 #include "CoreMinimal.h"
 #include "SimpleNetChannelType.h"
-#include "Frameworks/GameModes/SdGameModeBase.h"
+#include "GameModes/GeGameModeBase.h"
 #include "SdGameModeGameBase.generated.h"
 
 class FSimpleChannel;
@@ -12,7 +12,7 @@ class FSimpleChannel;
  * GameMode只在Server端存在
  */
 UCLASS()
-class STONEDEFENCE_API ASdGameModeGameBase : public ASdGameModeBase
+class STONEDEFENCE_API ASdGameModeGameBase : public AGeGameModeBase
 {
 	GENERATED_BODY()
 

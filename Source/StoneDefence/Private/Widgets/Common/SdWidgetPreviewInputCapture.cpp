@@ -1,10 +1,10 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
+// Fill out your copyright notice in the Description page of Project Settings.
 
 
 #include "Widgets/Common/SdWidgetPreviewInputCapture.h"
 
 #include "Camera/CameraComponent.h"
-#include "Controllers/PlayerControllers/SdPlayerControllerBase.h"
+#include "Controllers/GePlayerControllerBase.h"
 
 USdWidgetPreviewInputCapture::USdWidgetPreviewInputCapture()
 {
@@ -19,7 +19,7 @@ USdWidgetPreviewInputCapture::USdWidgetPreviewInputCapture()
 void USdWidgetPreviewInputCapture::ConfigurePreviewInputCaptureWidget(AActor* InTargetActor)
 {
 	AActor* TargetPreviewActor = InTargetActor;
-	ASdPlayerControllerBase* CachedPlayerController = GetOwningPlayer<ASdPlayerControllerBase>();
+	AGePlayerControllerBase* CachedPlayerController = GetOwningPlayer<AGePlayerControllerBase>();
 	if (TargetPreviewActor && CachedPlayerController)
 	{
 		UCameraComponent* CameraComp = TargetPreviewActor->FindComponentByClass<UCameraComponent>();

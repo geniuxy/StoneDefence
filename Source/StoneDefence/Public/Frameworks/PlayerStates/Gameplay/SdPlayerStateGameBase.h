@@ -4,7 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "GameplayTagContainer.h"
-#include "Frameworks/PlayerStates/SdPlayerStateBase.h"
+#include "PlayerStates/GePlayerStateBase.h"
 #include "SdPlayerStateGameBase.generated.h"
 
 class UPartnerInfo;
@@ -31,7 +31,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnPartnerInfosChanged);
  * 详见构造函数里的 bReplicateUsingRegisteredSubObjectList。
  */
 UCLASS()
-class STONEDEFENCE_API ASdPlayerStateGameBase : public ASdPlayerStateBase
+class STONEDEFENCE_API ASdPlayerStateGameBase : public AGePlayerStateBase
 {
 	GENERATED_BODY()
 

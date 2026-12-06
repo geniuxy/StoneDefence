@@ -40,6 +40,9 @@ public class GeniuxyTD : ModuleRules
 			{
 				"Slate",
 				"SlateCore",
+				// EKeys / FKey / FInputAxisKeyBinding 在 InputCore 里；Engine 不会帮插件 DLL 链接这些符号，
+				// TDCameraPawn 用了 BindAxisKey 就必须显式依赖，不然报一堆 unresolved external
+				"InputCore",
 			}
 			);
 		
