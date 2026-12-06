@@ -45,20 +45,23 @@ public:
 	UFUNCTION(CallInEditor, Category = "TD")
 	void RebuildFromCells();
 
-	/** 配了 Grid 且至少 2 个格子，才走格子路径 */
-	bool IsGridPath() const;
+	/** 把路径压住的格子塞进 OutCells（网格重排后靠这个重算）；自己不碰网格状态 */
+	void CollectBlockedCells(TArray<FIntPoint>& OutCells) const;
 
 protected:
 	virtual void BeginPlay() override;
 
+	/** 配了 Grid 且至少 2 个格子，才走格子路径 */
+	bool IsGridPath() const;
+
+	/** 把自己登记进网格，让网格重算占用 */
+	void MarkPathBlockedCells();
+
 	/** PIE 里画路径线，并每隔 DebugSampleInterval 打一个带距离/坐标的采样点 */
 	void DrawDebugPath() const;
 
-	/** 把路径经过的格子整批标成不可建；两种摆法都生效，只要配了 Grid */
-	void MarkPathBlockedCells();
-
 	/** 直线段之间插二次贝塞尔倒角，避免 90° 急转 */
-	void AddRoundedCorner(const FVector& Prev, const FVector& Corner, const FVector& Next, bool bUpdateSpline);
+	void AddRoundedCorner(const FVector& Prev, const FVector& Corner, const FVector& Next);
 
 	UPROPERTY(VisibleAnywhere, Category = "TD|Path")
 	TObjectPtr<USplineComponent> Spline;

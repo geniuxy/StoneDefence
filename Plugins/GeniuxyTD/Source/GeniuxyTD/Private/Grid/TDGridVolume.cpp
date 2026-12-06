@@ -3,6 +3,7 @@
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
+#include "Path/TDPathSpline.h"
 #include "Utils/GeDebugHelper.h"
 
 ATDGridVolume::ATDGridVolume()
@@ -14,17 +15,16 @@ void ATDGridVolume::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
 
-	// 编辑器里改 GridSize 要立刻重建，不然状态数组和显示的格子对不上
-	ResetCells();
-	ApplyPreBlockedCells();
+	// 编辑器里改 GridSize 要立刻重建，不然状态数组和格线对不上
+	RebuildCellStates();
 }
 
 void ATDGridVolume::BeginPlay()
 {
 	Super::BeginPlay();
 
-	EnsureCellData();
-	ApplyPreBlockedCells();
+	// 关卡加载顺序不保证，这里再重建一次，保证 PreBlocked 和路径占用都在
+	RebuildCellStates();
 }
 
 void ATDGridVolume::Tick(float DeltaSeconds)
@@ -107,7 +107,7 @@ bool ATDGridVolume::WorldToCell(const FVector& World, FIntPoint& OutCell) const
 
 bool ATDGridVolume::IsInside(const FIntPoint& Cell) const
 {
-	return Cell.X >= 0 && Cell.Y >= 0 && Cell.X < GridSize.X && Cell.Y < GridSize.Y;
+	return CellToIndex(Cell) != INDEX_NONE;
 }
 
 /**********************************************************************/
@@ -132,70 +132,68 @@ bool ATDGridVolume::CanBuildAt(const FIntPoint& Cell) const
 
 void ATDGridVolume::SetCellOccupied(const FIntPoint& Cell, bool bOccupied)
 {
-	const int32 Index = CellToIndex(Cell);
-	if (!CellStates.IsValidIndex(Index))
-	{
-		return;
-	}
-
-	const uint8 Flag = static_cast<uint8>(ETDCellState::Occupied);
-	CellStates[Index] = bOccupied ? (CellStates[Index] | Flag) : (CellStates[Index] & ~Flag);
+	SetCellFlag(Cell, ETDCellState::Occupied, bOccupied);
 }
 
 void ATDGridVolume::SetCellBlocked(const FIntPoint& Cell, bool bBlocked)
 {
-	const int32 Index = CellToIndex(Cell);
-	if (!CellStates.IsValidIndex(Index))
+	SetCellFlag(Cell, ETDCellState::Blocked, bBlocked);
+}
+
+void ATDGridVolume::RebuildCellStates()
+{
+	CellStates.Init(static_cast<uint8>(ETDCellState::Free), FMath::Max(0, GridSize.X) * FMath::Max(0, GridSize.Y));
+	PathCells.Reset();
+
+	ApplyPreBlockedCells();
+	RebuildPathCells();
+}
+
+/**********************************************************************/
+/*                            路径占用                                */
+/**********************************************************************/
+
+void ATDGridVolume::RegisterPath(ATDPathSpline* Path)
+{
+	if (!Path)
 	{
 		return;
 	}
 
-	const uint8 Flag = static_cast<uint8>(ETDCellState::Blocked);
-	CellStates[Index] = bBlocked ? (CellStates[Index] | Flag) : (CellStates[Index] & ~Flag);
+	RegisteredPaths.AddUnique(Path);
+	RebuildPathCells();
 }
 
-void ATDGridVolume::ResetCells()
-{
-	EnsureCellData();
-	CellStates.Init(static_cast<uint8>(ETDCellState::Free), CellStates.Num());
-	PathCells.Reset();
-}
-
-void ATDGridVolume::SetPathCells(const TArray<FIntPoint>& InCells)
+void ATDGridVolume::RebuildPathCells()
 {
 	for (const FIntPoint& Cell : PathCells)
 	{
-		SetCellBlocked(Cell, false);
+		SetCellFlag(Cell, ETDCellState::Blocked, false);
 	}
 	PathCells.Reset();
 
-	for (const FIntPoint& Cell : InCells)
+	for (int32 Index = RegisteredPaths.Num() - 1; Index >= 0; --Index)
 	{
-		if (!IsInside(Cell) || PathCells.Contains(Cell))
+		ATDPathSpline* Path = RegisteredPaths[Index].Get();
+		if (!Path)
 		{
+			RegisteredPaths.RemoveAt(Index);
 			continue;
 		}
 
-		PathCells.Add(Cell);
-		SetCellBlocked(Cell, true);
+		// 直接往并集里塞：AddUnique 顺手把跨路径、跨采样点的重复一起去掉
+		const int32 Before = PathCells.Num();
+		Path->CollectBlockedCells(PathCells);
+		for (int32 CellIndex = Before; CellIndex < PathCells.Num(); ++CellIndex)
+		{
+			SetCellFlag(PathCells[CellIndex], ETDCellState::Blocked, true);
+		}
 	}
 }
 
 /**********************************************************************/
 /*                              内部                                  */
 /**********************************************************************/
-
-void ATDGridVolume::EnsureCellData()
-{
-	const int32 Num = FMath::Max(0, GridSize.X) * FMath::Max(0, GridSize.Y);
-	if (CellStates.Num() != Num)
-	{
-		CellStates.Init(static_cast<uint8>(ETDCellState::Free), Num);
-
-		// 尺寸变了等于格子重排，旧的路径占用记录全部失效
-		PathCells.Reset();
-	}
-}
 
 void ATDGridVolume::ApplyPreBlockedCells()
 {
@@ -205,9 +203,21 @@ void ATDGridVolume::ApplyPreBlockedCells()
 	}
 }
 
+void ATDGridVolume::SetCellFlag(const FIntPoint& Cell, ETDCellState Flag, bool bEnabled)
+{
+	const int32 Index = CellToIndex(Cell);
+	if (!CellStates.IsValidIndex(Index))
+	{
+		return;
+	}
+
+	const uint8 Bits = static_cast<uint8>(Flag);
+	CellStates[Index] = bEnabled ? (CellStates[Index] | Bits) : (CellStates[Index] & ~Bits);
+}
+
 int32 ATDGridVolume::CellToIndex(const FIntPoint& Cell) const
 {
-	// 用数组长度而不是 GridSize 判越界，避免 OnConstruction 之前尺寸和数组不一致
+	// CellStates 由 RebuildCellStates 保证和 GridSize 同尺寸，所以这里直接用 GridSize 判越界
 	if (Cell.X < 0 || Cell.Y < 0 || Cell.X >= GridSize.X || Cell.Y >= GridSize.Y)
 	{
 		return INDEX_NONE;
@@ -237,17 +247,15 @@ bool ATDGridVolume::GetHoveredCell(FIntPoint& OutCell) const
 		return false;
 	}
 
-	// 没有碰撞体可打，直接和网格所在平面求交
+	// 没有碰撞体可打，直接和网格所在平面求交；Denom = 射线与法线夹角的余弦
 	const FVector PlaneNormal = GetActorUpVector();
-	// Denom是射线与平面法线的夹角点积，也是cosθ
 	const float Denom = FVector::DotProduct(RayDir, PlaneNormal);
 	if (FMath::IsNearlyZero(Denom))
 	{
 		return false;
 	}
 
-	// Distance是相机到鼠标点的斜线长度
-	// FVector::DotProduct(GetActorLocation() - RayOrigin, PlaneNormal)是垂直距离，点积只留垂直分量
+	// 分子是相机到平面的垂直距离（点积只留法线分量），除 cos 得到沿射线的斜线长度
 	const float Distance = FVector::DotProduct(GetActorLocation() - RayOrigin, PlaneNormal) / Denom;
 	if (Distance <= 0.f)
 	{

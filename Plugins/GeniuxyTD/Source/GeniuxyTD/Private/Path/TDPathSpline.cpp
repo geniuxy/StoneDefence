@@ -3,8 +3,8 @@
 #include "Components/SplineComponent.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
-#include "Utils/GeDebugHelper.h"
 #include "Grid/TDGridVolume.h"
+#include "Utils/GeDebugHelper.h"
 
 ATDPathSpline::ATDPathSpline()
 {
@@ -33,16 +33,15 @@ void ATDPathSpline::BeginPlay()
 {
 	Super::BeginPlay();
 
-	// 网格的 OnConstruction 可能晚于路径把状态清空，这里再标一次保证运行期一定生效
+	// 网格的 BeginPlay 可能比这里晚、且会重建一次状态，所以运行期再登记一次
 	MarkPathBlockedCells();
 
-	// 灰盒期先确认这几个数：路多长、终点落在哪、压住几格
 	Debug::Print(
 		FString::Printf(
 			TEXT("[Path] 长度 %.0fcm，终点 %s，占用 %d 格"),
 			GetPathLength(),
 			*GetLocationAtDistance(GetPathLength()).ToCompactString(),
-			Grid ? Grid->GetPathCells().Num() : 0),
+			Grid ? Grid->GetPathCellCount() : 0),
 		TEXT("TD.Path"),
 		8.f,
 		FColor::Cyan);
@@ -82,7 +81,7 @@ void ATDPathSpline::RebuildFromCells()
 	Spline->AddSplinePoint(Points[0], ESplineCoordinateSpace::World, false);
 	for (int32 Index = 1; Index < Points.Num() - 1; ++Index)
 	{
-		AddRoundedCorner(Points[Index - 1], Points[Index], Points[Index + 1], false);
+		AddRoundedCorner(Points[Index - 1], Points[Index], Points[Index + 1]);
 	}
 	Spline->AddSplinePoint(Points.Last(), ESplineCoordinateSpace::World, false);
 
@@ -95,7 +94,7 @@ void ATDPathSpline::RebuildFromCells()
 	Spline->UpdateSpline();
 }
 
-void ATDPathSpline::AddRoundedCorner(const FVector& Prev, const FVector& Corner, const FVector& Next, bool bUpdateSpline)
+void ATDPathSpline::AddRoundedCorner(const FVector& Prev, const FVector& Corner, const FVector& Next)
 {
 	const FVector InDir = (Corner - Prev).GetSafeNormal();
 	const FVector OutDir = (Next - Corner).GetSafeNormal();
@@ -105,7 +104,7 @@ void ATDPathSpline::AddRoundedCorner(const FVector& Prev, const FVector& Corner,
 	// 直着走或半径被压没了，直接过点
 	if (Radius <= 1.f || FVector::DotProduct(InDir, OutDir) > 0.999f)
 	{
-		Spline->AddSplinePoint(Corner, ESplineCoordinateSpace::World, bUpdateSpline);
+		Spline->AddSplinePoint(Corner, ESplineCoordinateSpace::World, false);
 		return;
 	}
 
@@ -118,12 +117,23 @@ void ATDPathSpline::AddRoundedCorner(const FVector& Prev, const FVector& Corner,
 	for (int32 Step = 1; Step <= NumSteps; ++Step)
 	{
 		const float T = static_cast<float>(Step) / NumSteps;
-		const FVector Point = FMath::Lerp(FMath::Lerp(Start, Corner, T), FMath::Lerp(Corner, End, T), T);
-		Spline->AddSplinePoint(Point, ESplineCoordinateSpace::World, bUpdateSpline && Step == NumSteps);
+		Spline->AddSplinePoint(
+			FMath::Lerp(FMath::Lerp(Start, Corner, T), FMath::Lerp(Corner, End, T), T),
+			ESplineCoordinateSpace::World,
+			false);
 	}
 }
 
 void ATDPathSpline::MarkPathBlockedCells()
+{
+	if (Grid)
+	{
+		// 登记后网格会回来找 CollectBlockedCells，路径不直接改格子状态
+		Grid->RegisterPath(this);
+	}
+}
+
+void ATDPathSpline::CollectBlockedCells(TArray<FIntPoint>& OutCells) const
 {
 	if (!bBlockCellsUnderPath || !Grid || !Spline)
 	{
@@ -136,21 +146,23 @@ void ATDPathSpline::MarkPathBlockedCells()
 		return;
 	}
 
-	// 按四分之一格采样：只按拐点标会漏掉直线段中间的格子
+	// 按四分之一格采样：只取拐点会漏掉直线段中间的格子
 	const float Step = FMath::Max(Grid->GetCellSize() * 0.25f, 10.f);
-	const int32 NumSamples = FMath::CeilToInt(Length / Step);
-
-	TArray<FIntPoint> Cells;
-	for (int32 Index = 0; Index <= NumSamples; ++Index)
+	for (float Distance = 0.f; Distance < Length; Distance += Step)
 	{
 		FIntPoint Cell;
-		if (Grid->WorldToCell(GetLocationAtDistance(FMath::Min(Index * Step, Length)), Cell))
+		if (Grid->WorldToCell(GetLocationAtDistance(Distance), Cell))
 		{
-			Cells.AddUnique(Cell);
+			OutCells.AddUnique(Cell);
 		}
 	}
 
-	Grid->SetPathCells(Cells);
+	// 循环差最后一小段，终点单独补一次
+	FIntPoint EndCell;
+	if (Grid->WorldToCell(GetLocationAtDistance(Length), EndCell))
+	{
+		OutCells.AddUnique(EndCell);
+	}
 }
 
 /**********************************************************************/

@@ -6,6 +6,8 @@
 #include "Actors/TDActorBase.h"
 #include "TDGridVolume.generated.h"
 
+class ATDPathSpline;
+
 /** 格子状态位：Free 之外用位标记，方便后面挂「被塔占 / 路径上 / 地形挡」多种原因 */
 UENUM()
 enum class ETDCellState : uint8
@@ -32,10 +34,6 @@ public:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 
-	/**********************************************************************/
-	/*                            坐标换算                                */
-	/**********************************************************************/
-
 	/** 格子中心点 */
 	FVector CellToWorld(const FIntPoint& Cell) const;
 
@@ -47,10 +45,6 @@ public:
 
 	bool IsInside(const FIntPoint& Cell) const;
 
-	/**********************************************************************/
-	/*                            格子状态                                */
-	/**********************************************************************/
-
 	/** 越界一律返回 Blocked，调用方不用先判 IsInside */
 	ETDCellState GetCellState(const FIntPoint& Cell) const;
 
@@ -60,20 +54,24 @@ public:
 
 	void SetCellBlocked(const FIntPoint& Cell, bool bBlocked);
 
-	void ResetCells();
+	/** 路径登记进网格：之后网格重建（改 GridSize）会自己回头重算，不用路径再管 */
+	void RegisterPath(ATDPathSpline* Path);
 
-	/** 路径压住的格子整批替换：旧的清掉、新的标 Blocked，不影响 PreBlockedCells */
-	void SetPathCells(const TArray<FIntPoint>& InCells);
+	/** 重算所有路径的占用并集 */
+	void RebuildPathCells();
 
-	FORCEINLINE const TArray<FIntPoint>& GetPathCells() const { return PathCells; }
-
+	FORCEINLINE int32 GetPathCellCount() const { return PathCells.Num(); }
 	FORCEINLINE float GetCellSize() const { return CellSize; }
 	FORCEINLINE FIntPoint GetGridSize() const { return GridSize; }
 
 protected:
-	void EnsureCellData();
+	/** 状态数组重置成 Free，然后把 PreBlocked 和路径占用重放一遍 */
+	void RebuildCellStates();
 
 	void ApplyPreBlockedCells();
+
+	/** 按格子索引改一个状态位，越界直接忽略 */
+	void SetCellFlag(const FIntPoint& Cell, ETDCellState Flag, bool bEnabled);
 
 	int32 CellToIndex(const FIntPoint& Cell) const;
 
@@ -86,7 +84,7 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "TD|Grid", meta = (ClampMin = "10.0"))
 	float CellSize = 200.f;
 
-	/** 网格行列数；改尺寸会重建状态数组（已有占用会被清掉） */
+	/** 网格行列数；改尺寸会重建状态数组 */
 	UPROPERTY(EditAnywhere, Category = "TD|Grid")
 	FIntPoint GridSize = FIntPoint(10, 10);
 
@@ -94,7 +92,7 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "TD|Debug")
 	bool bDrawDebugGrid = true;
 
-	/** 手填的不可建格子，摆关卡时用来让高亮出现红色；路径占用以后由样条自动标 */
+	/** 手填的不可建格子（地形/装饰用）；路面占用由路径自己标，不用填这里 */
 	UPROPERTY(EditAnywhere, Category = "TD|Grid")
 	TArray<FIntPoint> PreBlockedCells;
 
@@ -102,9 +100,12 @@ protected:
 	UPROPERTY(Transient)
 	TArray<uint8> CellStates;
 
-	/** 被路径压住的格子；由路径 Actor 每次重建时整批替换，存在这里才好精确清掉旧标记 */
+	/** 所有路径占用的并集；留一份才好精确清掉旧标记 */
 	UPROPERTY(Transient)
 	TArray<FIntPoint> PathCells;
+
+	/** 登记过的路径；弱引用，路径删了自动跳过 */
+	TArray<TWeakObjectPtr<ATDPathSpline>> RegisteredPaths;
 
 	/** 上一次打屏的鼠标格，用来避免每帧重复打印 */
 	FIntPoint LastHoverCell = FIntPoint(-1, -1);
