@@ -1,4 +1,61 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
+// Fill out your copyright notice in the Description page of Project Settings.
 
 
 #include "Frameworks/PlayerStates/TDPlayerStateBase.h"
+
+#include "Utils/GeDebugHelper.h"
+
+ATDPlayerStateBase::ATDPlayerStateBase()
+{
+	PrimaryActorTick.bCanEverTick = false;
+}
+
+void ATDPlayerStateBase::BeginPlay()
+{
+	Super::BeginPlay();
+
+	ResetGold();
+}
+
+void ATDPlayerStateBase::ResetGold()
+{
+	SetGold(StartingGold);
+}
+
+void ATDPlayerStateBase::AddGold(int32 Amount)
+{
+	if (Amount != 0)
+	{
+		SetGold(Gold + Amount);
+	}
+}
+
+bool ATDPlayerStateBase::TrySpendGold(int32 Amount)
+{
+	// 负数当"加钱"用会让调用方算错，直接拒
+	if (Amount < 0 || !CanAfford(Amount))
+	{
+		return false;
+	}
+
+	SetGold(Gold - Amount);
+	return true;
+}
+
+bool ATDPlayerStateBase::CanAfford(int32 Amount) const
+{
+	return Gold >= Amount;
+}
+
+void ATDPlayerStateBase::SetGold(int32 InGold)
+{
+	const int32 NewGold = FMath::Max(0, InGold);
+	if (NewGold == Gold)
+	{
+		return;
+	}
+
+	Gold = NewGold;
+	OnGoldChanged.Broadcast(Gold);
+	Debug::Print(FString::Printf(TEXT("[Economy] 金币 %d"), Gold), TEXT("TD.Gold"), 5.f, FColor::Yellow);
+}

@@ -80,7 +80,7 @@
 | --- | --- | --- | --- | --- | --- |
 | 12.05 | 六 | 2h | ①GeniuxyTD 插件 + `Ge`/`TD` 两套基类 ②骨架：Grid / Path / Tower / Wave / Card ③`ATDGridVolume` 本体：WorldToCell、占用与可建标记、PIE 网格与鼠标高亮 | 已提前做完 | [✓] ______________ |
 | 12.06 | 日 | 3h | ①俯视相机：SpringArm 平移 + 滚轮缩放 ②`ATDPathSpline`：按距离取点、路径可视化 ③灰盒关卡：地面 + 路 + 4 个建造高台 | 路径长度和任意距离的世界坐标能打在屏幕上 | [✓] 12-06 |
-| 12.07 | 一 | 2h | ①⚑ 找资源 40min（塔模型/场景/图标先占位）②`ATDTowerBase`：射程、间隔、伤害、`FindTarget()`、炮塔转头 | 占位塔能锁定并转头跟着走过的敌人 | [ ] ______________ |
+| 12.07 | 一 | 2h | ①⚑ 找资源 40min（塔模型/场景/图标先占位）②`ATDTowerBase`：射程、间隔、伤害、`FindTarget()`、炮塔转头 | 占位塔能锁定并转头跟着走过的敌人 | [✓] 12-07 |
 | 12.08 | 二 | 2h | ①放置流程：Ghost 预览（半透明、红绿）+ 点击确认 + 占格扣钱 ②非法位置判定：已有塔 / 路径上 / 钱不够 | 能放下 3 个塔，重叠会被拒并给提示 | [ ] ______________ |
 
 ### P1 战斗闭环（12.09 – 12.13，12h）
@@ -191,8 +191,10 @@
 | `ATDGameMode` / `ATDPlayerControllerBase` / `ATDPlayerStateBase` | TD 关卡三件套；控制器在 `BeginPlay` 设 `GameAndUI`（鼠标常驻，HUD 可点，键盘仍进游戏） |
 | `ATDPathSpline` | 格子摆法 `WaypointCells`（起点→弯→终点）+ 拐角倒角；`GetLocationAtDistance/GetRotationAtDistance/GetPathLength`；PIE 蓝线 + 每 500cm 距离坐标点；路面自动标不可建 |
 | `ATDBuildPlatform` | 单格高台，`Grid` + `Cell` + `Height` + `WidthRatio`，自动吸附格子；2×2 跨格已回退（用户明确不要） |
+| `ATDTowerBase` / `ATDMageTower` | 塔分两层（`Actors/Tower/`）：父类管 `Root` + `BodyMesh` + `WeaponMesh` + `IdleAnimation`、格子落位、`FindTarget()`（按 `TD.Enemy` Tag 取最近）、整塔 yaw 转头、调试射程圈；子类只把武器挂到 `WeaponSocket`、`BodyMesh` 转 `-90`（坑 #6）。**只存数据不发射**，开火留给 12.11 |
 | `ATDPathDebugWalker` | 调试靶子（`Actors/Debug/`）：60cm 方块沿样条匀速走，`bLoop` 用取余回起点（不清零，避免高速时往回跳）；自带一个只装 loose tag 的 ASC，`BeginPlay` 打 `TD.Enemy`；`Path` 留空自动找关卡第一条样条 |
 | `TDTags` / `TDTagHelper` | 塔防独有 Tag（根 `TD.*`，现在只有 `TD_Enemy`）+ 读 Tag 收口 `HasTag` / `AddLooseTag`，取 ASC 走 `UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent` |
+| `ATDPlayerStateBase` 的金币 | 一局内金币的权威所有者：`StartingGold` / `AddGold` / `TrySpendGold` / `CanAfford` + `OnGoldChanged` 委托（HUD 绑它，不轮询）。**普通 `int32`，不用 `GeAttributeSetBase::Gold`**；唯一写入口 `SetGold` 夹非负、变化了才广播。12.08 的「钱不够」直接读它 |
 | TDMap 灰盒 | 模板地板 + 27 块路砖（`Graybox/Road`）+ 4 个台子（`Graybox/Platforms`，200×200×60） |
 
 `ATDGridVolume` 12.07 补了两个放置流程要用的接口：`GetCellUnderCursor()`（原 `GetHoveredCell` 改公开 + 改名）、
@@ -206,17 +208,26 @@
 4. `Blocked` 位目前同时表示「路面」和「地形阻挡」；要做「塔只能建在台子上」，得先加 `Platform` 状态位，
    否则台子格会被判成不可建。
 5. 路径高度是「网格平面 + `PathHeightOffset`」，**不认识高台**；要让路径避让高台需要单独做。
+6. **Mannequin 系网格自身朝 +Y，而 Actor 前向是 +X**：`BodyMesh` 必须相对转 `-90` yaw 才正对目标
+   （UE 第三人称模板也是这么设的）。忘了这步的表现是「塔确实在跟目标，但脸朝旁边」，不是索敌失败。
+   `ATDMageTower` 构造里已经焊死了，换别的骨骼网格时先确认朝向。
+7. `WizardSM` 上加了一个自定义插槽 `WeaponSocket`（不是 `hand_r`），法杖挂这儿才能握对位置。
 
-### 12.07 进度（今天，2h）
+### 12.08 进度（12.07 提前做掉大半）
 
-- ✅ ⚑ 找资源 40min —— 见第三节「已完成（12.07）」。
-- ✅ `ATDPathDebugWalker` 调试靶子。12.07 的完成标准是「塔锁定并转头跟着**走过的敌人**」，
-  但 `ATDEnemyBase` 是 12.09 才做的；没有会走路的东西，`FindTarget()` 写完也没法验收。
-- ⬜ `ATDTowerBase`（**用户自己写**）：`Range` / `FireInterval` / `Damage` / `Cost` + `FindTarget()` + 整塔 yaw 转头。
-  - 索敌用 `TDTagHelper::HasTag(Actor, TDTags::TD_Enemy)`；别每帧全量扫，无目标时按 0.2s 节流。
-  - 巫师是 Mannequin 骨架，塔不需要 ABP：`SetAnimationMode(AnimationSingleNode)` + `SetAnimation(IdleAnim)` + `Play(true)`。
-  - 塔位高度用 `ATDGridVolume::GetCellBuildLocation(Cell)`（已含台面高度），别手调 Z，否则会穿进台子里。
-  - 转头直接转整个 Actor（`FMath::RInterpTo`）就够，别单独做法杖转。
-- ⬜ 3 个塔蓝图：`WizardSM` 当塔身、`Staff01/02/03SM` 分别挂 `hand_r` 插槽，三种塔靠法杖型号 + 材质色调区分。
-- ⬜ **关掉编辑器重编一次**：`ATDPathDebugWalker` 是类布局变更（新 `IAbilitySystemInterface` / 新 `UPROPERTY`），
-  Live Coding 打不进去，必须关编辑器正常 build，编完重开才看得到这个 Actor。
+C++ 侧全写完了，**只差 PIE 里实测一遍**。
+
+- ✅ Ghost 预览：`ATDPlayerControllerBase::StartTowerPlacement()` → `SpawnActorDeferred` 生成塔的 Ghost
+  （`FinishSpawning` 之前就 `SetGhostMode(true)`，否则它一落地就占格）。
+- ✅ 可建性上色：直接换 `/Game/_Blueprints/Materials/` 里的 `MI_BuildGhost_Valid` / `MI_BuildGhost_Invalid`
+  （父材质 `M_BuildGhost`，两个实例只覆写 `TintColor` + `Opacity`，不用投机参数）。
+- ✅ 点击确认：校验 → `TrySpendGold` → `RegisterOccupation()` → Ghost 转真身（不重新 Spawn，不闪）。
+  顺序就是「权威边界」那条，扣钱失败原地不动。
+- ✅ 非法判定四种，各有打屏：网格外 / 路面上 / 已有塔 / 金币不够。
+- ✅ 取消：右键或 Esc 销毁 Ghost，把网格自带的悬停高亮还回去。
+- ✅ 调试入口：数字键 `1/2/3`。`DebugTowerClasses` 没配时，**自动拿关卡里已经摆好的那座塔**
+  当类和装配模板（`CopyVisualAssemblyFrom`）——因为现在的塔是把 `WizardSM` 配在关卡实例上的，
+  类默认值是空的，直接用类的 Spawn 会得到一个隐形 Ghost。
+- ⬜ PIE 实测：按 `1` 进放置模式 → 绿/红跟着光标 → 放下 3 个塔 → 重叠 / 路面 / 金币不够都能被拒并给提示。
+
+12.15 卡牌做好后，`StartTowerPlacement` 由卡牌调，数字键这条临时入口可以删。

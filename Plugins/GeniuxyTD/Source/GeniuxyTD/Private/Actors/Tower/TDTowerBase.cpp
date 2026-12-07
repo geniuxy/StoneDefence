@@ -1,0 +1,386 @@
+#include "Actors/Tower/TDTowerBase.h"
+
+#include "Components/MeshComponent.h"
+#include "Components/SceneComponent.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Components/StaticMeshComponent.h"
+#include "DrawDebugHelpers.h"
+#include "Engine/World.h"
+#include "EngineUtils.h"
+#include "Grid/TDGridVolume.h"
+#include "Materials/MaterialInterface.h"
+#include "Tags/TDTags.h"
+#include "Utils/GeDebugHelper.h"
+#include "Utils/TDTagHelper.h"
+
+namespace
+{
+	/** 把 Mesh 所有材质槽换成 NewMaterial；第一次换之前把原材质存进 Saved，供切回真身时还原 */
+	void ApplyPreviewMaterial(UMeshComponent* Mesh, TArray<TObjectPtr<UMaterialInterface>>& Saved, UMaterialInterface* NewMaterial)
+	{
+		if (!Mesh || !NewMaterial)
+		{
+			return;
+		}
+
+		const int32 NumMaterials = Mesh->GetNumMaterials();
+		if (Saved.Num() != NumMaterials)
+		{
+			Saved.Reset();
+			Saved.Reserve(NumMaterials);
+			for (int32 Index = 0; Index < NumMaterials; ++Index)
+			{
+				Saved.Add(Mesh->GetMaterial(Index));
+			}
+		}
+
+		for (int32 Index = 0; Index < NumMaterials; ++Index)
+		{
+			Mesh->SetMaterial(Index, NewMaterial);
+		}
+	}
+
+	void RestorePreviewMaterial(UMeshComponent* Mesh, TArray<TObjectPtr<UMaterialInterface>>& Saved)
+	{
+		if (!Mesh || Saved.Num() == 0)
+		{
+			return;
+		}
+
+		const int32 NumMaterials = FMath::Min(Saved.Num(), Mesh->GetNumMaterials());
+		for (int32 Index = 0; Index < NumMaterials; ++Index)
+		{
+			Mesh->SetMaterial(Index, Saved[Index]);
+		}
+
+		Saved.Reset();
+	}
+}
+
+ATDTowerBase::ATDTowerBase()
+{
+	PrimaryActorTick.bCanEverTick = true;
+
+	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
+	SetRootComponent(Root);
+
+	BodyMesh = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("BodyMesh"));
+	BodyMesh->SetupAttachment(Root);
+	// 塔不参与碰撞：鼠标走平面求交，敌人走自己的胶囊，塔挡着只会碍事
+	BodyMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	BodyMesh->SetGenerateOverlapEvents(false);
+
+	WeaponMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WeaponMesh"));
+	WeaponMesh->SetupAttachment(BodyMesh);
+	WeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	WeaponMesh->SetGenerateOverlapEvents(false);
+}
+
+void ATDTowerBase::OnConstruction(const FTransform& Transform)
+{
+	Super::OnConstruction(Transform);
+
+	ResolveGrid();
+
+	// 编辑器里摆塔必须贴着格子和台面，手动调 Z 一定穿模
+	if (PlacementCell != FIntPoint::NoneValue)
+	{
+		SnapToCell(PlacementCell);
+	}
+}
+
+void ATDTowerBase::BeginPlay()
+{
+	Super::BeginPlay();
+
+	ResolveGrid();
+	StartIdleAnimation();
+
+	// 手工摆进关卡的塔也要占格；Ghost 不占，等确认落塔时控制器再调 RegisterOccupation
+	RegisterOccupation();
+
+	// 高台要在自己的 BeginPlay 里才登记进网格，此刻 GetSurfaceZ 还拿不到台面高度，第一次 Tick 再吸一次
+	bPendingSnap = PlacementCell != FIntPoint::NoneValue;
+}
+
+void ATDTowerBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	// 塔没了格子就得放开，出售 / 被拆都走这条路，控制器不用记着回收
+	ReleaseOccupation();
+
+	Super::EndPlay(EndPlayReason);
+}
+
+void ATDTowerBase::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	if (bPendingSnap)
+	{
+		bPendingSnap = false;
+		SnapToCell(PlacementCell);
+	}
+
+#if ENABLE_DRAW_DEBUG
+	if (bDrawDebugRange && PlacementCell != FIntPoint::NoneValue)
+	{
+		DrawDebugRange();
+	}
+#endif
+
+	// Ghost 只跟光标走，不索敌也不转头
+	if (bGhost)
+	{
+		return;
+	}
+
+	ValidateCurrentTarget();
+
+	if (!CurrentTarget.IsValid())
+	{
+		// 有目标时每帧只判有效性；没目标才按间隔重扫
+		ScanCooldown -= DeltaSeconds;
+		if (ScanCooldown <= 0.f)
+		{
+			ScanCooldown = TargetScanInterval;
+			FindTarget();
+		}
+	}
+
+	FaceTarget(DeltaSeconds);
+}
+
+void ATDTowerBase::SnapToCell(const FIntPoint& InCell)
+{
+	PlacementCell = InCell;
+
+	if (!Grid)
+	{
+		ResolveGrid();
+		if (!Grid)
+		{
+			return;
+		}
+	}
+
+	SetActorLocation(Grid->GetCellBuildLocation(InCell));
+}
+
+void ATDTowerBase::SetGhostMode(bool bInGhost)
+{
+	if (bGhost == bInGhost)
+	{
+		return;
+	}
+
+	bGhost = bInGhost;
+	SetActorEnableCollision(!bGhost);
+
+	if (bGhost)
+	{
+		// 幽灵不算真塔：清掉索敌，免得它对着敌人转头干扰摆放判断
+		CurrentTarget = nullptr;
+	}
+	else
+	{
+		RestorePreviewMaterial(BodyMesh, SavedBodyMaterials);
+		RestorePreviewMaterial(WeaponMesh, SavedWeaponMaterials);
+	}
+}
+
+void ATDTowerBase::SetGhostMaterial(UMaterialInterface* InMaterial)
+{
+	ApplyPreviewMaterial(BodyMesh, SavedBodyMaterials, InMaterial);
+	ApplyPreviewMaterial(WeaponMesh, SavedWeaponMaterials, InMaterial);
+}
+
+void ATDTowerBase::CopyVisualAssemblyFrom(const ATDTowerBase* Source)
+{
+	if (!Source)
+	{
+		return;
+	}
+
+	if (BodyMesh && Source->BodyMesh)
+	{
+		BodyMesh->SetSkeletalMeshAsset(Source->BodyMesh->GetSkeletalMeshAsset());
+		// 网格朝向（Mannequin 的 -90）可能被实例改过，连相对变换一起抄
+		BodyMesh->SetRelativeTransform(Source->BodyMesh->GetRelativeTransform());
+	}
+
+	if (WeaponMesh && Source->WeaponMesh)
+	{
+		WeaponMesh->SetStaticMesh(Source->WeaponMesh->GetStaticMesh());
+	}
+
+	IdleAnimation = Source->IdleAnimation;
+
+	// 这里不播动画：BeginPlay 里会播，现在还在 FinishSpawning 之前，组件没注册
+}
+
+void ATDTowerBase::RegisterOccupation()
+{
+	if (bGhost || bOccupationRegistered || PlacementCell == FIntPoint::NoneValue)
+	{
+		return;
+	}
+
+	if (!Grid)
+	{
+		ResolveGrid();
+		if (!Grid)
+		{
+			return;
+		}
+	}
+
+	Grid->SetCellOccupied(PlacementCell, true);
+	bOccupationRegistered = true;
+}
+
+void ATDTowerBase::ReleaseOccupation()
+{
+	if (!bOccupationRegistered)
+	{
+		return;
+	}
+
+	if (Grid)
+	{
+		Grid->SetCellOccupied(PlacementCell, false);
+	}
+
+	bOccupationRegistered = false;
+}
+
+void ATDTowerBase::ResolveGrid()
+{
+	if (Grid)
+	{
+		return;
+	}
+
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	for (TActorIterator<ATDGridVolume> It(World); It; ++It)
+	{
+		Grid = *It;
+		break;
+	}
+}
+
+void ATDTowerBase::StartIdleAnimation()
+{
+	if (!BodyMesh || !IdleAnimation)
+	{
+		return;
+	}
+
+	BodyMesh->PlayAnimation(IdleAnimation, true);
+}
+
+void ATDTowerBase::FindTarget()
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	const FVector Origin = GetActorLocation();
+	const float RangeSq = FMath::Square(Range);
+	float BestDistSq = TNumericLimits<float>::Max();
+	AActor* BestTarget = nullptr;
+
+	// 按 Tag 找而不是按类找：调试假人和 12.09 的 ATDEnemyBase 打同一个 Tag 就能被锁定
+	for (TActorIterator<AActor> It(World); It; ++It)
+	{
+		AActor* Candidate = *It;
+		if (!IsValid(Candidate) || Candidate == this || !TDTagHelper::HasTag(Candidate, TDTags::TD_Enemy))
+		{
+			continue;
+		}
+
+		const float DistSq = FVector::DistSquared(Origin, Candidate->GetActorLocation());
+		if (DistSq > RangeSq || DistSq >= BestDistSq)
+		{
+			continue;
+		}
+
+		BestDistSq = DistSq;
+		BestTarget = Candidate;
+	}
+
+	if (BestTarget == CurrentTarget.Get())
+	{
+		return;
+	}
+
+	CurrentTarget = BestTarget;
+
+	if (BestTarget)
+	{
+		Debug::Print(
+			FString::Printf(TEXT("[Tower] 锁定 %s（%.0f cm）"), *BestTarget->GetName(), FMath::Sqrt(BestDistSq)),
+			TEXT("Tower.Target"),
+			3.f,
+			FColor::Green);
+	}
+	else
+	{
+		Debug::Print(TEXT("[Tower] 射程内无目标"), TEXT("Tower.Target"), 3.f, FColor::Cyan);
+	}
+}
+
+void ATDTowerBase::ValidateCurrentTarget()
+{
+	AActor* Target = CurrentTarget.Get();
+	if (!Target)
+	{
+		return;
+	}
+
+	if (!IsValid(Target) || FVector::DistSquared(GetActorLocation(), Target->GetActorLocation()) > FMath::Square(Range))
+	{
+		CurrentTarget = nullptr;
+		// 清掉冷却，下一帧立刻重找，不然丢目标后要空等一个间隔
+		ScanCooldown = 0.f;
+	}
+}
+
+void ATDTowerBase::FaceTarget(float DeltaSeconds)
+{
+	const AActor* Target = CurrentTarget.Get();
+	if (!Target)
+	{
+		return;
+	}
+
+	FVector ToTarget = Target->GetActorLocation() - GetActorLocation();
+	ToTarget.Z = 0.f;
+	if (ToTarget.IsNearlyZero())
+	{
+		return;
+	}
+
+	const FRotator Desired(0.f, ToTarget.Rotation().Yaw, 0.f);
+	SetActorRotation(FMath::RInterpTo(GetActorRotation(), Desired, DeltaSeconds, TurnSpeed));
+}
+
+void ATDTowerBase::DrawDebugRange() const
+{
+	const UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	// 抬 5cm 免得和地面 z-fighting；Y/Z 轴给成 XY 平面，圈才躺在地上
+	const FVector Center = GetActorLocation() + FVector(0.f, 0.f, 5.f);
+	DrawDebugCircle(World, Center, Range, 64, FColor(0, 180, 255), false, 0.f, 0, 2.f,
+		FVector(1.f, 0.f, 0.f), FVector(0.f, 1.f, 0.f), false);
+}

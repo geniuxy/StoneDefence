@@ -66,6 +66,8 @@
 - 一局内的共享状态只允许有**一个**权威所有者：金币与基地血 → `ATDPlayerStateBase`，
   格子占用与可建判定 → `ATDGridVolume`，波次推进与存活计数 → `UTDWaveSubsystem`。
   其他代码只经它们的方法读写，不准自己缓存副本、不准直接改字段。
+- 金币就是 `ATDPlayerStateBase` 上的普通 `int32`，**不要用 `GeAttributeSetBase::Gold`**：
+  那个属性是给玩家本体带 ASC 的项目用的，塔防的玩家不挂 ASC，用属性反而要白背一整套 ActorInfo 初始化。
 - 放置塔必须是「先校验 → 再扣钱 → 再落格」的顺序，任一步失败整体回滚；禁止「先生成塔再补扣钱」。
 - 金币、击杀、波次计数这类一次性事件只在**最靠近源头**的那一处结算一次（敌人自己的死亡流程里），
   塔 / 投射物 / 波次都不要再加一遍 —— 重复结算是最常见的漏洞。
@@ -76,9 +78,9 @@
   命令行编译走它：
   `E:\UE\UE_Source\UnrealEngine\Engine\Build\BatchFiles\Build.bat StoneDefenceEditor Win64 DebugGame -Project="E:\UE\UE_project\StoneDefence\StoneDefence.uproject" -WaitMutex`
 - 别用 `E:\UE\UE_5.4` 那套安装版编本工程：它没有 `SimpleNetChannel` 等插件，会直接报 `Unable to find plugin`。
-- **编辑器开着时 UBT 会以「Live Coding is active」拒编**；加 `-LiveCoding` 参数只做语法验证（产出 patch 二进制，不更新可加载的基础 DLL）。
-  改类布局（新 UPROPERTY、新虚函数、新类）必须请用户**关掉编辑器**再正常 build，编完用户重开编辑器才生效。
-- 沙箱写不进 `Intermediate` / `Binaries` 时编译不了，要明确说明「未编译验证」，并提示用户在 IDE / 命令行里 Build 一次。
+- **能编就编，不能编就继续写代码**：编辑器关着就正常 build；编辑器开着（UBT 报 `Live Coding is active`）就加 `-LiveCoding`
+  只做语法验证；连语法验证都做不了就直接跳过。**不要为了编译反复要求用户关编辑器，也不要在回复里反复强调「未编译验证」**——
+  用户自己会编译验证，编不过会来问。
 - 不要提交 `User/`、`Saved/` 下的临时文件。
 
 ## Git：新建文件要进待提交区
