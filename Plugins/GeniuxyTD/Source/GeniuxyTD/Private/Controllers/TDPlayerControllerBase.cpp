@@ -1,4 +1,4 @@
-// Fill out your copyright notice in the Description page of Project Settings.
+﻿// Fill out your copyright notice in the Description page of Project Settings.
 
 
 #include "Controllers/TDPlayerControllerBase.h"
@@ -58,8 +58,8 @@ void ATDPlayerControllerBase::SetupInputComponent()
 	}
 
 	InputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &ATDPlayerControllerBase::HandleConfirmClicked);
-	InputComponent->BindKey(EKeys::RightMouseButton, IE_Pressed, this, &ATDPlayerControllerBase::HandleCancelClicked);
-	InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ATDPlayerControllerBase::HandleCancelClicked);
+	InputComponent->BindKey(EKeys::RightMouseButton, IE_Pressed, this, &ATDPlayerControllerBase::CancelTowerPlacement);
+	InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ATDPlayerControllerBase::CancelTowerPlacement);
 
 	InputComponent->BindKey(EKeys::One, IE_Pressed, this, &ATDPlayerControllerBase::HandleDebugPlaceOne);
 	InputComponent->BindKey(EKeys::Two, IE_Pressed, this, &ATDPlayerControllerBase::HandleDebugPlaceTwo);
@@ -80,13 +80,7 @@ void ATDPlayerControllerBase::PlayerTick(float DeltaTime)
 /*                            放置流程                                */
 /**********************************************************************/
 
-bool ATDPlayerControllerBase::StartTowerPlacement(TSubclassOf<ATDTowerBase> TowerClass)
-{
-	return StartTowerPlacementWithTemplate(TowerClass, nullptr);
-}
-
-bool ATDPlayerControllerBase::StartTowerPlacementWithTemplate(
-	TSubclassOf<ATDTowerBase> TowerClass, const ATDTowerBase* VisualTemplate)
+bool ATDPlayerControllerBase::StartTowerPlacement(TSubclassOf<ATDTowerBase> TowerClass, const ATDTowerBase* VisualTemplate)
 {
 	if (!TowerClass)
 	{
@@ -148,6 +142,10 @@ void ATDPlayerControllerBase::CancelTowerPlacement()
 	Debug::Print(TEXT("[Build] 已取消放置"), TEXT("TD.Place.Result"), 3.f, FColor::Orange);
 }
 
+/**********************************************************************/
+/*                         输入与逐帧刷新                             */
+/**********************************************************************/
+
 void ATDPlayerControllerBase::UpdatePlacement()
 {
 	if (!CachedGrid && !ResolveGrid())
@@ -173,52 +171,6 @@ void ATDPlayerControllerBase::UpdatePlacement()
 	SetGhostPlaceable(bPlaceable, Reason);
 }
 
-bool ATDPlayerControllerBase::EvaluatePlacement(const FIntPoint& Cell, FString& OutReason) const
-{
-	if (!CachedGrid)
-	{
-		OutReason = TEXT("没有建造网格");
-		return false;
-	}
-
-	// 格子能不能建（越界 / 路面 / 已有塔 / 没台子）只由网格一家说了算，这里不重复写
-	if (!CachedGrid->CanBuildAt(Cell, &OutReason))
-	{
-		return false;
-	}
-
-	// 金币归 PlayerState，网格不该知道钱，所以这一条留在这儿
-	const ATDPlayerStateBase* TDPlayerState = GetTDPlayerState();
-	const int32 Cost = GhostTower ? GhostTower->GetCost() : 0;
-	if (!TDPlayerState || !TDPlayerState->CanAfford(Cost))
-	{
-		OutReason = FString::Printf(TEXT("金币不够（需要 %d，现有 %d）"), Cost,
-			TDPlayerState ? TDPlayerState->GetGold() : 0);
-		return false;
-	}
-
-	OutReason = FString::Printf(TEXT("可建 · 花费 %d"), Cost);
-	return true;
-}
-
-void ATDPlayerControllerBase::SetGhostPlaceable(bool bPlaceable, const FString& Message)
-{
-	bGhostPlaceable = bPlaceable;
-
-	if (GhostTower)
-	{
-		GhostTower->SetGhostMaterial(bPlaceable ? GhostMaterialValid : GhostMaterialInvalid);
-	}
-
-	// 每帧都会走到这里，内容没变就别打屏，否则日志一秒几十条
-	if (Message != LastPlacementMessage)
-	{
-		LastPlacementMessage = Message;
-		Debug::Print(FString::Printf(TEXT("[Build] %s"), *Message), TEXT("TD.Place"),
-			1.f, bPlaceable ? FColor::Green : FColor::Red);
-	}
-}
-
 void ATDPlayerControllerBase::HandleConfirmClicked()
 {
 	if (!GhostTower)
@@ -226,7 +178,8 @@ void ATDPlayerControllerBase::HandleConfirmClicked()
 		return;
 	}
 
-	if (!bGhostPlaceable || GhostCell == FIntPoint::NoneValue)
+	// bGhostPlaceable 为真就说明光标格已经校验过了，不用再判 GhostCell
+	if (!bGhostPlaceable)
 	{
 		Debug::Print(FString::Printf(TEXT("[Build] 放不下：%s"), *LastPlacementMessage),
 			TEXT("TD.Place.Result"), 3.f, FColor::Red);
@@ -243,30 +196,15 @@ void ATDPlayerControllerBase::HandleConfirmClicked()
 		return;
 	}
 
-	// Ghost 直接转真身，省一次 Spawn，视觉上也不会闪一下
-	ATDTowerBase* PlacedTower = GhostTower;
-	PlacedTower->SetGhostMode(false);
-
-	// 占格交给塔自己，EndPlay 会释放；控制器不直接改网格状态
-	PlacedTower->RegisterOccupation();
+	// Ghost 直接转真身，省一次 Spawn，视觉上也不会闪一下；占格交给塔自己，EndPlay 会释放
+	GhostTower->SetGhostMode(false);
+	GhostTower->RegisterOccupation();
 
 	Debug::Print(FString::Printf(TEXT("[Build] 放置成功 · 花费 %d · 余额 %d"), Cost, TDPlayerState->GetGold()),
 		TEXT("TD.Place.Result"), 3.f, FColor::Green);
 
 	GhostTower = nullptr;
-	GhostCell = FIntPoint::NoneValue;
-	bGhostPlaceable = false;
-	LastPlacementMessage.Reset();
-
-	if (CachedGrid)
-	{
-		CachedGrid->SetHoverMarkerEnabled(true);
-	}
-}
-
-void ATDPlayerControllerBase::HandleCancelClicked()
-{
-	CancelTowerPlacement();
+	EndPlacementSession();
 }
 
 void ATDPlayerControllerBase::HandleDebugPlaceKey(int32 Index)
@@ -282,7 +220,7 @@ void ATDPlayerControllerBase::HandleDebugPlaceKey(int32 Index)
 	// 12.13 之后塔类会进数据表，这条只是 12.08 不做卡牌时的临时入口。
 	if (const ATDTowerBase* PlacedTower = FindPlacedTower())
 	{
-		StartTowerPlacementWithTemplate(PlacedTower->GetClass(), PlacedTower);
+		StartTowerPlacement(PlacedTower->GetClass(), PlacedTower);
 		return;
 	}
 
@@ -291,27 +229,31 @@ void ATDPlayerControllerBase::HandleDebugPlaceKey(int32 Index)
 		TEXT("TD.Place.Result"), 4.f, FColor::Red);
 }
 
-/**********************************************************************/
-/*                              内部                                  */
-/**********************************************************************/
-
-void ATDPlayerControllerBase::DestroyGhost()
+void ATDPlayerControllerBase::SetGhostPlaceable(bool bPlaceable, const FString& Message)
 {
-	if (GhostTower)
+	// 只在可建性真的变了才换材质：每帧 SetMaterial 会一路把渲染状态标脏
+	if (bPlaceable != bGhostPlaceable)
 	{
-		GhostTower->Destroy();
-		GhostTower = nullptr;
+		bGhostPlaceable = bPlaceable;
+
+		if (GhostTower)
+		{
+			GhostTower->SetGhostMaterial(bPlaceable ? GhostMaterialValid : GhostMaterialInvalid);
+		}
 	}
 
-	GhostCell = FIntPoint::NoneValue;
-	bGhostPlaceable = false;
-	LastPlacementMessage.Reset();
-
-	if (CachedGrid)
+	// 每帧都会走到这里，内容没变就别打屏，否则日志一秒几十条
+	if (Message != LastPlacementMessage)
 	{
-		CachedGrid->SetHoverMarkerEnabled(true);
+		LastPlacementMessage = Message;
+		Debug::Print(FString::Printf(TEXT("[Build] %s"), *Message), TEXT("TD.Place"),
+			1.f, bPlaceable ? FColor::Green : FColor::Red);
 	}
 }
+
+/**********************************************************************/
+/*                            依赖获取                                */
+/**********************************************************************/
 
 ATDGridVolume* ATDPlayerControllerBase::ResolveGrid()
 {
@@ -359,4 +301,63 @@ ATDTowerBase* ATDPlayerControllerBase::FindPlacedTower() const
 	}
 
 	return nullptr;
+}
+
+/**********************************************************************/
+/*                            放置判定                                */
+/**********************************************************************/
+
+bool ATDPlayerControllerBase::EvaluatePlacement(const FIntPoint& Cell, FString& OutReason) const
+{
+	if (!CachedGrid)
+	{
+		OutReason = TEXT("没有建造网格");
+		return false;
+	}
+
+	// 格子能不能建（越界 / 路面 / 已有塔 / 没台子）只由网格一家说了算，这里不重复写
+	if (!CachedGrid->CanBuildAt(Cell, &OutReason))
+	{
+		return false;
+	}
+
+	// 金币归 PlayerState，网格不该知道钱，所以这一条留在这儿
+	const ATDPlayerStateBase* TDPlayerState = GetTDPlayerState();
+	const int32 Cost = GhostTower ? GhostTower->GetCost() : 0;
+	if (!TDPlayerState || !TDPlayerState->CanAfford(Cost))
+	{
+		OutReason = FString::Printf(TEXT("金币不够（需要 %d，现有 %d）"), Cost,
+			TDPlayerState ? TDPlayerState->GetGold() : 0);
+		return false;
+	}
+
+	OutReason = FString::Printf(TEXT("可建 · 花费 %d"), Cost);
+	return true;
+}
+
+/**********************************************************************/
+/*                            放置收尾                                */
+/**********************************************************************/
+
+void ATDPlayerControllerBase::DestroyGhost()
+{
+	if (GhostTower)
+	{
+		GhostTower->Destroy();
+		GhostTower = nullptr;
+	}
+
+	EndPlacementSession();
+}
+
+void ATDPlayerControllerBase::EndPlacementSession()
+{
+	GhostCell = FIntPoint::NoneValue;
+	bGhostPlaceable = false;
+	LastPlacementMessage.Reset();
+
+	if (CachedGrid)
+	{
+		CachedGrid->SetHoverMarkerEnabled(true);
+	}
 }

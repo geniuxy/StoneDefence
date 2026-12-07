@@ -1,4 +1,4 @@
-// Fill out your copyright notice in the Description page of Project Settings.
+﻿// Fill out your copyright notice in the Description page of Project Settings.
 
 #pragma once
 
@@ -29,15 +29,17 @@ public:
 	virtual void SetupInputComponent() override;
 	virtual void PlayerTick(float DeltaTime) override;
 
-	/** 进放置模式：光标跟到哪一格，Ghost 就跟到哪，绿 = 可建、红 = 不可建 */
-	UFUNCTION(BlueprintCallable, Category = "TD|Build")
-	bool StartTowerPlacement(TSubclassOf<ATDTowerBase> TowerClass);
-
+	/**********************************************************************/
+	/*                            放置流程                                */
+	/**********************************************************************/
+public:
 	/**
-	 * 同上，但把 VisualTemplate 的装配抄给 Ghost。
-	 * 塔的网格配在关卡实例上（类默认值是空的）时必需，否则 Ghost 是隐形的。
+	 * 进放置模式：光标跟到哪一格，Ghost 就跟到哪，绿 = 可建、红 = 不可建。
+	 * VisualTemplate 用来把装配抄给 Ghost —— 塔的网格配在关卡实例上（类默认值是空的）时必须给，
+	 * 否则 Ghost 是隐形的。
 	 */
-	bool StartTowerPlacementWithTemplate(TSubclassOf<ATDTowerBase> TowerClass, const ATDTowerBase* VisualTemplate);
+	UFUNCTION(BlueprintCallable, Category = "TD|Build")
+	bool StartTowerPlacement(TSubclassOf<ATDTowerBase> TowerClass, const ATDTowerBase* VisualTemplate = nullptr);
 
 	UFUNCTION(BlueprintCallable, Category = "TD|Build")
 	void CancelTowerPlacement();
@@ -45,12 +47,14 @@ public:
 	UFUNCTION(BlueprintPure, Category = "TD|Build")
 	bool IsPlacingTower() const { return GhostTower != nullptr; }
 
-protected:
+	/**********************************************************************/
+	/*                         输入与逐帧刷新                             */
+	/**********************************************************************/
+private:
 	/** 每帧把 Ghost 吸到光标格并刷新红绿 */
 	void UpdatePlacement();
 
 	void HandleConfirmClicked();
-	void HandleCancelClicked();
 
 	/** 调试入口：数字键 1/2/3 直接进放置模式，12.15 之后由卡牌取代 */
 	void HandleDebugPlaceKey(int32 Index);
@@ -58,18 +62,38 @@ protected:
 	void HandleDebugPlaceTwo() { HandleDebugPlaceKey(1); }
 	void HandleDebugPlaceThree() { HandleDebugPlaceKey(2); }
 
+	void SetGhostPlaceable(bool bPlaceable, const FString& Message);
+
+	/**********************************************************************/
+	/*                            依赖获取                                */
+	/**********************************************************************/
+private:
 	ATDGridVolume* ResolveGrid();
 	ATDPlayerStateBase* GetTDPlayerState() const;
 
 	/** 关卡里已经摆好的一座真塔（拿来当调试放置的类和装配模板） */
 	ATDTowerBase* FindPlacedTower() const;
 
+	/**********************************************************************/
+	/*                            放置判定                                */
+	/**********************************************************************/
+private:
 	/** 能不能在 Cell 上放；不能就填 OutReason */
 	bool EvaluatePlacement(const FIntPoint& Cell, FString& OutReason) const;
 
-	void SetGhostPlaceable(bool bPlaceable, const FString& Message);
+	/**********************************************************************/
+	/*                            放置收尾                                */
+	/**********************************************************************/
+private:
 	void DestroyGhost();
 
+	/** 清放置状态、把网格的悬停高亮还回去；取消和确认落塔共用 */
+	void EndPlacementSession();
+
+	/**********************************************************************/
+	/*                              配置                                  */
+	/**********************************************************************/
+protected:
 	/** 进 TD 关卡时的输入模式：默认 GameAndUI，鼠标常驻且点 HUD 不吞相机输入 */
 	UPROPERTY(EditDefaultsOnly, Category = "TD|Input")
 	ESdInputMode DefaultInputMode = ESdInputMode::GameAndUI;
@@ -85,6 +109,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "TD|Build")
 	TObjectPtr<UMaterialInterface> GhostMaterialInvalid;
 
+	/**********************************************************************/
+	/*                           运行时状态                               */
+	/**********************************************************************/
+private:
 	UPROPERTY(Transient)
 	TObjectPtr<ATDTowerBase> GhostTower;
 

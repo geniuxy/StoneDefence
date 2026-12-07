@@ -1,4 +1,4 @@
-#include "Grid/TDGridVolume.h"
+﻿#include "Grid/TDGridVolume.h"
 
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
@@ -48,14 +48,14 @@ void ATDGridVolume::Tick(float DeltaSeconds)
 
 	if (!bDrawHoverMarker)
 	{
-		LastHoverCell = FIntPoint(-1, -1);
+		LastHoverCell = FIntPoint::NoneValue;
 		return;
 	}
 
 	FIntPoint HoverCell;
 	if (!GetCellUnderCursor(HoverCell))
 	{
-		LastHoverCell = FIntPoint(-1, -1);
+		LastHoverCell = FIntPoint::NoneValue;
 		return;
 	}
 
@@ -137,6 +137,20 @@ ETDCellState ATDGridVolume::GetCellState(const FIntPoint& Cell) const
 	return static_cast<ETDCellState>(CellStates[Index]);
 }
 
+bool ATDGridVolume::HasPlatformAt(const FIntPoint& Cell) const
+{
+	for (const TWeakObjectPtr<ATDBuildPlatform>& It : Platforms)
+	{
+		const ATDBuildPlatform* Platform = It.Get();
+		if (Platform && Platform->GetCell() == Cell)
+		{
+			return true;
+		}
+	}
+
+	return false;
+}
+
 bool ATDGridVolume::CanBuildAt(const FIntPoint& Cell, FString* OutReason) const
 {
 	const ETDCellState State = GetCellState(Cell);
@@ -177,20 +191,6 @@ bool ATDGridVolume::CanBuildAt(const FIntPoint& Cell, FString* OutReason) const
 	return true;
 }
 
-bool ATDGridVolume::HasPlatformAt(const FIntPoint& Cell) const
-{
-	for (const TWeakObjectPtr<ATDBuildPlatform>& It : Platforms)
-	{
-		const ATDBuildPlatform* Platform = It.Get();
-		if (Platform && Platform->GetCell() == Cell)
-		{
-			return true;
-		}
-	}
-
-	return false;
-}
-
 void ATDGridVolume::SetCellOccupied(const FIntPoint& Cell, bool bOccupied)
 {
 	SetCellFlag(Cell, ETDCellState::Occupied, bOccupied);
@@ -199,15 +199,6 @@ void ATDGridVolume::SetCellOccupied(const FIntPoint& Cell, bool bOccupied)
 void ATDGridVolume::SetCellBlocked(const FIntPoint& Cell, bool bBlocked)
 {
 	SetCellFlag(Cell, ETDCellState::Blocked, bBlocked);
-}
-
-void ATDGridVolume::RebuildCellStates()
-{
-	CellStates.Init(static_cast<uint8>(ETDCellState::Free), FMath::Max(0, GridSize.X) * FMath::Max(0, GridSize.Y));
-	PathCells.Reset();
-
-	ApplyPreBlockedCells();
-	RebuildPathCells();
 }
 
 /**********************************************************************/
@@ -292,45 +283,9 @@ FVector ATDGridVolume::GetCellBuildLocation(const FIntPoint& Cell)
 	return Location;
 }
 
-void ATDGridVolume::SetHoverMarkerEnabled(bool bEnabled)
-{
-	bDrawHoverMarker = bEnabled;
-}
-
 /**********************************************************************/
-/*                              内部                                  */
+/*                           光标与高亮                               */
 /**********************************************************************/
-
-void ATDGridVolume::ApplyPreBlockedCells()
-{
-	for (const FIntPoint& Cell : PreBlockedCells)
-	{
-		SetCellBlocked(Cell, true);
-	}
-}
-
-void ATDGridVolume::SetCellFlag(const FIntPoint& Cell, ETDCellState Flag, bool bEnabled)
-{
-	const int32 Index = CellToIndex(Cell);
-	if (!CellStates.IsValidIndex(Index))
-	{
-		return;
-	}
-
-	const uint8 Bits = static_cast<uint8>(Flag);
-	CellStates[Index] = bEnabled ? (CellStates[Index] | Bits) : (CellStates[Index] & ~Bits);
-}
-
-int32 ATDGridVolume::CellToIndex(const FIntPoint& Cell) const
-{
-	// CellStates 由 RebuildCellStates 保证和 GridSize 同尺寸，所以这里直接用 GridSize 判越界
-	if (Cell.X < 0 || Cell.Y < 0 || Cell.X >= GridSize.X || Cell.Y >= GridSize.Y)
-	{
-		return INDEX_NONE;
-	}
-
-	return Cell.Y * GridSize.X + Cell.X;
-}
 
 bool ATDGridVolume::GetCellUnderCursor(FIntPoint& OutCell) const
 {
@@ -370,6 +325,63 @@ bool ATDGridVolume::GetCellUnderCursor(FIntPoint& OutCell) const
 
 	return WorldToCell(RayOrigin + RayDir * Distance, OutCell);
 }
+
+void ATDGridVolume::SetHoverMarkerEnabled(bool bEnabled)
+{
+	bDrawHoverMarker = bEnabled;
+}
+
+/**********************************************************************/
+/*                            状态重建                                */
+/**********************************************************************/
+
+void ATDGridVolume::RebuildCellStates()
+{
+	CellStates.Init(static_cast<uint8>(ETDCellState::Free), FMath::Max(0, GridSize.X) * FMath::Max(0, GridSize.Y));
+	PathCells.Reset();
+
+	ApplyPreBlockedCells();
+	RebuildPathCells();
+}
+
+void ATDGridVolume::ApplyPreBlockedCells()
+{
+	for (const FIntPoint& Cell : PreBlockedCells)
+	{
+		SetCellBlocked(Cell, true);
+	}
+}
+
+/**********************************************************************/
+/*                          索引与位操作                              */
+/**********************************************************************/
+
+void ATDGridVolume::SetCellFlag(const FIntPoint& Cell, ETDCellState Flag, bool bEnabled)
+{
+	const int32 Index = CellToIndex(Cell);
+	if (!CellStates.IsValidIndex(Index))
+	{
+		return;
+	}
+
+	const uint8 Bits = static_cast<uint8>(Flag);
+	CellStates[Index] = bEnabled ? (CellStates[Index] | Bits) : (CellStates[Index] & ~Bits);
+}
+
+int32 ATDGridVolume::CellToIndex(const FIntPoint& Cell) const
+{
+	// CellStates 由 RebuildCellStates 保证和 GridSize 同尺寸，所以这里直接用 GridSize 判越界
+	if (Cell.X < 0 || Cell.Y < 0 || Cell.X >= GridSize.X || Cell.Y >= GridSize.Y)
+	{
+		return INDEX_NONE;
+	}
+
+	return Cell.Y * GridSize.X + Cell.X;
+}
+
+/**********************************************************************/
+/*                            调试绘制                                */
+/**********************************************************************/
 
 void ATDGridVolume::DrawDebugGrid() const
 {

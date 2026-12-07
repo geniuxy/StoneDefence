@@ -1,4 +1,4 @@
-// Copyright Epic Games, Inc. All Rights Reserved.
+﻿// Copyright Epic Games, Inc. All Rights Reserved.
 
 #pragma once
 
@@ -35,6 +35,10 @@ public:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 
+	/**********************************************************************/
+	/*                            坐标换算                                */
+	/**********************************************************************/
+public:
 	/** 格子中心点 */
 	FVector CellToWorld(const FIntPoint& Cell) const;
 
@@ -46,6 +50,10 @@ public:
 
 	bool IsInside(const FIntPoint& Cell) const;
 
+	/**********************************************************************/
+	/*                            格子状态                                */
+	/**********************************************************************/
+public:
 	/** 越界一律返回 Blocked，调用方不用先判 IsInside */
 	ETDCellState GetCellState(const FIntPoint& Cell) const;
 
@@ -58,20 +66,24 @@ public:
 	 */
 	bool CanBuildAt(const FIntPoint& Cell, FString* OutReason = nullptr) const;
 
-	/** 关掉就退回「任何空格都能建」，做陷阱/路障塔时会用到 */
-	UPROPERTY(EditAnywhere, Category = "TD|Grid")
-	bool bRequirePlatformToBuild = true;
-
 	void SetCellOccupied(const FIntPoint& Cell, bool bOccupied);
 
 	void SetCellBlocked(const FIntPoint& Cell, bool bBlocked);
 
+	/**********************************************************************/
+	/*                            路径占用                                */
+	/**********************************************************************/
+public:
 	/** 路径登记进网格：之后网格重建（改 GridSize）会自己回头重算，不用路径再管 */
 	void RegisterPath(ATDPathSpline* Path);
 
 	/** 重算所有路径的占用并集 */
 	void RebuildPathCells();
 
+	/**********************************************************************/
+	/*                            高台高度                                */
+	/**********************************************************************/
+public:
 	/** 高台登记进网格：查这一格台面高度的时候要问它 */
 	void RegisterPlatform(ATDBuildPlatform* Platform);
 
@@ -81,28 +93,55 @@ public:
 	/** 格子中心的世界坐标，Z 已经抬到该格台面，塔直接放这儿 */
 	FVector GetCellBuildLocation(const FIntPoint& Cell);
 
+	/**********************************************************************/
+	/*                           光标与高亮                               */
+	/**********************************************************************/
+public:
 	/** 光标下的格子；没有光标 / 视线与网格平面平行 / 落在网格外都返回 false */
 	bool GetCellUnderCursor(FIntPoint& OutCell) const;
 
 	/** 放置流程接管高亮时关掉网格自带的悬停块，免得和 Ghost 的方块叠在一起 */
 	void SetHoverMarkerEnabled(bool bEnabled);
 
+	/**********************************************************************/
+	/*                            数据访问                                */
+	/**********************************************************************/
+public:
 	FORCEINLINE int32 GetPathCellCount() const { return PathCells.Num(); }
 	FORCEINLINE float GetCellSize() const { return CellSize; }
 	FORCEINLINE FIntPoint GetGridSize() const { return GridSize; }
 
-protected:
+	/**********************************************************************/
+	/*                            状态重建                                */
+	/**********************************************************************/
+private:
 	/** 状态数组重置成 Free，然后把 PreBlocked 和路径占用重放一遍 */
 	void RebuildCellStates();
 
 	void ApplyPreBlockedCells();
 
+	/**********************************************************************/
+	/*                          索引与位操作                              */
+	/**********************************************************************/
+private:
 	/** 按格子索引改一个状态位，越界直接忽略 */
 	void SetCellFlag(const FIntPoint& Cell, ETDCellState Flag, bool bEnabled);
 
 	int32 CellToIndex(const FIntPoint& Cell) const;
 
+	/**********************************************************************/
+	/*                            调试绘制                                */
+	/**********************************************************************/
+private:
 	void DrawDebugGrid() const;
+
+	/**********************************************************************/
+	/*                              属性                                  */
+	/**********************************************************************/
+private:
+	/** 关掉就退回「任何空格都能建」，做陷阱/路障塔时会用到 */
+	UPROPERTY(EditAnywhere, Category = "TD|Grid")
+	bool bRequirePlatformToBuild = true;
 
 	/** 单格边长（cm） */
 	UPROPERTY(EditAnywhere, Category = "TD|Grid", meta = (ClampMin = "10.0"))
@@ -139,5 +178,5 @@ protected:
 	TArray<TWeakObjectPtr<ATDBuildPlatform>> Platforms;
 
 	/** 上一次打屏的鼠标格，用来避免每帧重复打印 */
-	FIntPoint LastHoverCell = FIntPoint(-1, -1);
+	FIntPoint LastHoverCell = FIntPoint::NoneValue;
 };

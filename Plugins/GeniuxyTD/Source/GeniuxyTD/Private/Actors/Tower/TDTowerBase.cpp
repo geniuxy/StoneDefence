@@ -1,4 +1,4 @@
-#include "Actors/Tower/TDTowerBase.h"
+﻿#include "Actors/Tower/TDTowerBase.h"
 
 #include "Components/MeshComponent.h"
 #include "Components/SceneComponent.h"
@@ -15,15 +15,28 @@
 
 namespace
 {
-	/** 把 Mesh 所有材质槽换成 NewMaterial；第一次换之前把原材质存进 Saved，供切回真身时还原 */
-	void ApplyPreviewMaterial(UMeshComponent* Mesh, TArray<TObjectPtr<UMaterialInterface>>& Saved, UMaterialInterface* NewMaterial)
+	/** 把 Mesh 所有材质槽换成 NewMaterial；NewMaterial 为空 = 还原 Saved 里的原材质 */
+	void ApplyToMesh(UMeshComponent* Mesh, TArray<TObjectPtr<UMaterialInterface>>& Saved, UMaterialInterface* NewMaterial)
 	{
-		if (!Mesh || !NewMaterial)
+		if (!Mesh)
 		{
 			return;
 		}
 
 		const int32 NumMaterials = Mesh->GetNumMaterials();
+
+		if (!NewMaterial)
+		{
+			const int32 RestoreCount = FMath::Min(Saved.Num(), NumMaterials);
+			for (int32 Index = 0; Index < RestoreCount; ++Index)
+			{
+				Mesh->SetMaterial(Index, Saved[Index]);
+			}
+			Saved.Reset();
+			return;
+		}
+
+		// 只在第一次换幽灵材质时存原材质；之后 Valid / Invalid 互相换不用再存
 		if (Saved.Num() != NumMaterials)
 		{
 			Saved.Reset();
@@ -38,22 +51,6 @@ namespace
 		{
 			Mesh->SetMaterial(Index, NewMaterial);
 		}
-	}
-
-	void RestorePreviewMaterial(UMeshComponent* Mesh, TArray<TObjectPtr<UMaterialInterface>>& Saved)
-	{
-		if (!Mesh || Saved.Num() == 0)
-		{
-			return;
-		}
-
-		const int32 NumMaterials = FMath::Min(Saved.Num(), Mesh->GetNumMaterials());
-		for (int32 Index = 0; Index < NumMaterials; ++Index)
-		{
-			Mesh->SetMaterial(Index, Saved[Index]);
-		}
-
-		Saved.Reset();
 	}
 }
 
@@ -80,8 +77,6 @@ void ATDTowerBase::OnConstruction(const FTransform& Transform)
 {
 	Super::OnConstruction(Transform);
 
-	ResolveGrid();
-
 	// 编辑器里摆塔必须贴着格子和台面，手动调 Z 一定穿模
 	if (PlacementCell != FIntPoint::NoneValue)
 	{
@@ -93,7 +88,6 @@ void ATDTowerBase::BeginPlay()
 {
 	Super::BeginPlay();
 
-	ResolveGrid();
 	StartIdleAnimation();
 
 	// 手工摆进关卡的塔也要占格；Ghost 不占，等确认落塔时控制器再调 RegisterOccupation
@@ -150,21 +144,67 @@ void ATDTowerBase::Tick(float DeltaSeconds)
 	FaceTarget(DeltaSeconds);
 }
 
+/**********************************************************************/
+/*                           落位与占格                               */
+/**********************************************************************/
+
 void ATDTowerBase::SnapToCell(const FIntPoint& InCell)
 {
 	PlacementCell = InCell;
 
+	if (ATDGridVolume* FoundGrid = ResolveGrid())
+	{
+		SetActorLocation(FoundGrid->GetCellBuildLocation(InCell));
+	}
+}
+
+void ATDTowerBase::RegisterOccupation()
+{
+	if (bGhost || bOccupationRegistered || PlacementCell == FIntPoint::NoneValue)
+	{
+		return;
+	}
+
+	ATDGridVolume* FoundGrid = ResolveGrid();
+	if (!FoundGrid)
+	{
+		return;
+	}
+
+	FoundGrid->SetCellOccupied(PlacementCell, true);
+	bOccupationRegistered = true;
+}
+
+void ATDTowerBase::ReleaseOccupation()
+{
+	if (bOccupationRegistered && Grid)
+	{
+		Grid->SetCellOccupied(PlacementCell, false);
+	}
+
+	bOccupationRegistered = false;
+}
+
+ATDGridVolume* ATDTowerBase::ResolveGrid()
+{
 	if (!Grid)
 	{
-		ResolveGrid();
-		if (!Grid)
+		if (UWorld* World = GetWorld())
 		{
-			return;
+			for (TActorIterator<ATDGridVolume> It(World); It; ++It)
+			{
+				Grid = *It;
+				break;
+			}
 		}
 	}
 
-	SetActorLocation(Grid->GetCellBuildLocation(InCell));
+	return Grid;
 }
+
+/**********************************************************************/
+/*                            幽灵预览                                */
+/**********************************************************************/
 
 void ATDTowerBase::SetGhostMode(bool bInGhost)
 {
@@ -183,15 +223,14 @@ void ATDTowerBase::SetGhostMode(bool bInGhost)
 	}
 	else
 	{
-		RestorePreviewMaterial(BodyMesh, SavedBodyMaterials);
-		RestorePreviewMaterial(WeaponMesh, SavedWeaponMaterials);
+		SetGhostMaterial(nullptr);
 	}
 }
 
 void ATDTowerBase::SetGhostMaterial(UMaterialInterface* InMaterial)
 {
-	ApplyPreviewMaterial(BodyMesh, SavedBodyMaterials, InMaterial);
-	ApplyPreviewMaterial(WeaponMesh, SavedWeaponMaterials, InMaterial);
+	ApplyToMesh(BodyMesh, SavedBodyMaterials, InMaterial);
+	ApplyToMesh(WeaponMesh, SavedWeaponMaterials, InMaterial);
 }
 
 void ATDTowerBase::CopyVisualAssemblyFrom(const ATDTowerBase* Source)
@@ -218,70 +257,9 @@ void ATDTowerBase::CopyVisualAssemblyFrom(const ATDTowerBase* Source)
 	// 这里不播动画：BeginPlay 里会播，现在还在 FinishSpawning 之前，组件没注册
 }
 
-void ATDTowerBase::RegisterOccupation()
-{
-	if (bGhost || bOccupationRegistered || PlacementCell == FIntPoint::NoneValue)
-	{
-		return;
-	}
-
-	if (!Grid)
-	{
-		ResolveGrid();
-		if (!Grid)
-		{
-			return;
-		}
-	}
-
-	Grid->SetCellOccupied(PlacementCell, true);
-	bOccupationRegistered = true;
-}
-
-void ATDTowerBase::ReleaseOccupation()
-{
-	if (!bOccupationRegistered)
-	{
-		return;
-	}
-
-	if (Grid)
-	{
-		Grid->SetCellOccupied(PlacementCell, false);
-	}
-
-	bOccupationRegistered = false;
-}
-
-void ATDTowerBase::ResolveGrid()
-{
-	if (Grid)
-	{
-		return;
-	}
-
-	UWorld* World = GetWorld();
-	if (!World)
-	{
-		return;
-	}
-
-	for (TActorIterator<ATDGridVolume> It(World); It; ++It)
-	{
-		Grid = *It;
-		break;
-	}
-}
-
-void ATDTowerBase::StartIdleAnimation()
-{
-	if (!BodyMesh || !IdleAnimation)
-	{
-		return;
-	}
-
-	BodyMesh->PlayAnimation(IdleAnimation, true);
-}
+/**********************************************************************/
+/*                           索敌与转头                               */
+/**********************************************************************/
 
 void ATDTowerBase::FindTarget()
 {
@@ -338,18 +316,17 @@ void ATDTowerBase::FindTarget()
 
 void ATDTowerBase::ValidateCurrentTarget()
 {
-	AActor* Target = CurrentTarget.Get();
-	if (!Target)
-	{
-		return;
-	}
-
-	if (!IsValid(Target) || FVector::DistSquared(GetActorLocation(), Target->GetActorLocation()) > FMath::Square(Range))
+	if (!IsWithinRange(CurrentTarget.Get()))
 	{
 		CurrentTarget = nullptr;
 		// 清掉冷却，下一帧立刻重找，不然丢目标后要空等一个间隔
 		ScanCooldown = 0.f;
 	}
+}
+
+bool ATDTowerBase::IsWithinRange(const AActor* Target) const
+{
+	return Target && FVector::DistSquared(GetActorLocation(), Target->GetActorLocation()) <= FMath::Square(Range);
 }
 
 void ATDTowerBase::FaceTarget(float DeltaSeconds)
@@ -369,6 +346,20 @@ void ATDTowerBase::FaceTarget(float DeltaSeconds)
 
 	const FRotator Desired(0.f, ToTarget.Rotation().Yaw, 0.f);
 	SetActorRotation(FMath::RInterpTo(GetActorRotation(), Desired, DeltaSeconds, TurnSpeed));
+}
+
+/**********************************************************************/
+/*                           表现与调试                               */
+/**********************************************************************/
+
+void ATDTowerBase::StartIdleAnimation()
+{
+	if (!BodyMesh || !IdleAnimation)
+	{
+		return;
+	}
+
+	BodyMesh->PlayAnimation(IdleAnimation, true);
 }
 
 void ATDTowerBase::DrawDebugRange() const
