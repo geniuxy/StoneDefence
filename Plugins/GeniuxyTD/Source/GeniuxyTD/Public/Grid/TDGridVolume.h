@@ -49,7 +49,18 @@ public:
 	/** 越界一律返回 Blocked，调用方不用先判 IsInside */
 	ETDCellState GetCellState(const FIntPoint& Cell) const;
 
-	bool CanBuildAt(const FIntPoint& Cell) const;
+	/** 该格有没有建造台（平台在 BeginPlay 才登记，游戏跑起来后才准） */
+	bool HasPlatformAt(const FIntPoint& Cell) const;
+
+	/**
+	 * 这格能不能建塔 —— 越界 / 路面 / 已有塔 / 没台子都在这里判，调用方别再自己拼一遍。
+	 * OutReason 只给调试提示用，传不传都行。
+	 */
+	bool CanBuildAt(const FIntPoint& Cell, FString* OutReason = nullptr) const;
+
+	/** 关掉就退回「任何空格都能建」，做陷阱/路障塔时会用到 */
+	UPROPERTY(EditAnywhere, Category = "TD|Grid")
+	bool bRequirePlatformToBuild = true;
 
 	void SetCellOccupied(const FIntPoint& Cell, bool bOccupied);
 

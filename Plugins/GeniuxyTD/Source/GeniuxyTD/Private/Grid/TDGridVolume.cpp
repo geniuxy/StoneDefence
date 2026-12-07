@@ -59,7 +59,8 @@ void ATDGridVolume::Tick(float DeltaSeconds)
 		return;
 	}
 
-	const bool bCanBuild = CanBuildAt(HoverCell);
+	FString RejectReason;
+	const bool bCanBuild = CanBuildAt(HoverCell, &RejectReason);
 	const FColor Color = bCanBuild ? FColor::Green : FColor::Red;
 
 	// 画在格子中间高度会被路面砖和高台盖住，按这一格的台面高度再抬一点
@@ -73,7 +74,8 @@ void ATDGridVolume::Tick(float DeltaSeconds)
 	{
 		LastHoverCell = HoverCell;
 		Debug::Print(
-			FString::Printf(TEXT("[Grid] 格 (%d,%d) %s"), HoverCell.X, HoverCell.Y, bCanBuild ? TEXT("可建") : TEXT("不可建")),
+			FString::Printf(TEXT("[Grid] 格 (%d,%d) %s"), HoverCell.X, HoverCell.Y,
+				bCanBuild ? TEXT("可建") : *RejectReason),
 			TEXT("Grid.Hover"),
 			3.f,
 			Color);
@@ -135,9 +137,58 @@ ETDCellState ATDGridVolume::GetCellState(const FIntPoint& Cell) const
 	return static_cast<ETDCellState>(CellStates[Index]);
 }
 
-bool ATDGridVolume::CanBuildAt(const FIntPoint& Cell) const
+bool ATDGridVolume::CanBuildAt(const FIntPoint& Cell, FString* OutReason) const
 {
-	return GetCellState(Cell) == ETDCellState::Free;
+	const ETDCellState State = GetCellState(Cell);
+
+	if (EnumHasAnyFlags(State, ETDCellState::Blocked))
+	{
+		if (OutReason)
+		{
+			// 越界也是 Blocked，靠 IsInside 区分提示文案
+			*OutReason = IsInside(Cell) ? TEXT("路面上不能建") : TEXT("网格外");
+		}
+		return false;
+	}
+
+	if (EnumHasAnyFlags(State, ETDCellState::Occupied))
+	{
+		if (OutReason)
+		{
+			*OutReason = TEXT("这一格已经有塔了");
+		}
+		return false;
+	}
+
+	// 平台没做成状态位：状态位会被 RebuildCellStates() 重置，多一份数据就多一处会失配
+	if (bRequirePlatformToBuild && !HasPlatformAt(Cell))
+	{
+		if (OutReason)
+		{
+			*OutReason = TEXT("只能建在建造台上");
+		}
+		return false;
+	}
+
+	if (OutReason)
+	{
+		OutReason->Reset();
+	}
+	return true;
+}
+
+bool ATDGridVolume::HasPlatformAt(const FIntPoint& Cell) const
+{
+	for (const TWeakObjectPtr<ATDBuildPlatform>& It : Platforms)
+	{
+		const ATDBuildPlatform* Platform = It.Get();
+		if (Platform && Platform->GetCell() == Cell)
+		{
+			return true;
+		}
+	}
+
+	return false;
 }
 
 void ATDGridVolume::SetCellOccupied(const FIntPoint& Cell, bool bOccupied)

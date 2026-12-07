@@ -85,8 +85,8 @@ bool ATDPlayerControllerBase::StartTowerPlacement(TSubclassOf<ATDTowerBase> Towe
 	return StartTowerPlacementWithTemplate(TowerClass, nullptr);
 }
 
-bool ATDPlayerControllerBase::StartTowerPlacementWithTemplate(TSubclassOf<ATDTowerBase> TowerClass,
-	const ATDTowerBase* VisualTemplate)
+bool ATDPlayerControllerBase::StartTowerPlacementWithTemplate(
+	TSubclassOf<ATDTowerBase> TowerClass, const ATDTowerBase* VisualTemplate)
 {
 	if (!TowerClass)
 	{
@@ -181,20 +181,13 @@ bool ATDPlayerControllerBase::EvaluatePlacement(const FIntPoint& Cell, FString& 
 		return false;
 	}
 
-	const ETDCellState State = CachedGrid->GetCellState(Cell);
-	if (EnumHasAnyFlags(State, ETDCellState::Blocked))
+	// 格子能不能建（越界 / 路面 / 已有塔 / 没台子）只由网格一家说了算，这里不重复写
+	if (!CachedGrid->CanBuildAt(Cell, &OutReason))
 	{
-		OutReason = TEXT("路面上不能建");
 		return false;
 	}
 
-	if (EnumHasAnyFlags(State, ETDCellState::Occupied))
-	{
-		OutReason = TEXT("这一格已经有塔了");
-		return false;
-	}
-
-	// 局部名不能叫 PlayerState：会遮住 AController::PlayerState 成员
+	// 金币归 PlayerState，网格不该知道钱，所以这一条留在这儿
 	const ATDPlayerStateBase* TDPlayerState = GetTDPlayerState();
 	const int32 Cost = GhostTower ? GhostTower->GetCost() : 0;
 	if (!TDPlayerState || !TDPlayerState->CanAfford(Cost))

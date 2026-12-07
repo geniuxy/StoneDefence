@@ -81,7 +81,7 @@
 | 12.05 | 六 | 2h | ①GeniuxyTD 插件 + `Ge`/`TD` 两套基类 ②骨架：Grid / Path / Tower / Wave / Card ③`ATDGridVolume` 本体：WorldToCell、占用与可建标记、PIE 网格与鼠标高亮 | 已提前做完 | [✓] ______________ |
 | 12.06 | 日 | 3h | ①俯视相机：SpringArm 平移 + 滚轮缩放 ②`ATDPathSpline`：按距离取点、路径可视化 ③灰盒关卡：地面 + 路 + 4 个建造高台 | 路径长度和任意距离的世界坐标能打在屏幕上 | [✓] 12-06 |
 | 12.07 | 一 | 2h | ①⚑ 找资源 40min（塔模型/场景/图标先占位）②`ATDTowerBase`：射程、间隔、伤害、`FindTarget()`、炮塔转头 | 占位塔能锁定并转头跟着走过的敌人 | [✓] 12-07 |
-| 12.08 | 二 | 2h | ①放置流程：Ghost 预览（半透明、红绿）+ 点击确认 + 占格扣钱 ②非法位置判定：已有塔 / 路径上 / 钱不够 | 能放下 3 个塔，重叠会被拒并给提示 | [ ] ______________ |
+| 12.08 | 二 | 2h | ①放置流程：Ghost 预览（半透明、红绿）+ 点击确认 + 占格扣钱 ②非法位置判定：已有塔 / 路径上 / 钱不够 | 能放下 3 个塔，重叠会被拒并给提示 | [✓] 12-07（提前） |
 
 ### P1 战斗闭环（12.09 – 12.13，12h）
 
@@ -195,6 +195,7 @@
 | `ATDPathDebugWalker` | 调试靶子（`Actors/Debug/`）：60cm 方块沿样条匀速走，`bLoop` 用取余回起点（不清零，避免高速时往回跳）；自带一个只装 loose tag 的 ASC，`BeginPlay` 打 `TD.Enemy`；`Path` 留空自动找关卡第一条样条 |
 | `TDTags` / `TDTagHelper` | 塔防独有 Tag（根 `TD.*`，现在只有 `TD_Enemy`）+ 读 Tag 收口 `HasTag` / `AddLooseTag`，取 ASC 走 `UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent` |
 | `ATDPlayerStateBase` 的金币 | 一局内金币的权威所有者：`StartingGold` / `AddGold` / `TrySpendGold` / `CanAfford` + `OnGoldChanged` 委托（HUD 绑它，不轮询）。**普通 `int32`，不用 `GeAttributeSetBase::Gold`**；唯一写入口 `SetGold` 夹非负、变化了才广播。12.08 的「钱不够」直接读它 |
+| `ATDPlayerControllerBase` 的放置流程 | `StartTowerPlacement()` → `SpawnActorDeferred` 生成 Ghost（`FinishSpawning` 前就 `SetGhostMode(true)`，否则落地即占格）；`PlayerTick` 跟光标格 + 红绿材质 `MI_BuildGhost_Valid/Invalid`；左键「校验 → `TrySpendGold` → `RegisterOccupation()` → Ghost 转真身」；右键/Esc 取消。数字键 `1/2/3` 是临时入口，12.15 换成卡牌 |
 | TDMap 灰盒 | 模板地板 + 27 块路砖（`Graybox/Road`）+ 4 个台子（`Graybox/Platforms`，200×200×60） |
 
 `ATDGridVolume` 12.07 补了两个放置流程要用的接口：`GetCellUnderCursor()`（原 `GetHoveredCell` 改公开 + 改名）、
@@ -205,8 +206,10 @@
 1. **PIE 不重跑 `OnConstruction`**：需要运行期生效的初始化（如高台登记自己）必须放 `BeginPlay`，否则编辑器里正常、PIE 里失效。
 2. `USplineComponent` 的编辑器白线**不做深度测试**，永远盖在几何体上——别拿它判断路径高低，要看得看 PIE 里画的调试线。
 3. 高台尺寸只由 `Height` / `WidthRatio` 决定，**不要动 Actor 缩放**（会和 Mesh 缩放相乘）。
-4. `Blocked` 位目前同时表示「路面」和「地形阻挡」；要做「塔只能建在台子上」，得先加 `Platform` 状态位，
-   否则台子格会被判成不可建。
+4. 「塔只能建在台子上」是查 `ATDGridVolume::Platforms`（`HasPlatformAt`）实现的，**没有**加 `Platform` 状态位：
+   状态位会被 `RebuildCellStates()` 重置成 `Free`，多一份数据就多一处会失配。
+   判定统一收在 `ATDGridVolume::CanBuildAt(Cell, &Reason)` 一处（越界 / 路面 / 已占 / 没台子），
+   悬停高亮和放置流程都调它，别在控制器里再拼一遍。开关是 `bRequirePlatformToBuild`。
 5. 路径高度是「网格平面 + `PathHeightOffset`」，**不认识高台**；要让路径避让高台需要单独做。
 6. **Mannequin 系网格自身朝 +Y，而 Actor 前向是 +X**：`BodyMesh` 必须相对转 `-90` yaw 才正对目标
    （UE 第三人称模板也是这么设的）。忘了这步的表现是「塔确实在跟目标，但脸朝旁边」，不是索敌失败。
@@ -228,6 +231,9 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 - ✅ 调试入口：数字键 `1/2/3`。`DebugTowerClasses` 没配时，**自动拿关卡里已经摆好的那座塔**
   当类和装配模板（`CopyVisualAssemblyFrom`）——因为现在的塔是把 `WizardSM` 配在关卡实例上的，
   类默认值是空的，直接用类的 Spawn 会得到一个隐形 Ghost。
-- ⬜ PIE 实测：按 `1` 进放置模式 → 绿/红跟着光标 → 放下 3 个塔 → 重叠 / 路面 / 金币不够都能被拒并给提示。
+- ✅ PIE 实测通过：按 `1` 进放置模式 → 绿/红跟着光标 → 放下 3 个塔 → 重叠 / 路面 / 金币不够都能被拒并给提示。
+
+**补充规则：塔只能建在 `ATDBuildPlatform` 上**（`bRequirePlatformToBuild`，默认开）。
+判定统一在 `ATDGridVolume::CanBuildAt(Cell, &Reason)`，悬停高亮和放置流程共用，见坑 #4。
 
 12.15 卡牌做好后，`StartTowerPlacement` 由卡牌调，数字键这条临时入口可以删。
