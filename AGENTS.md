@@ -36,8 +36,12 @@
 
 ## 常用结构约定
 
-- GameplayTag 全部集中在 `Plugins/GeniuxyCommon/.../Tags/`（`StatsTags` / `MontageTags` / `EventTags` / `AbilityTags`），
-  用 native tag（`UE_DECLARE_GAMEPLAY_TAG_EXTERN` + `UE_DEFINE_GAMEPLAY_TAG`）新增，不要散落到各模块。
+- GameplayTag 按层放，统一用 native tag（`UE_DECLARE_GAMEPLAY_TAG_EXTERN` + `UE_DEFINE_GAMEPLAY_TAG`）新增：
+  跨玩法复用的（`Ge_Stats_*` / `Ge_Event_*` / `Ge_Montage_*` / `Ge_Ability_*`）放 `Plugins/GeniuxyCommon/.../Tags/`，
+  塔防独有的（`TD_*`，根是 `TD.*`）放 `Plugins/GeniuxyTD/.../Tags/TDTags.h`，主项目专属的（`Sd_*`）放 `Source/StoneDefence/Public/Tags/`。
+  不同模块的 `Tags/` 下**不要出现同名头文件**：`#include "Tags/XxxTags.h"` 按模块搜索顺序解析，撞名会拿到另一个模块的。
+- 读写 Tag 统一走 `TDTagHelper`（`HasTag` / `AddLooseTag`，内部是 `UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent`），
+  不要各处手写「问接口 + 找组件」两遍。
 - 动画蒙太奇按 Tag 走 `UCharacterAnimationSet::Montages`（Key 是 Tag）→ `UGeAbilitySystemComponent::MontageMap`，
   能力里用 `GeGameplayAbilityBase::GetMontageByTag()` 查。
 - 取蒙太奇**不要**只信 `AreMontagesLoaded()`：它的预加载过滤是 `TSoftObjectPtr::IsValid()`（只有已加载才 true），
@@ -53,6 +57,18 @@
 - 播蒙太奇看不见时，第一嫌疑是 **Slot 名和 AnimGraph 里的 Slot 节点对不上**（montage 会照常跑 notify，
   但没节点接 pose，权重恒为 0）；linked anim layer 里的 Slot 还需要在 layer ABP 上开
   `Use Main Instance Montage Evaluation Data`。
+
+## 权威边界（权威收口，全期都要守）
+
+单机单局里玩家就是裁判，这条**不是为了防作弊**，是为了把「加校验 / 换成 RPC」收口到一个点：
+以后加排行榜或转联机，玩法代码不用动。
+
+- 一局内的共享状态只允许有**一个**权威所有者：金币与基地血 → `ATDPlayerStateBase`，
+  格子占用与可建判定 → `ATDGridVolume`，波次推进与存活计数 → `UTDWaveSubsystem`。
+  其他代码只经它们的方法读写，不准自己缓存副本、不准直接改字段。
+- 放置塔必须是「先校验 → 再扣钱 → 再落格」的顺序，任一步失败整体回滚；禁止「先生成塔再补扣钱」。
+- 金币、击杀、波次计数这类一次性事件只在**最靠近源头**的那一处结算一次（敌人自己的死亡流程里），
+  塔 / 投射物 / 波次都不要再加一遍 —— 重复结算是最常见的漏洞。
 
 ## 编译 / 验证
 

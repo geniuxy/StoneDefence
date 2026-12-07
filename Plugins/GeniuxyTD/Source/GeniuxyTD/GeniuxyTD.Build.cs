@@ -31,6 +31,10 @@ public class GeniuxyTD : ModuleRules
 				// 所以 Engine 和 GeniuxyCommon 都必须是 public，否则调用方编译时找不到
 				"Engine",
 				"GeniuxyCommon",
+				// TDPathDebugWalker 在公共头里实现了 IAbilitySystemInterface、用到 FGameplayTag，
+				// 这两个都得 public，不然引用这个头的模块编译不过
+				"GameplayTags",
+				"GameplayAbilities",
 			}
 			);
 			

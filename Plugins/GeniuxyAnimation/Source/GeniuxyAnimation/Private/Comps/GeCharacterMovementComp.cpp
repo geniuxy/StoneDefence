@@ -470,7 +470,8 @@ void UGeCharacterMovementComp::SnapMovementToClimbableSurfaces(float DeltaTime)
 
 bool UGeCharacterMovementComp::CheckHasReachedLedge()
 {
-	FHitResult LedgetHitResult = TraceFromEyeHeight(100.f, 50.f);
+	// 之后这个30.f可以换成变量，这个值根据不同的模型和动画会有所不同
+	FHitResult LedgetHitResult = TraceFromEyeHeight(100.f, 30.f);
 
 	if (!LedgetHitResult.bBlockingHit)
 	{

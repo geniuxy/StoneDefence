@@ -67,6 +67,15 @@ public:
 	/** 该格最高的台面世界高度；这一格没高台就返回网格平面高度 */
 	float GetSurfaceZ(const FIntPoint& Cell);
 
+	/** 格子中心的世界坐标，Z 已经抬到该格台面，塔直接放这儿 */
+	FVector GetCellBuildLocation(const FIntPoint& Cell);
+
+	/** 光标下的格子；没有光标 / 视线与网格平面平行 / 落在网格外都返回 false */
+	bool GetCellUnderCursor(FIntPoint& OutCell) const;
+
+	/** 放置流程接管高亮时关掉网格自带的悬停块，免得和 Ghost 的方块叠在一起 */
+	void SetHoverMarkerEnabled(bool bEnabled);
+
 	FORCEINLINE int32 GetPathCellCount() const { return PathCells.Num(); }
 	FORCEINLINE float GetCellSize() const { return CellSize; }
 	FORCEINLINE FIntPoint GetGridSize() const { return GridSize; }
@@ -82,9 +91,6 @@ protected:
 
 	int32 CellToIndex(const FIntPoint& Cell) const;
 
-	/** 鼠标射线与网格平面求交，取所在格 */
-	bool GetHoveredCell(FIntPoint& OutCell) const;
-
 	void DrawDebugGrid() const;
 
 	/** 单格边长（cm） */
@@ -98,6 +104,10 @@ protected:
 	/** PIE 里画网格线和鼠标高亮，纯调试用 */
 	UPROPERTY(EditAnywhere, Category = "TD|Debug")
 	bool bDrawDebugGrid = true;
+
+	/** 鼠标悬停高亮块开关，放置流程会临时关掉它接管高亮 */
+	UPROPERTY(Transient)
+	bool bDrawHoverMarker = true;
 
 	/** 手填的不可建格子（地形/装饰用）；路面占用由路径自己标，不用填这里 */
 	UPROPERTY(EditAnywhere, Category = "TD|Grid")

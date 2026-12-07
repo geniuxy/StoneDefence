@@ -46,8 +46,14 @@ void ATDGridVolume::Tick(float DeltaSeconds)
 
 	DrawDebugGrid();
 
+	if (!bDrawHoverMarker)
+	{
+		LastHoverCell = FIntPoint(-1, -1);
+		return;
+	}
+
 	FIntPoint HoverCell;
-	if (!GetHoveredCell(HoverCell))
+	if (!GetCellUnderCursor(HoverCell))
 	{
 		LastHoverCell = FIntPoint(-1, -1);
 		return;
@@ -57,8 +63,7 @@ void ATDGridVolume::Tick(float DeltaSeconds)
 	const FColor Color = bCanBuild ? FColor::Green : FColor::Red;
 
 	// 画在格子中间高度会被路面砖和高台盖住，按这一格的台面高度再抬一点
-	FVector HoverCenter = CellToWorld(HoverCell);
-	HoverCenter.Z = GetSurfaceZ(HoverCell) + HoverMarkerMargin;
+	const FVector HoverCenter = GetCellBuildLocation(HoverCell) + FVector(0.f, 0.f, HoverMarkerMargin);
 	const FVector HoverExtent(CellSize * 0.45f, CellSize * 0.45f, 2.f);
 	DrawDebugSolidBox(GetWorld(), HoverCenter, HoverExtent, GetActorQuat(), Color, false, 0.f);
 	DrawDebugBox(GetWorld(), HoverCenter, HoverExtent, GetActorQuat(), Color, false, 0.f, 0, 3.f);
@@ -229,6 +234,18 @@ float ATDGridVolume::GetSurfaceZ(const FIntPoint& Cell)
 	return TopZ;
 }
 
+FVector ATDGridVolume::GetCellBuildLocation(const FIntPoint& Cell)
+{
+	FVector Location = CellToWorld(Cell);
+	Location.Z = GetSurfaceZ(Cell);
+	return Location;
+}
+
+void ATDGridVolume::SetHoverMarkerEnabled(bool bEnabled)
+{
+	bDrawHoverMarker = bEnabled;
+}
+
 /**********************************************************************/
 /*                              内部                                  */
 /**********************************************************************/
@@ -264,7 +281,7 @@ int32 ATDGridVolume::CellToIndex(const FIntPoint& Cell) const
 	return Cell.Y * GridSize.X + Cell.X;
 }
 
-bool ATDGridVolume::GetHoveredCell(FIntPoint& OutCell) const
+bool ATDGridVolume::GetCellUnderCursor(FIntPoint& OutCell) const
 {
 	const UWorld* World = GetWorld();
 	if (!World || !World->IsGameWorld())

@@ -38,13 +38,32 @@
 
 | 时机 | 找什么 | 去哪 |
 | --- | --- | --- |
-| 12.07（40min） | 3 个塔模型、地面/场景模块、6 张卡牌图标 | Quixel / Kenney / 商城免费区，先用占位方块顶上 |
-| 12.23（2h） | 塔模型正式替换、场景拼图、UI 排版 | 同上，颜色统一到一套调色板 |
+| ~~12.07（40min）~~ ✅ | ~~3 个塔模型、地面/场景模块、6 张卡牌图标~~ 已完成，见下 | — |
+| 12.23（2h） | 场景拼图、UI 排版（塔模型已有，不用再找） | Kenney / 商城免费区，颜色统一到一套调色板 |
 | 12.25（30min） | 5 个音效：放置、攻击、命中、死亡、开波 | freesound / Sonniss |
+
+**已完成（12.07）：塔与怪都从 `E:\UE\UE_project\AssetManager` 拷进 `Content/`**
+
+| 用途 | 资产 | 说明 |
+| --- | --- | --- |
+| 塔身 | `BattleWizardPBR/Meshes/WizardSM` | **骨骼网格**，`UE4_Mannequin_Skeleton` 骨架，工程里现成的 `Frank_RPG_*` / `MagicalAnimSet` 都能直接喂 |
+| 塔武器 | `BattleWizardPBR/Meshes/MagicStaffs/Staff01~03SM` | **静态网格**，正好当 3 种塔的炮管；转 yaw 就是炮塔转头，零动画成本 |
+| 敌人 | `ParagonMinions/.../Down_Minions` | `Melee` / `Ranged` / `Siege` / `Super` 四种，各有完整动画（走 / 攻击 / 受击 / 死亡，35–46 条） |
+
+搬资源时踩到/确认的几件事：
+
+- `Dusk_Minions` 自己**没有 Skeleton**，它的网格引用 `Down_Minions/Meshes/Minion_Lane_Core_Skeleton` —— 想用换色皮必须先有 Down_Minions。
+  `Melee` / `Ranged` 共用 `Minion_Lane_Core_Skeleton`，`Siege` 是独立的 `Minion_Lane_Siege_Skeleton`。
+- 小兵材质只依赖 `ParagonMinions/Characters/Global`（MaterialFunctions / MaterialLayers / ParameterCollections / Eyes），
+  这几个少迁一个，敌人就变灰白 Default 材质。本次是整包拷的（33MB + 4.8GB），依赖齐全。
+- ParagonMinions 这套是**纯美术**，没有 ABP / BP，动画蓝图得自己做（12.24 那条）。
+- **没有飞行小兵**：飞行敌人用工程里现成的 `SuperheroFlight` / `FlightAnim`，或按「落后时砍」第 3 条换加移速的普通兵。
+- `Content/` 被 `.gitignore` 忽略，这 4.8GB 不在版本库，**换机器要重迁**。
 
 **已经能省掉的部分（工程里就有，不用找）**
 
-- 敌人骨架与动画：`Content/UnfCleric`、`Frank_RPG_Sword1`、`ParagonYin` 直接当三种敌人，走 / 受击 / 死亡都有
+- 塔身骨架：`WizardSM` 是 Mannequin 骨架，工程里的 `MagicalAnimSet` / `Frank_RPG_*` 直接能用（塔其实只要一条 Idle）
+- 备选敌人：`Content/UnfCleric`、`Frank_RPG_Sword1`、`ParagonYin` 也能当敌人（英雄/人类模型，观感不如小兵），留作换色或加特殊怪时用
 - 血量、护甲、移速、金币属性：`UGeAttributeSetBase` 已自带，不要再写一遍
 - **塔不需要动画**：炮塔靠代码转头 + 炮口特效，动画资源整块省掉
 - 伤害/减速走 GAS：`UGeAttributeSetBase` + `GE_AttributeModifier`，减速不用自己写计时器
@@ -141,6 +160,17 @@
 
 > 阅读顺序：`AGENTS.md`（工程约定）→ 本节（进度 + 坑）→ 当天的计划行。
 
+### 全期红线：权威收口
+
+> 细则在 `AGENTS.md` 的「权威边界」一节，这里只留每天开工前过一遍的三条。
+
+- 共享状态只有一个权威所有者：金币与基地血 → `ATDPlayerStateBase`，格子占用与可建判定 → `ATDGridVolume`，
+  波次推进与存活计数 → `UTDWaveSubsystem`。别处不准存副本、不准直接改字段。
+- 放塔 = 先校验 → 再扣钱 → 再落格，任一步失败整体回滚；禁止「先生成塔再补扣钱」。
+- 金币 / 击杀 / 波次计数只在最靠源头那处结算一次（敌人自己的死亡流程），塔和投射物不要重复加。
+
+单机里玩家就是裁判，这三条**不是防作弊**——是为了以后加排行榜或转联机时，校验和 RPC 只改一个点。
+
 ### 环境与工具
 
 - 源码版引擎 `E:\UE\UE_Source\UnrealEngine`；编译规则见 `AGENTS.md` 的「编译 / 验证」
@@ -152,7 +182,7 @@
 - 关卡 `Content/_Blueprints/Maps/TDMap.umap`：走 `TDGameMode`，网格、路径、4 个高台都在里面。
   ⚠️ 整个 `Content/` 被 `.gitignore` 忽略，**关卡不在版本管理里**，改动只存在本地。
 
-### 已完成（12.05 – 12.06）
+### 已完成（12.05 – 12.07）
 
 | 类 / 资产 | 职责 |
 | --- | --- |
@@ -161,7 +191,12 @@
 | `ATDGameMode` / `ATDPlayerControllerBase` / `ATDPlayerStateBase` | TD 关卡三件套；控制器在 `BeginPlay` 设 `GameAndUI`（鼠标常驻，HUD 可点，键盘仍进游戏） |
 | `ATDPathSpline` | 格子摆法 `WaypointCells`（起点→弯→终点）+ 拐角倒角；`GetLocationAtDistance/GetRotationAtDistance/GetPathLength`；PIE 蓝线 + 每 500cm 距离坐标点；路面自动标不可建 |
 | `ATDBuildPlatform` | 单格高台，`Grid` + `Cell` + `Height` + `WidthRatio`，自动吸附格子；2×2 跨格已回退（用户明确不要） |
+| `ATDPathDebugWalker` | 调试靶子（`Actors/Debug/`）：60cm 方块沿样条匀速走，`bLoop` 用取余回起点（不清零，避免高速时往回跳）；自带一个只装 loose tag 的 ASC，`BeginPlay` 打 `TD.Enemy`；`Path` 留空自动找关卡第一条样条 |
+| `TDTags` / `TDTagHelper` | 塔防独有 Tag（根 `TD.*`，现在只有 `TD_Enemy`）+ 读 Tag 收口 `HasTag` / `AddLooseTag`，取 ASC 走 `UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent` |
 | TDMap 灰盒 | 模板地板 + 27 块路砖（`Graybox/Road`）+ 4 个台子（`Graybox/Platforms`，200×200×60） |
+
+`ATDGridVolume` 12.07 补了两个放置流程要用的接口：`GetCellUnderCursor()`（原 `GetHoveredCell` 改公开 + 改名）、
+`GetCellBuildLocation(Cell)`（格中心，Z 已抬到台面高度）。
 
 ### 踩过的坑（别再踩）
 
@@ -172,10 +207,16 @@
    否则台子格会被判成不可建。
 5. 路径高度是「网格平面 + `PathHeightOffset`」，**不认识高台**；要让路径避让高台需要单独做。
 
-### 12.07 开工顺序（2h）
+### 12.07 进度（今天，2h）
 
-1. ⚑ 找资源 40min：3 个塔模型、场景模块、6 张卡牌图标（先占位也行）。
-2. `ATDTowerBase`：射程、间隔、伤害、`FindTarget()`、炮塔转头。
-   - 完成标准：占位塔能锁定并转头跟着走过的敌人。
-   - 现成接口：敌人位置用 `ATDPathSpline::GetLocationAtDistance()`；放置判据 `ATDGridVolume::CanBuildAt()`；
-     塔要摆的高度用 `ATDGridVolume::GetSurfaceZ(Cell)`（高台顶面）。
+- ✅ ⚑ 找资源 40min —— 见第三节「已完成（12.07）」。
+- ✅ `ATDPathDebugWalker` 调试靶子。12.07 的完成标准是「塔锁定并转头跟着**走过的敌人**」，
+  但 `ATDEnemyBase` 是 12.09 才做的；没有会走路的东西，`FindTarget()` 写完也没法验收。
+- ⬜ `ATDTowerBase`（**用户自己写**）：`Range` / `FireInterval` / `Damage` / `Cost` + `FindTarget()` + 整塔 yaw 转头。
+  - 索敌用 `TDTagHelper::HasTag(Actor, TDTags::TD_Enemy)`；别每帧全量扫，无目标时按 0.2s 节流。
+  - 巫师是 Mannequin 骨架，塔不需要 ABP：`SetAnimationMode(AnimationSingleNode)` + `SetAnimation(IdleAnim)` + `Play(true)`。
+  - 塔位高度用 `ATDGridVolume::GetCellBuildLocation(Cell)`（已含台面高度），别手调 Z，否则会穿进台子里。
+  - 转头直接转整个 Actor（`FMath::RInterpTo`）就够，别单独做法杖转。
+- ⬜ 3 个塔蓝图：`WizardSM` 当塔身、`Staff01/02/03SM` 分别挂 `hand_r` 插槽，三种塔靠法杖型号 + 材质色调区分。
+- ⬜ **关掉编辑器重编一次**：`ATDPathDebugWalker` 是类布局变更（新 `IAbilitySystemInterface` / 新 `UPROPERTY`），
+  Live Coding 打不进去，必须关编辑器正常 build，编完重开才看得到这个 Actor。
