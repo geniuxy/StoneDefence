@@ -26,6 +26,10 @@
 			"Enabled": true
 		},
 		{
+			"Name": "GeniuxyGAS",
+			"Enabled": true
+		},
+		{
 			"Name": "GameplayAbilities",
 			"Enabled": true
 		}

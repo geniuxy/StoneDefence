@@ -33,11 +33,6 @@ ATDPathDebugWalker::ATDPathDebugWalker()
 	AbilitySystem = CreateDefaultSubobject<UAbilitySystemComponent>(TEXT("AbilitySystemComponent"));
 }
 
-UAbilitySystemComponent* ATDPathDebugWalker::GetAbilitySystemComponent() const
-{
-	return AbilitySystem;
-}
-
 void ATDPathDebugWalker::BeginPlay()
 {
 	Super::BeginPlay();

@@ -3,7 +3,6 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "AbilitySystemInterface.h"
 #include "Actors/TDActorBase.h"
 #include "TDPathDebugWalker.generated.h"
 
@@ -17,7 +16,7 @@ class UStaticMeshComponent;
  * 自带一个只挂 loose tag 的 ASC，打上 Ge.Character.Type.Enemy；12.09 的 ATDEnemyBase 打同一个 Tag 就能顶替它。
  */
 UCLASS()
-class GENIUXYTD_API ATDPathDebugWalker : public ATDActorBase, public IAbilitySystemInterface
+class GENIUXYTD_API ATDPathDebugWalker : public ATDActorBase
 {
 	GENERATED_BODY()
 
@@ -25,9 +24,6 @@ public:
 	ATDPathDebugWalker();
 
 	virtual void Tick(float DeltaSeconds) override;
-
-	/** IAbilitySystemInterface：塔按 Tag 索敌时靠它拿到标签 */
-	virtual UAbilitySystemComponent* GetAbilitySystemComponent() const override;
 
 protected:
 	virtual void BeginPlay() override;

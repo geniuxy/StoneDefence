@@ -1,4 +1,4 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
+// Fill out your copyright notice in the Description page of Project Settings.
 
 #pragma once
 
@@ -9,6 +9,7 @@
 #include "TDPlayerControllerBase.generated.h"
 
 class ATDGridVolume;
+class ATDEnemyBase;
 class ATDPlayerStateBase;
 class ATDTowerBase;
 class UMaterialInterface;
@@ -89,6 +90,18 @@ private:
 
 	/** 清放置状态、把网格的悬停高亮还回去；取消和确认落塔共用 */
 	void EndPlacementSession();
+
+	/**********************************************************************/
+	/*                            调试刷怪                                */
+	/**********************************************************************/
+private:
+	/** 数字键 4：在路径起点刷一个敌人。12.14 波次系统接管后可以删 */
+	void HandleDebugSpawnEnemy();
+
+protected:
+	/** 调试刷怪用的敌人类；留空就直接 Spawn C++ 的 ATDEnemyBase */
+	UPROPERTY(EditDefaultsOnly, Category = "TD|Debug")
+	TSubclassOf<ATDEnemyBase> DebugEnemyClass;
 
 	/**********************************************************************/
 	/*                              配置                                  */

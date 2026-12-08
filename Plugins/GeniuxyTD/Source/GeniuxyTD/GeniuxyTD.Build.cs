@@ -7,21 +7,21 @@ public class GeniuxyTD : ModuleRules
 	public GeniuxyTD(ReadOnlyTargetRules Target) : base(Target)
 	{
 		PCHUsage = ModuleRules.PCHUsageMode.UseExplicitOrSharedPCHs;
-		
+
 		PublicIncludePaths.AddRange(
-			new string[] {
+			new string[]
+			{
 				// ... add public include paths required here ...
 			}
-			);
-				
-		
+		);
+
 		PrivateIncludePaths.AddRange(
-			new string[] {
+			new string[]
+			{
 				// ... add other private include paths required here ...
 			}
-			);
-			
-		
+		);
+
 		PublicDependencyModuleNames.AddRange(
 			new string[]
 			{
@@ -31,14 +31,16 @@ public class GeniuxyTD : ModuleRules
 				// 所以 Engine 和 GeniuxyCommon 都必须是 public，否则调用方编译时找不到
 				"Engine",
 				"GeniuxyCommon",
-				// TDPathDebugWalker 在公共头里实现了 IAbilitySystemInterface、用到 FGameplayTag，
-				// 这两个都得 public，不然引用这个头的模块编译不过
+				// ATDCharacterBase 的公共头里挂了 UGeAbilitySystemComponent / UGeAttributeSetBase，
+				// 这两个类都在 GeniuxyGAS，所以它也得是 public
+				"GeniuxyGAS",
+				// TDTags / TDTagHelper 的公共头里直接用了 FGameplayTag，属性集与 GE 的类型来自 GameplayAbilities，
+				// 两个都得 public，否则引用这些头的模块编译不过
 				"GameplayTags",
 				"GameplayAbilities",
 			}
-			);
-			
-		
+		);
+
 		PrivateDependencyModuleNames.AddRange(
 			new string[]
 			{
@@ -48,9 +50,8 @@ public class GeniuxyTD : ModuleRules
 				// TDCameraPawn 用了 BindAxisKey 就必须显式依赖，不然报一堆 unresolved external
 				"InputCore",
 			}
-			);
-		
-		
+		);
+
 		DynamicallyLoadedModuleNames.AddRange(
 			new string[]
 			{

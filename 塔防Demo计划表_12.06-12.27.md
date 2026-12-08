@@ -87,7 +87,7 @@
 
 | 日期 | 周 | 时长 | 任务（做完什么） | 完成标准 | 完成（打勾/写日期） |
 | --- | --- | --- | --- | --- | --- |
-| 12.09 | 三 | 2h | ①`ATDEnemyBase`（继承 TD 的 `ATDCharacterBase`）+ `UTDPathFollowComponent` 沿样条推进，血量/移速/赏金走 `GeAttributeSetBase` ②到终点触发基地扣血 | 生成一个敌人，自己走完全程并扣基地血 | [ ] ______________ |
+| 12.09 | 三 | 2h | ①`ATDEnemyBase`（继承 TD 的 `ATDCharacterBase`）+ `UTDPathFollowComponent` 沿样条推进，血量/移速/赏金走 `GeAttributeSetBase` ②到终点触发基地扣血 | 生成一个敌人，自己走完全程并扣基地血 | [✓] 12-08（提前，已实测） |
 | 12.10 | 四 | 2h | ①伤害统一通道（GE 或直接扣 Health，选一个写死）②死亡：掉金币、销毁、回调波次 | 塔打死敌人 → 金币增加，基地归零能判定失败 | [ ] ______________ |
 | 12.11 | 五 | 2h | ①塔 A 单体：投掷物类 + 命中结算 ②索敌策略枚举（先只用"最前"） | 单体塔能稳定打死 5 个敌人 | [ ] ______________ |
 | 12.12 | 六 | 3h | ①塔 B 溅射：球形范围伤害 + 长冷却 ②塔 C 减速：GE 改 MoveSpeed 或挂 `State.Slowed`，2s 衰减 ③炮口闪光、命中特效占位 | 三塔同场，被减速的敌人明显变慢 | [ ] ______________ |
@@ -197,6 +197,11 @@
 | `ATDPlayerStateBase` 的金币 | 一局内金币的权威所有者：`StartingGold` / `AddGold` / `TrySpendGold` / `CanAfford` + `OnGoldChanged` 委托（HUD 绑它，不轮询）。**普通 `int32`，不用 `GeAttributeSetBase::Gold`**；唯一写入口 `SetGold` 夹非负、变化了才广播。12.08 的「钱不够」直接读它 |
 | `ATDPlayerControllerBase` 的放置流程 | `StartTowerPlacement()` → `SpawnActorDeferred` 生成 Ghost（`FinishSpawning` 前就 `SetGhostMode(true)`，否则落地即占格）；`PlayerTick` 跟光标格 + 红绿材质 `MI_BuildGhost_Valid/Invalid`；左键「校验 → `TrySpendGold` → `RegisterOccupation()` → Ghost 转真身」；右键/Esc 取消。数字键 `1/2/3` 是临时入口，12.15 换成卡牌 |
 | TDMap 灰盒 | 模板地板 + 27 块路砖（`Graybox/Road`）+ 4 个台子（`Graybox/Platforms`，200×200×60） |
+| `ATDCharacterBase` 的 GAS | 挂 `UGeAbilitySystemComponent` + `UGeAttributeSetBase`；`BeginPlay` 里 `InitAbilityActorInfo(this, this)` 后调虚函数 `InitializeAttributes()`。取 ASC 统一走 `UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent`（内部先 Cast `IAbilitySystemInterface`，拿不到再 `FindComponentByClass` 兜底），所以**不实现 `IAbilitySystemInterface`**。**不走 `ServerSideInit`**：那条要配 PA 数据资产 |
+| `UTDPathFollowComponent` | 自己累计走过的距离，按距离取 `ATDPathSpline` 的位置/朝向摆属主；速度只读属主的 `MoveSpeed` 属性（减速 GE 下一帧就生效）；Z 自动抬半个胶囊高；到终点广播 `OnPathFinished` |
+| `ATDEnemyBase` | 继承 `ATDCharacterBase`，`BeginPlay` 打 `TD.Enemy` loose tag + 绑 `OnPathFinished`；血量/移速/赏金写进属性集（赏金放 `Gold` 属性，只是「这只怪值多少钱」）；到终点 `ApplyBaseDamage` 后销毁；自带圆柱占位体，蓝图配了骨骼网格就自动隐藏 |
+| `ATDPlayerStateBase` 的基地血 | 与金币同级的权威：`MaxBaseHealth` / `BaseHealth` / `ApplyBaseDamage` / `ResetBaseHealth` + `OnBaseHealthChanged`，唯一写入口 `SetBaseHealth` 夹 [0, Max]；默认 20 血 |
+| 数字键 `4` | 调试刷怪：路径起点生成一个敌人（`DebugEnemyClass` 留空就直接 Spawn C++ 的 `ATDEnemyBase`）。12.14 波次接管后删 |
 
 `ATDGridVolume` 12.07 补了两个放置流程要用的接口：`GetCellUnderCursor()`（原 `GetHoveredCell` 改公开 + 改名）、
 `GetCellBuildLocation(Cell)`（格中心，Z 已抬到台面高度）。
@@ -215,6 +220,10 @@
    （UE 第三人称模板也是这么设的）。忘了这步的表现是「塔确实在跟目标，但脸朝旁边」，不是索敌失败。
    `ATDMageTower` 构造里已经焊死了，换别的骨骼网格时先确认朝向。
 7. `WizardSM` 上加了一个自定义插槽 `WeaponSocket`（不是 `hand_r`），法杖挂这儿才能握对位置。
+8. **基类构造函数带 `FObjectInitializer` 时，UHT 的派生类也必须带**：`ATDCharacterBase(const FObjectInitializer&)` 之后
+   写 `ATDEnemyBase()` 会报 `C2512: no appropriate default constructor available`，得写成
+   `ATDEnemyBase(const FObjectInitializer& ObjectInitializer) : Super(ObjectInitializer)`。
+9. 控制器里别用 `SpawnLocation` 当局部变量名：`APlayerController` 自己有这个成员，MSVC 按 `/W4 + 警告当错误` 直接拦（C4458）。
 
 ### 12.08 进度（12.07 提前做掉大半）
 
@@ -237,3 +246,27 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 判定统一在 `ATDGridVolume::CanBuildAt(Cell, &Reason)`，悬停高亮和放置流程共用，见坑 #4。
 
 12.15 卡牌做好后，`StartTowerPlacement` 由卡牌调，数字键这条临时入口可以删。
+
+### 12.09 进度（12.08 提前一天做完，已实测）
+
+编译通过 + 用户 review / 实测都过了。
+
+- ✅ `ATDCharacterBase` 变成真会 GAS 的根：ASC + `UGeAttributeSetBase`；
+  属性装配走 `InitAbilityActorInfo(this, this)` + 子类重写 `InitializeAttributes()`，**没走 `ServerSideInit`**（那条要 PA 数据资产）。
+- ✅ 取 ASC 只用一条路：`UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent`（内部先 Cast 接口、再 `FindComponentByClass` 兜底），
+  所以**刻意不实现 `IAbilitySystemInterface`**；`ATDPathDebugWalker` 的接口也一并去掉了。
+- ✅ `UTDPathFollowComponent`：累计距离 → `GetLocationAtDistance` 摆位置，速度只读属主 `MoveSpeed` 属性；
+  Z 自动按胶囊半高抬（样条画在地面上，角色原点在胶囊中心）。
+- ✅ `ATDEnemyBase`：`TD.Enemy` loose tag（塔的 `FindTarget` 立刻能锁它）、圆柱占位体、到终点扣基地血后销毁。
+- ✅ `ATDPlayerStateBase` 基地血（默认 20，`ApplyBaseDamage(1)` 一次一点），与金币同一套写法。
+- ✅ 数字键 `4` 刷怪，不需要配任何资产。
+
+**怎么验**（下次回归照这个来）：进 `TDMap` → 按 `4` → 屏幕上 `[Enemy] … 血量 100/100 · 移速 300 · 赏金 10`
+（这是**属性集回读值**，全 0 就说明 ASC 没接上）→ 圆柱沿路走到头 → `[Enemy] 到达终点，基地 -1` + `[Base] 基地血 19 / 20`。
+
+**12.10 开工前先注意**：`UGeAbilitySystemComponent::HealthUpdated` 第一行就是 `if (!AbilitySystemGenerics …) return;`，
+我们没配 PA，所以 **Health 归零不会自动挂 `Ge_Stats.Health_Empty` / 发 `Ge_Event.Dead`**。
+12.10 的死亡判定要么在自己的伤害入口里判 `GetHealth() <= 0`，要么绕过 ASC 直接绑属性变化委托，别指望那套自动流程。
+
+已知留到后面：敌人之间没有间距控制（同一帧多只从起点出生会叠一起，12.14 靠波次间隔错开）；
+减速、溅射都还没接（12.12）；敌人还没有蓝图子类，12.13 填数据表时一起建。

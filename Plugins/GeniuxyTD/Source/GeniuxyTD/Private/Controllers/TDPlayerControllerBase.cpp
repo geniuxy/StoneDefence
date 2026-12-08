@@ -1,9 +1,10 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
+// Fill out your copyright notice in the Description page of Project Settings.
 
 
 #include "Controllers/TDPlayerControllerBase.h"
 
 #include "Actors/Tower/TDTowerBase.h"
+#include "Characters/TDEnemyBase.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Framework/Application/SlateApplication.h"
@@ -11,6 +12,7 @@
 #include "Grid/TDGridVolume.h"
 #include "InputCoreTypes.h"
 #include "Materials/MaterialInterface.h"
+#include "Path/TDPathSpline.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Utils/GeDebugHelper.h"
 #include "Utils/GeInputHelper.h"
@@ -64,6 +66,7 @@ void ATDPlayerControllerBase::SetupInputComponent()
 	InputComponent->BindKey(EKeys::One, IE_Pressed, this, &ATDPlayerControllerBase::HandleDebugPlaceOne);
 	InputComponent->BindKey(EKeys::Two, IE_Pressed, this, &ATDPlayerControllerBase::HandleDebugPlaceTwo);
 	InputComponent->BindKey(EKeys::Three, IE_Pressed, this, &ATDPlayerControllerBase::HandleDebugPlaceThree);
+	InputComponent->BindKey(EKeys::Four, IE_Pressed, this, &ATDPlayerControllerBase::HandleDebugSpawnEnemy);
 }
 
 void ATDPlayerControllerBase::PlayerTick(float DeltaTime)
@@ -360,4 +363,42 @@ void ATDPlayerControllerBase::EndPlacementSession()
 	{
 		CachedGrid->SetHoverMarkerEnabled(true);
 	}
+}
+
+/**********************************************************************/
+/*                            调试刷怪                                */
+/**********************************************************************/
+
+void ATDPlayerControllerBase::HandleDebugSpawnEnemy()
+{
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	// 出生点取路径起点；高度交给推进组件按胶囊半高对齐，这里只求别生在地里
+	FVector EnemySpawnLocation = FVector::ZeroVector;
+	for (TActorIterator<ATDPathSpline> It(World); It; ++It)
+	{
+		EnemySpawnLocation = It->GetLocationAtDistance(0.f);
+		break;
+	}
+
+	UClass* EnemyClass = DebugEnemyClass ? DebugEnemyClass.Get() : ATDEnemyBase::StaticClass();
+
+	FActorSpawnParameters SpawnParams;
+	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+
+	ATDEnemyBase* Enemy = World->SpawnActor<ATDEnemyBase>(
+		EnemyClass, EnemySpawnLocation + FVector(0.f, 0.f, 100.f), FRotator::ZeroRotator, SpawnParams);
+
+	if (!Enemy)
+	{
+		Debug::Print(TEXT("[Debug] 敌人生成失败"), TEXT("TD.Debug.SpawnEnemy"), 3.f, FColor::Red);
+		return;
+	}
+
+	Debug::Print(FString::Printf(TEXT("[Debug] 生成敌人 %s"), *Enemy->GetName()),
+		TEXT("TD.Debug.SpawnEnemy"), 3.f, FColor::Green);
 }
