@@ -3,10 +3,38 @@
 #include "Camera/TDCameraPawn.h"
 #include "Controllers/TDPlayerControllerBase.h"
 #include "Frameworks/PlayerStates/TDPlayerStateBase.h"
+#include "GameFramework/PlayerController.h"
+#include "Utils/GeDebugHelper.h"
 
 ATDGameMode::ATDGameMode()
 {
 	PlayerControllerClass = ATDPlayerControllerBase::StaticClass();
 	PlayerStateClass = ATDPlayerStateBase::StaticClass();
 	DefaultPawnClass = ATDCameraPawn::StaticClass();
+}
+
+void ATDGameMode::PostLogin(APlayerController* NewPlayer)
+{
+	Super::PostLogin(NewPlayer);
+
+	if (ATDPlayerStateBase* TDPlayerState = NewPlayer ? NewPlayer->GetPlayerState<ATDPlayerStateBase>() : nullptr)
+	{
+		TDPlayerState->OnBaseHealthChanged.AddDynamic(this, &ATDGameMode::HandleBaseHealthChanged);
+	}
+}
+
+/**********************************************************************/
+/*                            Base Health                             */
+/**********************************************************************/
+
+void ATDGameMode::HandleBaseHealthChanged(int32 NewBaseHealth)
+{
+	if (bGameOver || NewBaseHealth > 0)
+	{
+		return;
+	}
+
+	// 今天只到「判负 + 停手」，结算面板和重开是 12.21 的活
+	bGameOver = true;
+	Debug::Print(TEXT("[Game] 基地被摧毁，本局结束"), TEXT("TD.GameOver"), 8.f, FColor::Red);
 }

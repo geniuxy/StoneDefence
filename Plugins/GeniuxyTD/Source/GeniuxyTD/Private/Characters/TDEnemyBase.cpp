@@ -11,6 +11,7 @@
 #include "Utils/GeDebugHelper.h"
 #include "Utils/TDTagHelper.h"
 #include "UObject/ConstructorHelpers.h"
+#include "Wave/TDWaveSubsystem.h"
 
 ATDEnemyBase::ATDEnemyBase(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -88,6 +89,38 @@ void ATDEnemyBase::HandlePathFinished()
 
 	Debug::Print(FString::Printf(TEXT("[Enemy] 到达终点，基地 -%d"), BaseDamage),
 		TEXT("TD.Enemy.Arrive"), 3.f, FColor::Red);
+
+	// 走到终点也算离场，不然后面波次永远清不了场
+	if (UTDWaveSubsystem* Waves = GetWorld() ? GetWorld()->GetSubsystem<UTDWaveSubsystem>() : nullptr)
+	{
+		Waves->NotifyEnemyRemoved(this);
+	}
+
+	Destroy();
+}
+
+/**********************************************************************/
+/*                               Death                                */
+/**********************************************************************/
+
+void ATDEnemyBase::OnDeath(AActor* DamageCauser)
+{
+	// 金币只在敌人自己的死亡流程里加一次，塔和投射物都不准加
+	const int32 Reward = FMath::RoundToInt(GetBounty());
+	if (ATDPlayerStateBase* TDPlayerState = Cast<ATDPlayerStateBase>(UGameplayStatics::GetPlayerState(this, 0)))
+	{
+		TDPlayerState->AddGold(Reward);
+	}
+
+	if (UTDWaveSubsystem* Waves = GetWorld() ? GetWorld()->GetSubsystem<UTDWaveSubsystem>() : nullptr)
+	{
+		Waves->NotifyEnemyRemoved(this);
+	}
+
+	Debug::Print(
+		FString::Printf(TEXT("[Enemy] %s 被 %s 击杀，赏金 +%d"), *GetName(),
+			DamageCauser ? *DamageCauser->GetName() : TEXT("未知"), Reward),
+		TEXT("TD.Enemy.Death"), 3.f, FColor::Green);
 
 	Destroy();
 }

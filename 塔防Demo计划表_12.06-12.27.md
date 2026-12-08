@@ -88,7 +88,7 @@
 | 日期 | 周 | 时长 | 任务（做完什么） | 完成标准 | 完成（打勾/写日期） |
 | --- | --- | --- | --- | --- | --- |
 | 12.09 | 三 | 2h | ①`ATDEnemyBase`（继承 TD 的 `ATDCharacterBase`）+ `UTDPathFollowComponent` 沿样条推进，血量/移速/赏金走 `GeAttributeSetBase` ②到终点触发基地扣血 | 生成一个敌人，自己走完全程并扣基地血 | [✓] 12-08（提前，已实测） |
-| 12.10 | 四 | 2h | ①伤害统一通道（GE 或直接扣 Health，选一个写死）②死亡：掉金币、销毁、回调波次 | 塔打死敌人 → 金币增加，基地归零能判定失败 | [ ] ______________ |
+| 12.10 | 四 | 2h | ①伤害统一通道（GE 或直接扣 Health，选一个写死）②死亡：掉金币、销毁、回调波次 | 塔打死敌人 → 金币增加，基地归零能判定失败 | [ ] 12-08 代码完成（编译通过），待 PIE 实测 |
 | 12.11 | 五 | 2h | ①塔 A 单体：投掷物类 + 命中结算 ②索敌策略枚举（先只用"最前"） | 单体塔能稳定打死 5 个敌人 | [ ] ______________ |
 | 12.12 | 六 | 3h | ①塔 B 溅射：球形范围伤害 + 长冷却 ②塔 C 减速：GE 改 MoveSpeed 或挂 `State.Slowed`，2s 衰减 ③炮口闪光、命中特效占位 | 三塔同场，被减速的敌人明显变慢 | [ ] ______________ |
 | 12.13 | 日 | 3h | ①数值第一轮：塔伤/敌血/金币/波间隔拉到手感能接受 ②`FTDEnemyDef` / `FTDWaveDef` 数据结构 ③填 3 种敌人 + 10 波 | 改表就能改数值，三塔能扛住前 3 波（手动生成） | [ ] ______________ |
@@ -270,3 +270,27 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 
 已知留到后面：敌人之间没有间距控制（同一帧多只从起点出生会叠一起，12.14 靠波次间隔错开）；
 减速、溅射都还没接（12.12）；敌人还没有蓝图子类，12.13 填数据表时一起建。
+
+### 12.10 进度（12.08 提前做，代码完成 + 编译通过，待 PIE 实测）
+
+- ✅ **伤害统一通道走 GE**：新增 `UGE_Damage`（`GeniuxyGAS/Public/Effects/Damage/`，继承 `UGE_AttributeModifier`，
+  `Instant` + 对 Health 做加法，数值按 native tag `DataTags::Ge_Data_Damage` 走 SetByCaller，调用方传**负数**）。
+  GE 放 GAS 而不是 TD：它不是塔防独有的，主项目以后打怪也用同一个；
+  SetByCaller 的键放 `GeniuxyCommon/Tags/DataTags.h`（GAS 不能反向依赖 TD）。
+  用 C++ 类不用蓝图资产：`Content/` 不进版本库，资产换机器就丢。
+- ✅ `ATDCharacterBase::ApplyTDamage(Amount, Causer)` 是唯一伤害入口；内部 `MakeOutgoingSpec` → `ApplyGameplayEffectSpecToSelf`，
+  然后 `CheckDeath()`（`bDead` 挡重复，两座塔同帧打空血只结算一次）→ 虚函数 `OnDeath(Causer)`。
+  以后换算术只改这一个函数体，调用方不动。
+- ✅ `ATDEnemyBase::OnDeath` 是**唯一击杀结算点**：`AddGold(赏金)` + `NotifyEnemyRemoved` + 打屏 + `Destroy()`。
+  走到终点（`HandlePathFinished`）同样 `NotifyEnemyRemoved`，否则波次永远清不了场。
+- ✅ `UTDWaveSubsystem` 加存活计数（`NotifyEnemySpawned` / `NotifyEnemyRemoved` / `GetAliveCount`），
+  波次状态机仍是 12.14 的活。
+- ✅ `ATDGameMode` 在 `PostLogin` 绑基地血委托 → 归零置 `bGameOver` 并打屏；`PostLogin` 才拿得到 PlayerState，放 `BeginPlay` 会拿不到。
+- ✅ 调试键：`5` 打最近的敌人 25（验伤害）、`6` 扣基地血 5（验判负，刷 20 只怪走完太慢）。
+- ✅ `ATDTowerBase::TryFire` **临时直伤**（冷却到点直接扣目标血），12.11 做投掷物时整段删掉。
+
+**怎么验**：进 `TDMap` → 按 `1` 在台子上放塔（关卡里那座塔的 `Damage`/`FireInterval` 建议先调成 50 / 0.5）→ 按 `4` 刷怪
+→ 塔自动开火，屏幕上 `[Damage] … 血量 100 → 50` → 打死时 `[Enemy] … 被 … 击杀，赏金 +10` + `[Economy] 金币 210`
++ `[Wave] … 离场 · 存活 0` → 按 `6` 四次把基地打到 0 → `[Game] 基地被摧毁`，再按 `4` 提示「本局已结束，不再刷怪」。
+
+注意：这次新增了 UCLASS / 若干 UFUNCTION（反射布局变了），Live Coding 虽然编过，但 PIE 里如果行为诡异就重启一次编辑器。

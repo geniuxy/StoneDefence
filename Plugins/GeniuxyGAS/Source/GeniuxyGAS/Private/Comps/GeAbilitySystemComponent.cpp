@@ -248,7 +248,6 @@ void UGeAbilitySystemComponent::HealthUpdated(const FOnAttributeChangeData& Chan
 		{
 			AddLooseGameplayTag(StatsTags::Ge_Stats_Health_Empty);
 
-			// 这一步给角色施加了Dk_Stats_Dead的Tag
 			if (AbilitySystemGenerics->GetDeathEffect())
 			{
 				AuthApplyGameplayEffect(AbilitySystemGenerics->GetDeathEffect());

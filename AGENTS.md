@@ -40,6 +40,10 @@
   跨玩法复用的（`Ge_Stats_*` / `Ge_Event_*` / `Ge_Montage_*` / `Ge_Ability_*`）放 `Plugins/GeniuxyCommon/.../Tags/`，
   塔防独有的（`TD_*`，根是 `TD.*`）放 `Plugins/GeniuxyTD/.../Tags/TDTags.h`，主项目专属的（`Sd_*`）放 `Source/StoneDefence/Public/Tags/`。
   不同模块的 `Tags/` 下**不要出现同名头文件**：`#include "Tags/XxxTags.h"` 按模块搜索顺序解析，撞名会拿到另一个模块的。
+- GE 的 SetByCaller 键放 `Plugins/GeniuxyCommon/.../Tags/DataTags.h`（`Ge_Data_*`）：GE 在 GeniuxyGAS、
+  调用方可能在任意玩法模块，两边都只依赖 Common；别塞进 `TDTags`，GAS 不能反向依赖 TD。
+- 通用 GE 写 C++ 类放 `GeniuxyGAS/.../Effects/`（如 `UGE_Damage`），别建蓝图资产：
+  `Content/` 不进版本库，资产换机器就丢。伤害统一走 `ATDCharacterBase::ApplyTDamage`，别各处直接改 Health。
 - 读写 Tag 统一走 `TDTagHelper`（`HasTag` / `AddLooseTag`，内部是 `UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent`），
   不要各处手写「问接口 + 找组件」两遍。
 - 动画蒙太奇按 Tag 走 `UCharacterAnimationSet::Montages`（Key 是 Tag）→ `UGeAbilitySystemComponent::MontageMap`，

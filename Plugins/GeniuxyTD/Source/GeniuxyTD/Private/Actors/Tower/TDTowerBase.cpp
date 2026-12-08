@@ -1,5 +1,6 @@
-﻿#include "Actors/Tower/TDTowerBase.h"
+#include "Actors/Tower/TDTowerBase.h"
 
+#include "Characters/TDCharacterBase.h"
 #include "Components/MeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -142,10 +143,11 @@ void ATDTowerBase::Tick(float DeltaSeconds)
 	}
 
 	FaceTarget(DeltaSeconds);
+	TryFire(DeltaSeconds);
 }
 
 /**********************************************************************/
-/*                           落位与占格                               */
+/*                             Placement                              */
 /**********************************************************************/
 
 void ATDTowerBase::SnapToCell(const FIntPoint& InCell)
@@ -203,7 +205,7 @@ ATDGridVolume* ATDTowerBase::ResolveGrid()
 }
 
 /**********************************************************************/
-/*                            幽灵预览                                */
+/*                           Ghost Preview                            */
 /**********************************************************************/
 
 void ATDTowerBase::SetGhostMode(bool bInGhost)
@@ -258,7 +260,7 @@ void ATDTowerBase::CopyVisualAssemblyFrom(const ATDTowerBase* Source)
 }
 
 /**********************************************************************/
-/*                           索敌与转头                               */
+/*                             Targeting                              */
 /**********************************************************************/
 
 void ATDTowerBase::FindTarget()
@@ -349,7 +351,34 @@ void ATDTowerBase::FaceTarget(float DeltaSeconds)
 }
 
 /**********************************************************************/
-/*                           表现与调试                               */
+/*                               Firing                               */
+/**********************************************************************/
+
+void ATDTowerBase::TryFire(float DeltaSeconds)
+{
+	FireCooldown -= DeltaSeconds;
+
+	AActor* Target = CurrentTarget.Get();
+	if (!Target || FireCooldown > 0.f)
+	{
+		return;
+	}
+
+	FireCooldown = FMath::Max(FireInterval, 0.01f);
+
+	// 临时直伤：塔还不会发射投射物（12.11），先把「伤害 → 死亡 → 掉钱」这条链跑通
+	if (ATDCharacterBase* Enemy = Cast<ATDCharacterBase>(Target))
+	{
+		Enemy->ApplyTDamage(Damage, this);
+		return;
+	}
+
+	Debug::Print(FString::Printf(TEXT("[Tower] %s 不是 TD 角色，打不动"), *Target->GetName()),
+		TEXT("Tower.Fire"), 2.f, FColor::Yellow);
+}
+
+/**********************************************************************/
+/*                            Presentation                            */
 /**********************************************************************/
 
 void ATDTowerBase::StartIdleAnimation()

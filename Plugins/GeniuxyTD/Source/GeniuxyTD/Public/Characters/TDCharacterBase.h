@@ -46,6 +46,28 @@ protected:
 	TObjectPtr<UGeAttributeSetBase> AttributeSet;
 
 	/**********************************************************************/
+	/*                               Damage                               */
+	/**********************************************************************/
+public:
+	/**
+	 * 唯一伤害入口：塔、投射物、调试键都走这里，内部套 UGE_Damage 改属性集。
+	 * 返回 true = 这一下把目标打死了；以后换算法只改这个函数体。
+	 */
+	bool ApplyTDamage(float Amount, AActor* DamageCauser);
+
+	FORCEINLINE bool IsDead() const { return bDead; }
+
+protected:
+	/** 血量归零时只会调一次；子类在这里结算（掉金币、通知波次、销毁） */
+	virtual void OnDeath(AActor* DamageCauser);
+
+private:
+	/** 判血调死；ApplyTDamage 内部已经调过，外部不用再调 */
+	void CheckDeath(AActor* DamageCauser);
+
+	bool bDead = false;
+
+	/**********************************************************************/
 	/*                            Data Access                             */
 	/**********************************************************************/
 public:
