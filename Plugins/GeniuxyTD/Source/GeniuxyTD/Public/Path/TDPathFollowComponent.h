@@ -31,19 +31,9 @@ public:
 	/*                            路径推进                                */
 	/**********************************************************************/
 public:
-	/** 从头再走一遍 */
-	UFUNCTION(BlueprintCallable, Category = "TD|Path")
-	void Restart();
-
 	/** 0..1 的进度：12.11 的「最前」索敌直接比这个值 */
 	UFUNCTION(BlueprintPure, Category = "TD|Path")
 	float GetProgress() const;
-
-	UFUNCTION(BlueprintPure, Category = "TD|Path")
-	float GetTraveledDistance() const { return TraveledDistance; }
-
-	UFUNCTION(BlueprintPure, Category = "TD|Path")
-	bool HasFinished() const { return bFinished; }
 
 	UPROPERTY(BlueprintAssignable, Category = "TD|Path")
 	FOnTDPathFinished OnPathFinished;

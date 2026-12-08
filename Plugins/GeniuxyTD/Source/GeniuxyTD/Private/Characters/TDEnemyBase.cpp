@@ -15,8 +15,7 @@
 ATDEnemyBase::ATDEnemyBase(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 {
-	PrimaryActorTick.bCanEverTick = true;
-
+	// ACharacter 的构造函数把这条默认设成 true；12.19 挂上 AIController 后它会跟推进组件抢旋转
 	bUseControllerRotationYaw = false;
 
 	PathFollow = CreateDefaultSubobject<UTDPathFollowComponent>(TEXT("PathFollow"));

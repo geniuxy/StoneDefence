@@ -26,6 +26,9 @@ public:
 
 	USplineComponent* GetSpline() const { return Spline; }
 
+	/** 关卡里第一条路径；敌人推进组件、调试假人、调试刷怪都靠它，别各自写一遍遍历 */
+	static ATDPathSpline* FindFirstInWorld(const UObject* WorldContext);
+
 	/** 路径总长（cm），样条没点时是 0 */
 	UFUNCTION(BlueprintPure, Category = "TD|Path")
 	float GetPathLength() const;

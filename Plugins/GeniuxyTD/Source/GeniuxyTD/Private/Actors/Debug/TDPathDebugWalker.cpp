@@ -3,7 +3,6 @@
 #include "AbilitySystemComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "EngineUtils.h"
 #include "Path/TDPathSpline.h"
 #include "Tags/TDTags.h"
 #include "Utils/TDTagHelper.h"
@@ -48,18 +47,9 @@ void ATDPathDebugWalker::BeginPlay()
 
 void ATDPathDebugWalker::ResolvePath()
 {
-	if (Path)
+	if (!Path)
 	{
-		return;
-	}
-
-	if (UWorld* World = GetWorld())
-	{
-		for (TActorIterator<ATDPathSpline> It(World); It; ++It)
-		{
-			Path = *It;
-			break;
-		}
+		Path = ATDPathSpline::FindFirstInWorld(this);
 	}
 }
 

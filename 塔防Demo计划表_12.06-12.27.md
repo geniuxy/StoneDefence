@@ -189,7 +189,7 @@
 | `ATDGridVolume` | 世界↔格子换算、`Free/Occupied/Blocked` 状态位、PIE 网格 + 鼠标悬停高亮、路径占格、高台高度查询 `GetSurfaceZ()` |
 | `ATDCameraPawn` | WASD 平移 + 滚轮缩放 + 鼠标贴边滚屏；由 `ATDGameMode` 当 DefaultPawn |
 | `ATDGameMode` / `ATDPlayerControllerBase` / `ATDPlayerStateBase` | TD 关卡三件套；控制器在 `BeginPlay` 设 `GameAndUI`（鼠标常驻，HUD 可点，键盘仍进游戏） |
-| `ATDPathSpline` | 格子摆法 `WaypointCells`（起点→弯→终点）+ 拐角倒角；`GetLocationAtDistance/GetRotationAtDistance/GetPathLength`；PIE 蓝线 + 每 500cm 距离坐标点；路面自动标不可建 |
+| `ATDPathSpline` | 格子摆法 `WaypointCells`（起点→弯→终点）+ 拐角倒角；`GetLocationAtDistance/GetRotationAtDistance/GetPathLength`；`FindFirstInWorld()` 静态入口（推进组件 / 调试假人 / 调试刷怪共用，别再各自写遍历）；PIE 蓝线 + 每 500cm 距离坐标点；路面自动标不可建 |
 | `ATDBuildPlatform` | 单格高台，`Grid` + `Cell` + `Height` + `WidthRatio`，自动吸附格子；2×2 跨格已回退（用户明确不要） |
 | `ATDTowerBase` / `ATDMageTower` | 塔分两层（`Actors/Tower/`）：父类管 `Root` + `BodyMesh` + `WeaponMesh` + `IdleAnimation`、格子落位、`FindTarget()`（按 `TD.Enemy` Tag 取最近）、整塔 yaw 转头、调试射程圈；子类只把武器挂到 `WeaponSocket`、`BodyMesh` 转 `-90`（坑 #6）。**只存数据不发射**，开火留给 12.11 |
 | `ATDPathDebugWalker` | 调试靶子（`Actors/Debug/`）：60cm 方块沿样条匀速走，`bLoop` 用取余回起点（不清零，避免高速时往回跳）；自带一个只装 loose tag 的 ASC，`BeginPlay` 打 `TD.Enemy`；`Path` 留空自动找关卡第一条样条 |

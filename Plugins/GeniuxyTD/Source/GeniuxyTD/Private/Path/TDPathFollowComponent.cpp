@@ -1,8 +1,6 @@
 #include "Path/TDPathFollowComponent.h"
 
 #include "Characters/TDCharacterBase.h"
-#include "Engine/World.h"
-#include "EngineUtils.h"
 #include "Path/TDPathSpline.h"
 
 UTDPathFollowComponent::UTDPathFollowComponent()
@@ -58,13 +56,6 @@ void UTDPathFollowComponent::TickComponent(
 /*                            路径推进                                */
 /**********************************************************************/
 
-void UTDPathFollowComponent::Restart()
-{
-	bFinished = false;
-	TraveledDistance = StartDistance;
-	ApplyTransform(0.f, true);
-}
-
 float UTDPathFollowComponent::GetProgress() const
 {
 	if (!Path)
@@ -82,18 +73,9 @@ float UTDPathFollowComponent::GetProgress() const
 
 void UTDPathFollowComponent::ResolvePath()
 {
-	if (Path)
+	if (!Path)
 	{
-		return;
-	}
-
-	if (UWorld* World = GetWorld())
-	{
-		for (TActorIterator<ATDPathSpline> It(World); It; ++It)
-		{
-			Path = *It;
-			break;
-		}
+		Path = ATDPathSpline::FindFirstInWorld(this);
 	}
 }
 
@@ -132,11 +114,6 @@ float UTDPathFollowComponent::ResolveSpeed() const
 
 void UTDPathFollowComponent::Finish()
 {
-	if (bFinished)
-	{
-		return;
-	}
-
 	bFinished = true;
 	OnPathFinished.Broadcast();
 }

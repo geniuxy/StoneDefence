@@ -3,6 +3,7 @@
 #include "Components/SplineComponent.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Grid/TDGridVolume.h"
 #include "Utils/GeDebugHelper.h"
 
@@ -52,6 +53,22 @@ void ATDPathSpline::Tick(float DeltaSeconds)
 	Super::Tick(DeltaSeconds);
 
 	DrawDebugPath();
+}
+
+ATDPathSpline* ATDPathSpline::FindFirstInWorld(const UObject* WorldContext)
+{
+	UWorld* World = WorldContext ? WorldContext->GetWorld() : nullptr;
+	if (!World)
+	{
+		return nullptr;
+	}
+
+	for (TActorIterator<ATDPathSpline> It(World); It; ++It)
+	{
+		return *It;
+	}
+
+	return nullptr;
 }
 
 /**********************************************************************/

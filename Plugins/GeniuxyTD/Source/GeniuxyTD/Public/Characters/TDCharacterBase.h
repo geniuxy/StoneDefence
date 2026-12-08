@@ -31,8 +31,6 @@ public:
 public:
 	UGeAbilitySystemComponent* GetAbilitySystemComponent() const { return AbilitySystemComp; }
 
-	UGeAttributeSetBase* GetAttributeSet() const { return AttributeSet; }
-
 protected:
 	/** 子类在这里写初始数值；调用时 ActorInfo 已就绪，属性集一定能取到 */
 	virtual void InitializeAttributes();

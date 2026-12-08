@@ -379,10 +379,9 @@ void ATDPlayerControllerBase::HandleDebugSpawnEnemy()
 
 	// 出生点取路径起点；高度交给推进组件按胶囊半高对齐，这里只求别生在地里
 	FVector EnemySpawnLocation = FVector::ZeroVector;
-	for (TActorIterator<ATDPathSpline> It(World); It; ++It)
+	if (const ATDPathSpline* FoundPath = ATDPathSpline::FindFirstInWorld(this))
 	{
-		EnemySpawnLocation = It->GetLocationAtDistance(0.f);
-		break;
+		EnemySpawnLocation = FoundPath->GetLocationAtDistance(0.f);
 	}
 
 	UClass* EnemyClass = DebugEnemyClass ? DebugEnemyClass.Get() : ATDEnemyBase::StaticClass();
