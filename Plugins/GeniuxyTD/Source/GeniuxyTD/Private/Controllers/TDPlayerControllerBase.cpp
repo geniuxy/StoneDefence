@@ -80,7 +80,7 @@ void ATDPlayerControllerBase::PlayerTick(float DeltaTime)
 }
 
 /**********************************************************************/
-/*                            放置流程                                */
+/*                           Placement Flow                           */
 /**********************************************************************/
 
 bool ATDPlayerControllerBase::StartTowerPlacement(TSubclassOf<ATDTowerBase> TowerClass, const ATDTowerBase* VisualTemplate)
@@ -146,7 +146,7 @@ void ATDPlayerControllerBase::CancelTowerPlacement()
 }
 
 /**********************************************************************/
-/*                         输入与逐帧刷新                             */
+/*                            Input & Tick                            */
 /**********************************************************************/
 
 void ATDPlayerControllerBase::UpdatePlacement()
@@ -255,7 +255,7 @@ void ATDPlayerControllerBase::SetGhostPlaceable(bool bPlaceable, const FString& 
 }
 
 /**********************************************************************/
-/*                            依赖获取                                */
+/*                         Dependency Lookup                          */
 /**********************************************************************/
 
 ATDGridVolume* ATDPlayerControllerBase::ResolveGrid()
@@ -307,7 +307,7 @@ ATDTowerBase* ATDPlayerControllerBase::FindPlacedTower() const
 }
 
 /**********************************************************************/
-/*                            放置判定                                */
+/*                          Placement Rules                           */
 /**********************************************************************/
 
 bool ATDPlayerControllerBase::EvaluatePlacement(const FIntPoint& Cell, FString& OutReason) const
@@ -339,7 +339,7 @@ bool ATDPlayerControllerBase::EvaluatePlacement(const FIntPoint& Cell, FString& 
 }
 
 /**********************************************************************/
-/*                            放置收尾                                */
+/*                         Placement Teardown                         */
 /**********************************************************************/
 
 void ATDPlayerControllerBase::DestroyGhost()
@@ -366,7 +366,7 @@ void ATDPlayerControllerBase::EndPlacementSession()
 }
 
 /**********************************************************************/
-/*                            调试刷怪                                */
+/*                            Debug Spawn                             */
 /**********************************************************************/
 
 void ATDPlayerControllerBase::HandleDebugSpawnEnemy()

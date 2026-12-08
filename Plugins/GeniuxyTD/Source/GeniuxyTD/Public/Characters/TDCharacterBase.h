@@ -26,7 +26,7 @@ public:
 	virtual void BeginPlay() override;
 
 	/**********************************************************************/
-	/*                            GAS 装配                                */
+	/*                             GAS Setup                              */
 	/**********************************************************************/
 public:
 	UGeAbilitySystemComponent* GetAbilitySystemComponent() const { return AbilitySystemComp; }
@@ -46,7 +46,7 @@ protected:
 	TObjectPtr<UGeAttributeSetBase> AttributeSet;
 
 	/**********************************************************************/
-	/*                            数据访问                                */
+	/*                            Data Access                             */
 	/**********************************************************************/
 public:
 	float GetHealth() const;

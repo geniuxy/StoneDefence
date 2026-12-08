@@ -53,7 +53,7 @@ void UTDPathFollowComponent::TickComponent(
 }
 
 /**********************************************************************/
-/*                            路径推进                                */
+/*                           Path Progress                            */
 /**********************************************************************/
 
 float UTDPathFollowComponent::GetProgress() const
@@ -68,7 +68,7 @@ float UTDPathFollowComponent::GetProgress() const
 }
 
 /**********************************************************************/
-/*                            内部实现                                */
+/*                          Step & Transform                          */
 /**********************************************************************/
 
 void UTDPathFollowComponent::ResolvePath()

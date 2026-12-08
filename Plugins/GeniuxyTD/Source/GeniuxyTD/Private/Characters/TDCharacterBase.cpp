@@ -24,7 +24,7 @@ void ATDCharacterBase::BeginPlay()
 }
 
 /**********************************************************************/
-/*                            GAS 装配                                */
+/*                             GAS Setup                              */
 /**********************************************************************/
 
 void ATDCharacterBase::InitializeAttributes()
@@ -40,7 +40,7 @@ void ATDCharacterBase::SetBaseAttribute(const FGameplayAttribute& Attribute, flo
 }
 
 /**********************************************************************/
-/*                            数据访问                                */
+/*                            Data Access                             */
 /**********************************************************************/
 
 float ATDCharacterBase::GetHealth() const

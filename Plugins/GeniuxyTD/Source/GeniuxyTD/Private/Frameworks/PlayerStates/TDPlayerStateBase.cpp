@@ -19,7 +19,7 @@ void ATDPlayerStateBase::BeginPlay()
 }
 
 /**********************************************************************/
-/*                              Gold                                  */
+/*                                Gold                                */
 /**********************************************************************/
 
 void ATDPlayerStateBase::ResetGold()
@@ -66,7 +66,7 @@ void ATDPlayerStateBase::SetGold(int32 InGold)
 }
 
 /**********************************************************************/
-/*                             基地血                                 */
+/*                            Base Health                             */
 /**********************************************************************/
 
 void ATDPlayerStateBase::ResetBaseHealth()

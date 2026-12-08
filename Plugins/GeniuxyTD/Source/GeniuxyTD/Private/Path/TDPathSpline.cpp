@@ -72,7 +72,7 @@ ATDPathSpline* ATDPathSpline::FindFirstInWorld(const UObject* WorldContext)
 }
 
 /**********************************************************************/
-/*                            格子路径                                */
+/*                             Grid Path                              */
 /**********************************************************************/
 
 bool ATDPathSpline::IsGridPath() const
@@ -183,7 +183,7 @@ void ATDPathSpline::CollectBlockedCells(TArray<FIntPoint>& OutCells) const
 }
 
 /**********************************************************************/
-/*                            距离查询                                */
+/*                          Distance Queries                          */
 /**********************************************************************/
 
 float ATDPathSpline::GetPathLength() const
@@ -217,7 +217,7 @@ FRotator ATDPathSpline::GetRotationAtDistance(float InDistance) const
 }
 
 /**********************************************************************/
-/*                              调试                                  */
+/*                             Debug Draw                             */
 /**********************************************************************/
 
 void ATDPathSpline::DrawDebugPath() const
