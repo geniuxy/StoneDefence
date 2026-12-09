@@ -3,7 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Controllers/GePlayerControllerBase.h"
+#include "SdPlayerControllerBase.h"
 #include "SdPlayerControllerLobby.generated.h"
 
 class USdWidgetLobbyMain;
@@ -11,7 +11,7 @@ class USdWidgetLobbyMain;
  * 
  */
 UCLASS()
-class STONEDEFENCE_API ASdPlayerControllerLobby : public AGePlayerControllerBase
+class STONEDEFENCE_API ASdPlayerControllerLobby : public ASdPlayerControllerBase
 {
 	GENERATED_BODY()
 

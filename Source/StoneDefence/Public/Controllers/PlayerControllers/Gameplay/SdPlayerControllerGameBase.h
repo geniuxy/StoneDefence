@@ -3,7 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Controllers/GePlayerControllerBase.h"
+#include "Controllers/PlayerControllers/SdPlayerControllerBase.h"
 #include "SdPlayerControllerGameBase.generated.h"
 
 class UGeAbilitySystemComponent;
@@ -13,7 +13,7 @@ class USdWidgetGameHudMain;
  * 
  */
 UCLASS()
-class STONEDEFENCE_API ASdPlayerControllerGameBase : public AGePlayerControllerBase
+class STONEDEFENCE_API ASdPlayerControllerGameBase : public ASdPlayerControllerBase
 {
 	GENERATED_BODY()
 
