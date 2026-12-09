@@ -48,19 +48,24 @@
   **spec 必须由 Causer 的 ASC 造**（`ApplyGameplayEffectSpecToTarget`），Source 才是攻击方，
   `UMMC_Damage` 才抓得到它的 `AttackDamage`；数值 = 来源攻击力 × 目标护甲减伤，别各处直接改 Health。
   所以塔也要挂 ASC（`ATDTowerBase` 已挂），**塔和敌人的属性都只在服务器初始化**：
-  `if (HasAuthority()) { ASC->ServerSideInit(); ASC->ApplyFullStatsEffect(); ASC->DebugPrintAttributes(GetName()); }`。
+  `if (HasAuthority()) { ASC->ServerSideInit(); ASC->DebugPrintAttributes(GetName()); }` ——
+  出生满血已经包含在 `ServerSideInit()` 里（PA 的 `InitialGameplayEffects` 塞了 `UGE_FullStats`）。
   数值来自各自 PA 里的基础属性表（`FBaseStats.ActorClass` 按**精确类**匹配，表里要有对应行），
   塔/敌人不能再挂 `Damage` / `MaxHealth` 这类自带字段，否则改它们不生效。
 - **没配 PA 的 ASC 什么都不会初始化**：`HealthUpdated` / `InitializeBaseAttributes` 第一行都是
   `if (!AbilitySystemGenerics) return;`。TD 的 PA 用 **C++ 子类**定死（不用蓝图、不走资产路径）：
-  `UPA_AbilitySystemGenerics_Enemy` / `_Tower`（`GeniuxyTD/Public/Data/`，一类一个文件），
+  `UPA_AbilitySystemGenerics_TD_Enemy` / `_TD_Tower`（`GeniuxyTD/Public/Data/`，一类一个文件；
+  改名要在 `Plugins/GeniuxyTD/Config/DefaultGeniuxyTD.ini` 补 `+ClassRedirects`），
   塔和敌人的构造函数里 `SetAbilitySystemGenerics(GetMutableDefault<...>())` 拿 CDO 塞给 ASC。
   各自的属性表路径只出现在那个类的构造函数里（敌人 `DT_EnemyBaseStats`、塔 `DT_TowerBaseStats`）。
   正因为要能被 C++ 子类填默认值，`UPA_AbilitySystemGenerics` 的配置项是 `protected`（getter 仍 public）。
 - **属性初始化只设上限、不设当前血量**：`InitializeBaseAttributes` 只写 `MaxHealth`，`Health` 还停在 0；
   0 血时伤害会被夹回 0、值不变，属性变化委托不触发，死亡流程永远不启动。
-  所以服务器初始化完要调 `ApplyFullStatsEffect()`：它会用 PA 里配的 `FullStatsEffect`，
-  没配就回退到 C++ 的 `UGE_FullStats`（Health/Energy 用 Override 覆盖成 Max*）。
+  所以出生必须有人把当前值填满：C++ 的 `UGE_FullStats`（Health/Energy 用 Override 覆盖成 Max*）
+  塞在 PA 的 `InitialGameplayEffects` 里，走 `ServerSideInit()` → `InitializeBaseGameplayEffects()` 就顺手做了。
+  PA 上**没有** `FullStatsEffect` 字段了；`ApplyFullStatsEffect()` 写死用 `UGE_FullStats`，留给复活/治疗手动拉满。
+- **塔的造价暂时借属性集的 `Gold`**：`ATDTowerBase::GetCost()` 读它，表里 `BaseGold` 就是造价、**不填 = 免费**；
+  敌人的 `Gold` 是赏金 —— 同一列两种含义是欠账，等 `Range` / `FireInterval` 一起搬进属性集时再理（见计划表 12.10 待办）。
 - **委托默认用原生多播，不要 Dynamic**：逻辑全在 C++ 里，用
   `DECLARE_MULTICAST_DELEGATE[_XParam]` + `AddUObject`，成员别加 `UPROPERTY(BlueprintAssignable)`。
   Dynamic 委托要求目标是 `UFUNCTION`，绑定时要 `FindFunction` 查反射 —— Live Coding 改过反射后会直接

@@ -25,10 +25,6 @@ class GENIUXYGAS_API UPA_AbilitySystemGenerics : public UPrimaryDataAsset
 	GENERATED_BODY()
 
 protected:
-	/** 下面的配置项对 C++ 子类开放：没有蓝图可配的宿主（塔/敌人）在构造函数里直接填默认值 */
-	UPROPERTY(EditDefaultsOnly, Category="Gameplay Effects")
-	TSubclassOf<UGameplayEffect> FullStatsEffect;
-
 	UPROPERTY(EditDefaultsOnly, Category="Gameplay Effects")
 	TSubclassOf<UGameplayEffect> DialogStatsEffect;
 
@@ -55,7 +51,6 @@ protected:
 	UInputMappingContext* GameplayInputMappingContext;
 
 public:
-	FORCEINLINE TSubclassOf<UGameplayEffect> GetFullStatsEffect() const { return FullStatsEffect; }
 	FORCEINLINE TSubclassOf<UGameplayEffect> GetDialogStatsEffect() const { return DialogStatsEffect; }
 	FORCEINLINE TSubclassOf<UGameplayEffect> GetDisableAimEffect() const { return DisableAimEffect; }
 	FORCEINLINE TArray<TSubclassOf<UGameplayAbility>> GetPassiveAbilities() const { return PassiveAbilities; }

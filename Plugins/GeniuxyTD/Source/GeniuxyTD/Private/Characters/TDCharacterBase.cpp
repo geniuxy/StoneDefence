@@ -4,7 +4,7 @@
 #include "AbilitySystemComponent.h"
 #include "AttributeSets/GeAttributeSetBase.h"
 #include "Comps/GeAbilitySystemComponent.h"
-#include "Data/PA_AbilitySystemGenerics_Enemy.h"
+#include "Data/PA_AbilitySystemGenerics_TD_Enemy.h"
 #include "GameplayEffectTypes.h"
 #include "Tags/EventTags.h"
 #include "Tags/StatsTags.h"
@@ -18,7 +18,7 @@ ATDCharacterBase::ATDCharacterBase(const FObjectInitializer& ObjectInitializer)
 	AttributeSet = CreateDefaultSubobject<UGeAttributeSetBase>(TEXT("AttributeSet"));
 
 	// 敌人是纯 C++ 类、没有蓝图可配 PA：直接用 C++ 定义的 PA 子类（CDO 就是唯一那份配置）
-	AbilitySystemComp->SetAbilitySystemGenerics(GetMutableDefault<UPA_AbilitySystemGenerics_Enemy>());
+	AbilitySystemComp->SetAbilitySystemGenerics(GetMutableDefault<UPA_AbilitySystemGenerics_TD_Enemy>());
 }
 
 void ATDCharacterBase::BeginPlay()
@@ -33,8 +33,7 @@ void ATDCharacterBase::BeginPlay()
 		// 属性只在服务器初始化：客户端等复制，别自己写（会和服务器打架）
 		if (HasAuthority())
 		{
-			AbilitySystemComp->ServerSideInit();       // 上限等数值从 PA 的基础属性表来
-			AbilitySystemComp->ApplyFullStatsEffect(); // 表只给了上限，这里把当前血量/蓝量拉满
+			AbilitySystemComp->ServerSideInit();
 			AbilitySystemComp->DebugPrintAttributes(GetName());
 		}
 	}

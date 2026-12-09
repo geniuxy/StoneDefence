@@ -45,17 +45,7 @@ void UGeAbilitySystemComponent::SetAbilitySystemGenerics(UPA_AbilitySystemGeneri
 
 void UGeAbilitySystemComponent::ApplyFullStatsEffect()
 {
-	// PA 里配了就优先用配的；没配（塔/敌人这类纯 C++ 宿主）就用内置的 C++ 版：
-	// Health = MaxHealth、Energy = MaxEnergy
-	TSubclassOf<UGameplayEffect> FullStatsEffect =
-		AbilitySystemGenerics ? AbilitySystemGenerics->GetFullStatsEffect() : nullptr;
-
-	if (!FullStatsEffect)
-	{
-		FullStatsEffect = UGE_FullStats::StaticClass();
-	}
-
-	AuthApplyGameplayEffect(FullStatsEffect);
+	AuthApplyGameplayEffect(UGE_FullStats::StaticClass());
 }
 
 void UGeAbilitySystemComponent::DebugPrintAttributes(const FString& Label) const

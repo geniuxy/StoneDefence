@@ -51,6 +51,7 @@ UGA_Dodge::UGA_Dodge()
 
 	// 落地过程中不能闪避（Ge.Stats.Landing 由 GA_Land 挂着）
 	ActivationBlockedTags.AddTag(StatsTags::Ge_Stats_Landing);
+	ActivationBlockedTags.AddTag(StatsTags::Ge_Stats_Climbing);
 
 	// 「什么时候能闪」是条件式的（地面随时 / 飞行中只有加速飞行），表达不成静态 Tag，
 	// 放在下面的 CanActivateAbility 里判断。

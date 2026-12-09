@@ -17,7 +17,9 @@
  * 0 血时伤害会被 PreAttributeChange 夹回 0、值不变，属性变化委托不触发，
  * 死亡 tag / 死亡事件都不会来 —— 所以出生必须有人把当前值填满。
  *
- * 用法：`UGeAbilitySystemComponent::ApplyFullStatsEffect()` 会在 PA 没配 FullStatsEffect 时回退到本类。
+ * 用法：塞进 PA 的 `InitialGameplayEffects`（塔/敌人的 PA 在构造函数里加一次），
+ * 走 `ServerSideInit()` → `InitializeBaseGameplayEffects()`，出生就满血；
+ * 复活/治疗这类「随时拉满」也可以直接调 `UGeAbilitySystemComponent::ApplyFullStatsEffect()`（它写死用本类）。
  */
 UCLASS()
 class GENIUXYGAS_API UGE_FullStats : public UGE_AttributeModifier

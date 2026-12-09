@@ -95,7 +95,10 @@ public:
 	FORCEINLINE bool IsGhost() const { return bGhost; }
 	FORCEINLINE AActor* GetCurrentTarget() const { return CurrentTarget.Get(); }
 	FORCEINLINE FIntPoint GetPlacementCell() const { return PlacementCell; }
-	FORCEINLINE int32 GetCost() const { return Cost; }
+
+	/** 造价存在属性集的 Gold 上（建塔时由 PlayerState 扣同额金币），表里 BaseGold 不填就是 0 = 免费 */
+	int32 GetCost() const;
+
 	FORCEINLINE float GetRange() const { return Range; }
 
 	/**********************************************************************/
@@ -148,9 +151,7 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "TD|Tower")
 	FIntPoint PlacementCell = FIntPoint::NoneValue;
 
-	UPROPERTY(EditAnywhere, Category = "TD|Tower", meta = (ClampMin = "0"))
-	int32 Cost = 50;
-
+	// TODO(12.10)：Range / FireInterval 也写进属性集，和 AttackDamage 一样从基础属性表来，改表就能调手感
 	UPROPERTY(EditAnywhere, Category = "TD|Tower", meta = (ClampMin = "0.0"))
 	float Range = 600.f;
 

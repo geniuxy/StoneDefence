@@ -27,7 +27,6 @@ public:
 	/** 直接指定 PA：给不走蓝图配置的宿主用（例如塔/敌人在 C++ 构造函数里塞自己那份 PA 的 CDO） */
 	void SetAbilitySystemGenerics(UPA_AbilitySystemGenerics* InGenerics);
 
-	/** 属性拉满（Health = MaxHealth、Energy = MaxEnergy）；PA 没配 FullStatsEffect 时用内置的 UGE_FullStats */
 	void ApplyFullStatsEffect();
 	void ApplyDialogStatsEffect();
 

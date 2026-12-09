@@ -6,7 +6,7 @@
 #include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Data/PA_AbilitySystemGenerics_Tower.h"
+#include "Data/PA_AbilitySystemGenerics_TD_Tower.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -81,7 +81,7 @@ ATDTowerBase::ATDTowerBase()
 	AttributeSet = CreateDefaultSubobject<UGeAttributeSetBase>(TEXT("AttributeSet"));
 
 	// 塔也是纯 C++ 类：直接用 C++ 定义的塔 PA（CDO 就是唯一那份配置），AttackDamage 等数值走属性表
-	AbilitySystemComp->SetAbilitySystemGenerics(GetMutableDefault<UPA_AbilitySystemGenerics_Tower>());
+	AbilitySystemComp->SetAbilitySystemGenerics(GetMutableDefault<UPA_AbilitySystemGenerics_TD_Tower>());
 }
 
 void ATDTowerBase::OnConstruction(const FTransform& Transform)
@@ -106,8 +106,7 @@ void ATDTowerBase::BeginPlay()
 		// 属性只在服务器初始化：客户端等复制
 		if (HasAuthority())
 		{
-			AbilitySystemComp->ServerSideInit();       // AttackDamage 等数值从 PA 的基础属性表来
-			AbilitySystemComp->ApplyFullStatsEffect(); // 表只给了上限，这里把当前血量/蓝量拉满
+			AbilitySystemComp->ServerSideInit();
 			AbilitySystemComp->DebugPrintAttributes(GetName());
 		}
 	}
@@ -402,6 +401,16 @@ void ATDTowerBase::TryFire(float DeltaSeconds)
 		Debug::Print(FString::Printf(TEXT("[Tower] %s 打不动（没 ASC / 没属性集 / 已死）"), *Target->GetName()),
 			TEXT("Tower.Fire"), 2.f, FColor::Yellow);
 	}
+}
+
+/**********************************************************************/
+/*                            Data Access                             */
+/**********************************************************************/
+
+int32 ATDTowerBase::GetCost() const
+{
+	// 造价暂时借属性集里的 Gold：塔不产出金币，这一项就是纯造价
+	return AttributeSet ? FMath::RoundToInt(AttributeSet->GetGold()) : 0;
 }
 
 /**********************************************************************/

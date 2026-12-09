@@ -285,17 +285,21 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 - ✅ 塔里直接调（`ATDTowerBase::TryFire` → `GeDamage::Apply(Target, this)`），
   入口自己挡「任一方没 ASC / 目标已挂 `Ge.Stats.Dead`」，尸体不会重复挨打。
 - ✅ **属性初始化统一到服务器、走 ASC**：PA 用 **C++ 子类**定死，一类一个文件、不用建资产：
-  `UPA_AbilitySystemGenerics_Enemy`（`Public/Data/PA_AbilitySystemGenerics_Enemy.h`，表 `DT_EnemyBaseStats`）
-  / `UPA_AbilitySystemGenerics_Tower`（`..._Tower.h`，表 `DT_TowerBaseStats`）；塔和敌人构造函数里
+  `UPA_AbilitySystemGenerics_TD_Enemy`（`Public/Data/PA_AbilitySystemGenerics_TD_Enemy.h`，表 `DT_EnemyBaseStats`）
+  / `UPA_AbilitySystemGenerics_TD_Tower`（`..._TD_Tower.h`，表 `DT_TowerBaseStats`）；塔和敌人构造函数里
   `SetAbilitySystemGenerics(GetMutableDefault<...>())` 把 CDO 塞给 ASC。
+  （类名改过一次，旧的 `..._Enemy` / `..._Tower` 在 `Plugins/GeniuxyTD/Config/DefaultGeniuxyTD.ini` 里配了 `+ClassRedirects`。）
   （`UPA_AbilitySystemGenerics` 的配置项因此从 private 改成 protected，getter 仍然 public。）
-  `BeginPlay` 里 `if (HasAuthority()) { ASC->ServerSideInit(); ASC->ApplyFullStatsEffect(); ASC->DebugPrintAttributes(GetName()); }`。
+  `BeginPlay` 里 `if (HasAuthority()) { ASC->ServerSideInit(); ASC->DebugPrintAttributes(GetName()); }`。
   **踩到的坑**：`InitializeBaseAttributes` 只写 `MaxHealth`，`Health` 停在 0 —— 0 血时伤害被夹回 0、值不变、
-  委托不触发，死亡流程永远不启动；所以补调 `ApplyFullStatsEffect()`。
-  它现在回退到 **C++ 版 `UGE_FullStats`**（`GeniuxyGAS/Private/Effects/Modifier/Core/`，瞬时 GE，
-  两条 Override + AttributeBasedFloat 取目标的 MaxHealth/MaxEnergy），不再依赖蓝图 GE 资产。
+  委托不触发，死亡流程永远不启动。所以出生必须把当前值填满，最终做法是：
+  **C++ 的 `UGE_FullStats` 塞进 PA 的 `InitialGameplayEffects`**，由 `ServerSideInit()` →
+  `InitializeBaseGameplayEffects()` 顺手执行（PA 上原来的 `FullStatsEffect` 字段已删；
+  `ApplyFullStatsEffect()` 现在写死用 `UGE_FullStats`，留给以后复活/治疗手动拉满）。
+  `UGE_FullStats` 放在 `GeniuxyGAS/Public/Effects/Modifier/Core/`（TD 的 PA 要 include 它，所以在 Public）。
   两张表都用行结构 `FBaseStats`，`ActorClass` 精确匹配类（以后建 BP 子类就得填 BP 类），表里没行就是全 0。
-  塔和敌人自带的 `Damage` / `MaxHealth` / `MoveSpeed` / `Bounty` 字段已删，别再往回加。
+  塔和敌人自带的 `Damage` / `MaxHealth` / `MoveSpeed` / `Bounty` 字段已删，别再往回加；
+  塔的 `Cost` 也删了，改成读属性集里的 `Gold`（见上面「12.10 待办」）。
 - ✅ **死亡走事件 + GE context**：血量归零 → ASC 的 `HealthUpdated` 挂 `Ge.Stats.Dead`（`UGE_Stats_Death`）
   并发 `Ge.Event.Dead`，事件里带 `ChangeData.GEModData->EffectSpec` 的 context →
   `ATDCharacterBase::HandleDeadEvent` 里 `Context->GetEffectCauser()` 取出**击杀者** → `OnDeath(Killer)`。
@@ -332,15 +336,27 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 
 - 两个字段改成 `ReplicatedUsing = OnRep_*`，`GetLifetimeReplicatedProps` 里 `DOREPLIFETIME`；
   客户端靠 `OnRep_*` 广播给 HUD（**不在 OnRep 里回写**，否则复制循环）。
-- 公开接口自己判权威：`AddGold` / `ApplyBaseDamage` 在客户端调会自动转 `Server RPC`
-  （`ServerAddGold` / `ServerApplyBaseDamage`），`Set*` 仍是唯一写入口、只在服务器调用。
-- `BeginPlay` 里只在服务器 `ResetGold` / `ResetBaseHealth`，客户端等复制。
-- `TrySpendGold` 改成**只在服务器有效**（客户端直接 false）—— 联机放置要改成 Server RPC，排在后面的联机改造里。
+- 写入口全部收成 Server RPC：`ServerResetGold` / `ServerAddGold` / `ServerTrySpendGold` /
+  `ServerResetBaseHealth` / `ServerApplyBaseDamage`，`Set*` 仍是唯一写入口、只在服务器调用。
+  服务器代码也直接调这几个（RPC 在服务器上会本地执行），不再留同名的本地 wrapper。
+- `TrySpendGold` 没有返回值可用（RPC 传不回来）：放置流程先用 `CanAfford` 本地预判，**真正扣不扣由服务器再判**。
+- `BeginPlay` 里 `if (HasAuthority())` 直接调 `ServerReset*`，不走 RPC（客户端那份此时连接还没就绪）。
 
 ⚠ 还没解决：金币 / 基地血仍挂在**每个 PlayerState** 上（两人各一份），现在实际生效的是玩家 0（主机）那份。
 两人合作要挪到 **GameState**（团队钱包），就是下面「联机要求」里标出来的那个架构点。
 
-### 12.10 追加要求：要能联机（12.08 记）
+### 12.10 待办（12.09 记）
+
+- **`Range` / `FireInterval` 搬进属性集**（和 `AttackDamage` 一样从基础属性表来，改表就能调手感）。
+  现在这两项还是 `ATDTowerBase` 上的 `EditAnywhere` 字段：数值散在「表 + 类字段」两处，
+  改表改不到射程和攻速，等于表只覆盖了一半。
+- **顺便理清 `Cost`**：它已经从类字段搬走了，但暂时借的是属性集里的 `Gold`
+  （`ATDTowerBase::GetCost()` 读 `Gold`，表里 `BaseGold` 就是造价）。问题是同一个 `BaseGold` 列
+  在敌人行是**赏金**、在塔行是**造价**，两种含义混在一列。搬 `Range` / `FireInterval` 时一并决定：
+  给 `FBaseStats` 加 `BaseCost`，还是给塔单开一个 TD 属性集/表。
+  ⚠ 眼下最直接的坑：塔那行 `BaseGold` 忘了填 = 造价 0 = **免费建塔**。
+
+### 12.10 追加要求：要能联机（12.09 记）
 
 **目标：一个人能跑通，两个人（房主 Listen Server + 1 个客户端）也要能一起玩。** 不追求完整联机功能，
 但代码不能继续写死在「只有一个本地玩家」上。之后把 12.05 – 12.10 的旧内容改成这个前提时，按这几条自查：
