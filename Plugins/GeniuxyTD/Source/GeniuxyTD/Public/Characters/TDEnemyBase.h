@@ -4,6 +4,7 @@
 #include "Characters/TDCharacterBase.h"
 #include "TDEnemyBase.generated.h"
 
+class ATDPlayerStateBase;
 class UStaticMeshComponent;
 class UTDPathFollowComponent;
 
@@ -32,6 +33,16 @@ protected:
 	/** 占位体：C++ 里直接 Spawn 也看得见；蓝图配上骨骼网格后自动隐藏 */
 	UPROPERTY(VisibleAnywhere, Category = "TD|Enemy")
 	TObjectPtr<UStaticMeshComponent> PlaceholderMesh;
+
+	/**********************************************************************/
+	/*                             Settlement                             */
+	/**********************************************************************/
+protected:
+	/** 金币 / 基地血的权威对象（玩家 0）；单机就是唯一那个 */
+	ATDPlayerStateBase* GetTDPlayerState() const;
+
+	/** 离场通知：被打死和走到终点都要调，不然波次永远清不了场 */
+	void NotifyWaveRemoved();
 
 	/**********************************************************************/
 	/*                              Path End                              */

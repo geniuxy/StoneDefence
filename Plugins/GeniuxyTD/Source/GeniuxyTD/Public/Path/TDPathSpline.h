@@ -30,15 +30,12 @@ public:
 	static ATDPathSpline* FindFirstInWorld(const UObject* WorldContext);
 
 	/** 路径总长（cm），样条没点时是 0 */
-	UFUNCTION(BlueprintPure, Category = "TD|Path")
 	float GetPathLength() const;
 
 	/** 按距离取世界坐标；越界自动夹到首尾 */
-	UFUNCTION(BlueprintPure, Category = "TD|Path")
 	FVector GetLocationAtDistance(float InDistance) const;
 
 	/** 按距离取世界朝向，敌人/投射物贴路径转向用 */
-	UFUNCTION(BlueprintPure, Category = "TD|Path")
 	FRotator GetRotationAtDistance(float InDistance) const;
 
 	/** 距离夹进 [0, 总长]：沿路径推进的单位都先过这一手，走过头就停在终点 */

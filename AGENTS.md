@@ -119,9 +119,17 @@
   其他代码只经它们的方法读写，不准自己缓存副本、不准直接改字段。
 - 金币就是 `ATDPlayerStateBase` 上的普通 `int32`，**不要用 `GeAttributeSetBase::Gold`**：
   那个属性是给玩家本体带 ASC 的项目用的，塔防的玩家不挂 ASC，用属性反而要白背一整套 ActorInfo 初始化。
+- **UFUNCTION 默认不挂 `BlueprintCallable` / `BlueprintPure`**：逻辑只在 C++ 里，`UFUNCTION` 只在
+  **引擎真的需要**时才写 —— RPC（`Server` / `Client`）、`ReplicatedUsing` 的 `OnRep_`、`BlueprintImplementableEvent`。
+  确实要在蓝图 / UMG 里调用的才加 `BlueprintCallable`（或 `BlueprintPure`）并在注释里写明给谁用；
+  加了才需要 `Category`，否则 `Category` 也是噪音。
 - **金币 / 基地血只在服务器改**：`Gold` / `BaseHealth` 是 `ReplicatedUsing`，客户端用到的是复制下来的值；
-  公开接口（`AddGold` / `ApplyBaseDamage`）内部自己判 `HasAuthority()`，客户端调会自动转 Server RPC。
-  `TrySpendGold` 是**只在服务器有效**（客户端直接返回 false）——联机放置要走 Server RPC，别在客户端扣钱。
+  改它们只有这几个入口，全是 `UFUNCTION(Server, Reliable)`：
+  `ServerResetGold` / `ServerAddGold` / `ServerTrySpendGold` / `ServerResetBaseHealth` / `ServerApplyBaseDamage`。
+  RPC 在服务器上被调用会**直接本地执行**，所以服务器代码也直接调这几个，不需要再加同名的本地 wrapper。
+  扣钱那条没有返回值（RPC 传不回来）：调用方先用 `CanAfford` 本地预判给即时反馈，**真正扣不扣由服务器再判**。
+  唯一的例外是 `BeginPlay` 里的初始化：`if (HasAuthority())` 直接调，**不要靠 RPC**（客户端那份 PlayerState
+  在 BeginPlay 时连接还没就绪，发 Server RPC 白发一遍）。
   `Set*` 是唯一写入口、只在服务器调用；客户端的变化由 `OnRep_*` 广播给 HUD，**不要在 OnRep 里回写**（会触发复制循环）。
 - **判负只在服务器**：`ATDGameMode` 在客户端不存在，基地血归零的判定放在 GameMode 里天然就是服务器权威。
 - ⚠ 已知架构债：金币 / 基地血现在挂在**每个 PlayerState** 上（两人各一份），实际生效的是玩家 0（主机）那份。

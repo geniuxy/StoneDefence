@@ -39,13 +39,10 @@ public:
 	 * VisualTemplate 用来把装配抄给 Ghost —— 塔的网格配在关卡实例上（类默认值是空的）时必须给，
 	 * 否则 Ghost 是隐形的。
 	 */
-	UFUNCTION(BlueprintCallable, Category = "TD|Build")
 	bool StartTowerPlacement(TSubclassOf<ATDTowerBase> TowerClass, const ATDTowerBase* VisualTemplate = nullptr);
 
-	UFUNCTION(BlueprintCallable, Category = "TD|Build")
 	void CancelTowerPlacement();
 
-	UFUNCTION(BlueprintPure, Category = "TD|Build")
 	bool IsPlacingTower() const { return GhostTower != nullptr; }
 
 	/**********************************************************************/

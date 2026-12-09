@@ -15,11 +15,12 @@ void ATDPlayerStateBase::BeginPlay()
 {
 	Super::BeginPlay();
 
-	// 初始值只在服务器写：客户端等复制，自己写会和服务器打架（还会闪一下旧值）
+	// 初始值只在服务器写：客户端等复制。这里直接判权威，不走 RPC ——
+	// 客户端那份 PlayerState 的 BeginPlay 时连接还没就绪，发 Server RPC 只会白发
 	if (HasAuthority())
 	{
-		ResetGold();
-		ResetBaseHealth();
+		ServerResetGold();
+		ServerResetBaseHealth();
 	}
 }
 
@@ -35,49 +36,33 @@ void ATDPlayerStateBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 /*                                Gold                                */
 /**********************************************************************/
 
-void ATDPlayerStateBase::ResetGold()
+void ATDPlayerStateBase::ServerResetGold_Implementation()
 {
-	if (!HasAuthority())
-	{
-		return;
-	}
-
 	SetGold(StartingGold);
 }
 
-void ATDPlayerStateBase::AddGold(int32 Amount)
+void ATDPlayerStateBase::ServerAddGold_Implementation(int32 Amount)
 {
 	if (Amount == 0)
 	{
 		return;
 	}
 
-	// 客户端不能直接改共享金币：转给服务器，改完靠复制回来
-	if (!HasAuthority())
-	{
-		ServerAddGold(Amount);
-		return;
-	}
-
 	SetGold(Gold + Amount);
 }
 
-bool ATDPlayerStateBase::TrySpendGold(int32 Amount)
+void ATDPlayerStateBase::ServerTrySpendGold_Implementation(int32 Amount)
 {
-	// 花钱必须在服务器判，否则客户端的余额和服务器对不上（联机放置改 Server RPC，见计划表）
-	if (!HasAuthority())
-	{
-		return false;
-	}
-
 	// 负数当"加钱"用会让调用方算错，直接拒
 	if (Amount < 0 || !CanAfford(Amount))
 	{
-		return false;
+		Debug::Print(
+			FString::Printf(TEXT("[Economy] 金币不够，花费 %d 取消 · 余额 %d"), Amount, Gold),
+			TEXT("TD.Gold.Spend"), 4.f, FColor::Red);
+		return;
 	}
 
 	SetGold(Gold - Amount);
-	return true;
 }
 
 bool ATDPlayerStateBase::CanAfford(int32 Amount) const
@@ -104,37 +89,20 @@ void ATDPlayerStateBase::OnRep_Gold()
 	OnGoldChanged.Broadcast(Gold);
 }
 
-void ATDPlayerStateBase::ServerAddGold_Implementation(int32 Amount)
-{
-	AddGold(Amount);
-}
-
 /**********************************************************************/
 /*                            Base Health                             */
 /**********************************************************************/
 
-void ATDPlayerStateBase::ResetBaseHealth()
+void ATDPlayerStateBase::ServerResetBaseHealth_Implementation()
 {
-	if (!HasAuthority())
-	{
-		return;
-	}
-
 	SetBaseHealth(MaxBaseHealth);
 }
 
-void ATDPlayerStateBase::ApplyBaseDamage(int32 Amount)
+void ATDPlayerStateBase::ServerApplyBaseDamage_Implementation(int32 Amount)
 {
 	// 负数当"治疗"用会让调用方算错，直接拒
 	if (Amount <= 0)
 	{
-		return;
-	}
-
-	// 客户端（调试键 / UI）调过来时转给服务器：GameMode 只在服务器上，判负也在那边
-	if (!HasAuthority())
-	{
-		ServerApplyBaseDamage(Amount);
 		return;
 	}
 
@@ -158,9 +126,4 @@ void ATDPlayerStateBase::SetBaseHealth(int32 InBaseHealth)
 void ATDPlayerStateBase::OnRep_BaseHealth()
 {
 	OnBaseHealthChanged.Broadcast(BaseHealth);
-}
-
-void ATDPlayerStateBase::ServerApplyBaseDamage_Implementation(int32 Amount)
-{
-	ApplyBaseDamage(Amount);
 }

@@ -25,14 +25,11 @@ public:
 	/**********************************************************************/
 public:
 	/** 出场 +1：调试刷怪和 12.14 的波次出兵都要调 */
-	UFUNCTION(BlueprintCallable, Category = "TD|Wave")
 	void NotifyEnemySpawned(AActor* Enemy);
 
 	/** 离场 -1：被打死、走到终点都算离场 */
-	UFUNCTION(BlueprintCallable, Category = "TD|Wave")
 	void NotifyEnemyRemoved(AActor* Enemy);
 
-	UFUNCTION(BlueprintPure, Category = "TD|Wave")
 	int32 GetAliveCount() const { return AliveCount; }
 
 private:

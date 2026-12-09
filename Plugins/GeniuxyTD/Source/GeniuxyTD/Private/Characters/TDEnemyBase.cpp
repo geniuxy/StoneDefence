@@ -57,26 +57,38 @@ void ATDEnemyBase::BeginPlay()
 }
 
 /**********************************************************************/
+/*                             Settlement                             */
+/**********************************************************************/
+
+ATDPlayerStateBase* ATDEnemyBase::GetTDPlayerState() const
+{
+	return Cast<ATDPlayerStateBase>(UGameplayStatics::GetPlayerState(this, 0));
+}
+
+void ATDEnemyBase::NotifyWaveRemoved()
+{
+	if (UTDWaveSubsystem* Waves = GetWorld() ? GetWorld()->GetSubsystem<UTDWaveSubsystem>() : nullptr)
+	{
+		Waves->NotifyEnemyRemoved(this);
+	}
+}
+
+/**********************************************************************/
 /*                              Path End                              */
 /**********************************************************************/
 
 void ATDEnemyBase::HandlePathFinished()
 {
 	// 基地血归 PlayerState（权威边界），怪只负责发起这一下
-	if (ATDPlayerStateBase* TDPlayerState = Cast<ATDPlayerStateBase>(UGameplayStatics::GetPlayerState(this, 0)))
+	if (ATDPlayerStateBase* TDPlayerState = GetTDPlayerState())
 	{
-		TDPlayerState->ApplyBaseDamage(BaseDamage);
+		TDPlayerState->ServerApplyBaseDamage(BaseDamage);
 	}
 
 	Debug::Print(FString::Printf(TEXT("[Enemy] 到达终点，基地 -%d"), BaseDamage),
 		TEXT("TD.Enemy.Arrive"), 3.f, FColor::Red);
 
-	// 走到终点也算离场，不然后面波次永远清不了场
-	if (UTDWaveSubsystem* Waves = GetWorld() ? GetWorld()->GetSubsystem<UTDWaveSubsystem>() : nullptr)
-	{
-		Waves->NotifyEnemyRemoved(this);
-	}
-
+	NotifyWaveRemoved();
 	Destroy();
 }
 
@@ -88,15 +100,12 @@ void ATDEnemyBase::OnDeath(AActor* Killer)
 {
 	// 金币只在敌人自己的死亡流程里加一次，塔和投射物都不准加
 	const int32 Reward = FMath::RoundToInt(GetBounty());
-	if (ATDPlayerStateBase* TDPlayerState = Cast<ATDPlayerStateBase>(UGameplayStatics::GetPlayerState(this, 0)))
+	if (ATDPlayerStateBase* TDPlayerState = GetTDPlayerState())
 	{
-		TDPlayerState->AddGold(Reward);
+		TDPlayerState->ServerAddGold(Reward);
 	}
 
-	if (UTDWaveSubsystem* Waves = GetWorld() ? GetWorld()->GetSubsystem<UTDWaveSubsystem>() : nullptr)
-	{
-		Waves->NotifyEnemyRemoved(this);
-	}
+	NotifyWaveRemoved();
 
 	Debug::Print(
 		FString::Printf(TEXT("[Enemy] %s 被 %s 击杀，赏金 +%d"), *GetName(),

@@ -387,6 +387,12 @@ void ATDTowerBase::TryFire(float DeltaSeconds)
 		return;
 	}
 
+	// 伤害只在服务器落地：客户端也算一遍的话会把本地那份敌人打死、再被复制拉回来
+	if (!HasAuthority())
+	{
+		return;
+	}
+
 	FireCooldown = FMath::Max(FireInterval, 0.01f);
 
 	// 临时直伤：塔还不会发射投射物（12.11），先把「伤害 → 死亡 → 掉钱」这条链跑通。

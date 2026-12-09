@@ -195,18 +195,22 @@ void ATDPlayerControllerBase::HandleConfirmClicked()
 	ATDPlayerStateBase* TDPlayerState = GetTDPlayerState();
 	const int32 Cost = GhostTower->GetCost();
 
-	// 顺序照「权威边界」：先校验 → 再扣钱 → 再落格。扣钱失败就原地不动，绝不先放塔再补钱
-	if (!TDPlayerState || !TDPlayerState->TrySpendGold(Cost))
+	// 顺序照「权威边界」：先校验 → 再扣钱 → 再落格，绝不先放塔再补钱。
+	// 扣钱是 Server RPC（没有返回值），所以这里先本地预判一次余额给即时反馈，服务器那边会再判
+	if (!TDPlayerState || !TDPlayerState->CanAfford(Cost))
 	{
 		Debug::Print(TEXT("[Build] 金币不够，塔没放下"), TEXT("TD.Place.Result"), 3.f, FColor::Red);
 		return;
 	}
 
+	TDPlayerState->ServerTrySpendGold(Cost);
+
 	// Ghost 直接转真身，省一次 Spawn，视觉上也不会闪一下；占格交给塔自己，EndPlay 会释放
 	GhostTower->SetGhostMode(false);
 	GhostTower->RegisterOccupation();
 
-	Debug::Print(FString::Printf(TEXT("[Build] 放置成功 · 花费 %d · 余额 %d"), Cost, TDPlayerState->GetGold()),
+	// 余额不在这里打：客户端还没收到复制值，打了是旧数字，[Economy] 那条才是服务器的真值
+	Debug::Print(FString::Printf(TEXT("[Build] 放置成功 · 花费 %d"), Cost),
 		TEXT("TD.Place.Result"), 3.f, FColor::Green);
 
 	GhostTower = nullptr;
@@ -423,8 +427,9 @@ void ATDPlayerControllerBase::HandleDebugSpawnEnemy()
 
 void ATDPlayerControllerBase::HandleDebugDamageBase()
 {
+	// Server RPC：客户端按 5 也能真的扣到服务器那份，客户端本地不会先改
 	if (ATDPlayerStateBase* TDPlayerState = GetTDPlayerState())
 	{
-		TDPlayerState->ApplyBaseDamage(DebugBaseDamageAmount);
+		TDPlayerState->ServerApplyBaseDamage(DebugBaseDamageAmount);
 	}
 }

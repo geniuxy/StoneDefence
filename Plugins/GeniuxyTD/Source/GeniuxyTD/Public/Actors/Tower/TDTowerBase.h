@@ -70,7 +70,6 @@ public:
 	/**********************************************************************/
 public:
 	/** 扫一遍射程内最近的可索敌目标，找不到就清空；外部一般不用直接调 */
-	UFUNCTION(BlueprintCallable, Category = "TD|Tower")
 	void FindTarget();
 
 	/** 目标被杀 / 走出射程就丢掉，并让下一次 Tick 立刻重扫 */

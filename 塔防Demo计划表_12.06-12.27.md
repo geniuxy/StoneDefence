@@ -316,10 +316,14 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 `[Economy] 金币 +50`（表里 `BaseGold`）+ `[Wave] … 离场 · 存活 0` + `[Enemy] … 被 BP_Tower_Mage_C_0 击杀，赏金 +50`
 → 按 `5` 四次把基地打到 0 → `[Game] 基地被摧毁`，再按 `4` 提示「本局已结束，不再刷怪」。
 
-已知两个小尾巴：
-- **致死后 `[Damage] … 血量 25 → 0` 会排在击杀日志后面**，因为它是 apply 返回后才打的，不是顺序错了。
-- **关卡里的 `TDPathDebugWalker` 调试假人该删了**：它有 ASC 但没属性集，塔会优先锁它（日志里 `[Tower] 锁定 TDPathDebugWalker_1`），
-  打上去是 `0 → 0` 白白浪费火力。`GeDamage::Apply` 现在会拒绝没有属性集的目标，但假人仍会抢索敌，直接在 `TDMap` 里删掉这个 actor。
+**12.09 收尾清理**（只动今天写的代码）：
+- `ATDEnemyBase` 里「玩家 0 PlayerState」和「离场通知」原来在两处（到终点 / 死亡）各抄一遍，
+  收成 `GetTDPlayerState()` / `NotifyWaveRemoved()` 两个小工具，放在 `Settlement` 段。
+- `ATDPlayerStateBase::BeginPlay` 的双重权威判断去掉（`Reset*` 内部已经判了）。
+- 确认 `TDEnemyBase.cpp` 已无 `UGeAttributeSetBase` 的残留 include（随 `InitializeAttributes` 一起删掉了）。
+
+已知小尾巴：**致死后 `[Damage] … 血量 25 → 0` 会排在击杀日志后面**，因为它是 apply 返回后才打的，不是顺序错了。
+`TDPathDebugWalker` 调试假人 ✅ 12.09 已从 `TDMap` 删掉；`GeDamage::Apply` 现在也会拒绝没有属性集的目标。
 
 注意：这次新增了 UCLASS / 若干 UFUNCTION（反射布局变了），Live Coding 虽然编过，但 PIE 里如果行为诡异就重启一次编辑器。
 

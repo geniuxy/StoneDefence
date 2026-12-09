@@ -32,7 +32,6 @@ public:
 	/**********************************************************************/
 public:
 	/** 0..1 的进度：12.11 的「最前」索敌直接比这个值 */
-	UFUNCTION(BlueprintPure, Category = "TD|Path")
 	float GetProgress() const;
 
 	/**

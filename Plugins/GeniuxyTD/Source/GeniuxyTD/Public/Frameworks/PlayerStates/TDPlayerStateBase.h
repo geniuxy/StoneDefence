@@ -35,25 +35,27 @@ public:
 	/*                                Gold                                */
 	/**********************************************************************/
 public:
-	/** 设回起始金币并广播；重开一局时调它，不用重建 PlayerState。只在服务器有效 */
-	UFUNCTION(BlueprintCallable, Category = "TD|Economy")
-	void ResetGold();
-
-	/** 击杀掉落、开波奖励都走这个；客户端调会转 Server RPC，服务器才是真的加 */
-	UFUNCTION(BlueprintCallable, Category = "TD|Economy")
-	void AddGold(int32 Amount);
+	/** 设回起始金币并广播；重开一局时调它，不用重建 PlayerState。Server RPC */
+	UFUNCTION(Server, Reliable)
+	void ServerResetGold();
 
 	/**
-	 * 钱够才扣；返回 false 时一分不动，放置流程先问这个再落塔。
-	 * **只在服务器有效**：客户端拿到 false（联机放置要走 Server RPC，见计划表 12.10 的联机要求）。
+	 * 加金币的唯一入口。Server RPC：客户端调会发到服务器，服务器上调就直接执行实现。
+	 * 击杀掉落、开波奖励都走这个，只在最靠近源头那处调一次。
 	 */
-	UFUNCTION(BlueprintCallable, Category = "TD|Economy")
-	bool TrySpendGold(int32 Amount);
+	UFUNCTION(Server, Reliable)
+	void ServerAddGold(int32 Amount);
 
-	UFUNCTION(BlueprintPure, Category = "TD|Economy")
+	/**
+	 * 扣金币的唯一入口。Server RPC：客户端调会发到服务器，服务器上直接执行。
+	 * 没有返回值（RPC 传不回来），所以放置流程先用 `CanAfford` 在本地预判给即时反馈，
+	 * **真正扣不扣以服务器再判一次为准**。
+	 */
+	UFUNCTION(Server, Reliable)
+	void ServerTrySpendGold(int32 Amount);
+
 	bool CanAfford(int32 Amount) const;
 
-	UFUNCTION(BlueprintPure, Category = "TD|Economy")
 	int32 GetGold() const { return Gold; }
 
 	/** 只在 C++ 里绑（AddUObject）；要给蓝图绑再换回 Dynamic + UFUNCTION */
@@ -72,28 +74,25 @@ protected:
 	UFUNCTION()
 	void OnRep_Gold();
 
-	UFUNCTION(Server, Reliable)
-	void ServerAddGold(int32 Amount);
-
 	/**********************************************************************/
 	/*                            Base Health                             */
 	/**********************************************************************/
 public:
-	/** 设回满血并广播；重开一局时和 ResetGold 一起调。只在服务器有效 */
-	UFUNCTION(BlueprintCallable, Category = "TD|Base")
-	void ResetBaseHealth();
+	/** 设回满血并广播；重开一局时和 ServerResetGold 一起调。Server RPC */
+	UFUNCTION(Server, Reliable)
+	void ServerResetBaseHealth();
 
-	/** 敌人走到终点、调试键都调这个；客户端调会转 Server RPC，判负在服务器完成 */
-	UFUNCTION(BlueprintCallable, Category = "TD|Base")
-	void ApplyBaseDamage(int32 Amount);
+	/**
+	 * 扣基地血的唯一入口。Server RPC：客户端调会发到服务器，服务器上调就直接执行实现；
+	 * 判负在服务器（GameMode 客户端不存在）。
+	 */
+	UFUNCTION(Server, Reliable)
+	void ServerApplyBaseDamage(int32 Amount);
 
-	UFUNCTION(BlueprintPure, Category = "TD|Base")
 	int32 GetBaseHealth() const { return BaseHealth; }
 
-	UFUNCTION(BlueprintPure, Category = "TD|Base")
 	int32 GetMaxBaseHealth() const { return MaxBaseHealth; }
 
-	UFUNCTION(BlueprintPure, Category = "TD|Base")
 	bool IsBaseDestroyed() const { return BaseHealth <= 0; }
 
 	/** 只在 C++ 里绑（AddUObject）；要给蓝图绑再换回 Dynamic + UFUNCTION */
@@ -111,7 +110,4 @@ protected:
 
 	UFUNCTION()
 	void OnRep_BaseHealth();
-
-	UFUNCTION(Server, Reliable)
-	void ServerApplyBaseDamage(int32 Amount);
 };

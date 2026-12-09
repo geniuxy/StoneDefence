@@ -23,7 +23,6 @@ public:
 	virtual void PostLogin(APlayerController* NewPlayer) override;
 
 	/** 基地被打空后为 true：调试刷怪、后续波次出兵都要先看它 */
-	UFUNCTION(BlueprintPure, Category = "TD|Game")
 	bool IsGameOver() const { return bGameOver; }
 
 	/**********************************************************************/
