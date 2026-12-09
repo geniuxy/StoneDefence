@@ -27,8 +27,8 @@ class STONEDEFENCE_API ASdCharacterBase : public AGeCharacterBase, public IGeSta
 public:
 	ASdCharacterBase(const FObjectInitializer& ObjectInitializer);
 
-	void ServerSideInit();
-	void ClientSideInit();
+	virtual void ServerSideInit() override;
+	virtual void ClientSideInit() override;
 
 	bool IsLocallyControlledByPlayer();
 

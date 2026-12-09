@@ -115,12 +115,12 @@ enum class EInputDirection : uint8
 };
 
 USTRUCT(BlueprintType)
-struct FHeroBaseStats : public FTableRowBase
+struct FBaseStats : public FTableRowBase
 {
 	GENERATED_BODY()
 
 	UPROPERTY(EditAnywhere)
-	TSubclassOf<AActor> HeroClass;
+	TSubclassOf<AActor> ActorClass;
 
 	UPROPERTY(EditAnywhere)
 	float Strength = 0.f;

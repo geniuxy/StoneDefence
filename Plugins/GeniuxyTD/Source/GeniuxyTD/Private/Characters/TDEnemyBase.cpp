@@ -1,6 +1,5 @@
 #include "Characters/TDEnemyBase.h"
 
-#include "AttributeSets/GeAttributeSetBase.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Frameworks/PlayerStates/TDPlayerStateBase.h"
@@ -55,24 +54,6 @@ void ATDEnemyBase::BeginPlay()
 	TDTagHelper::AddLooseTag(this, TDTags::TD_Enemy);
 
 	PathFollow->OnPathFinished.AddDynamic(this, &ATDEnemyBase::HandlePathFinished);
-}
-
-/**********************************************************************/
-/*                          Assembly & Stats                          */
-/**********************************************************************/
-
-void ATDEnemyBase::InitializeAttributes()
-{
-	SetBaseAttribute(UGeAttributeSetBase::GetMaxHealthAttribute(), MaxHealth);
-	SetBaseAttribute(UGeAttributeSetBase::GetHealthAttribute(), MaxHealth);
-	SetBaseAttribute(UGeAttributeSetBase::GetMoveSpeedAttribute(), MoveSpeed);
-	SetBaseAttribute(UGeAttributeSetBase::GetGoldAttribute(), static_cast<float>(Bounty));
-
-	// 打屏取的是「属性集回读值」而不是配置值：ASC 没接好的话这里会是 0，一眼能看出来
-	Debug::Print(
-		FString::Printf(TEXT("[Enemy] %s 血量 %.0f/%.0f · 移速 %.0f · 赏金 %.0f"),
-			*GetName(), GetHealth(), GetMaxHealth(), GetMoveSpeed(), GetBounty()),
-		TEXT("TD.Enemy.Spawn"), 3.f, FColor::Cyan);
 }
 
 /**********************************************************************/

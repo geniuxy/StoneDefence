@@ -16,16 +16,6 @@ ATDCharacterBase::ATDCharacterBase(const FObjectInitializer& ObjectInitializer)
 {
 	AbilitySystemComp = CreateDefaultSubobject<UGeAbilitySystemComponent>(TEXT("AbilitySystemComponent"));
 	AttributeSet = CreateDefaultSubobject<UGeAttributeSetBase>(TEXT("AttributeSet"));
-
-	// ASC 的 HealthUpdated 一开头就 `if (!AbilitySystemGenerics) return;`，没 PA 的话
-	// 血量归零就不会挂 Ge.Stats.Dead，整套死亡流程都不触发。塔防的敌人在 C++ 里造，
-	// 没有蓝图可配，就从项目内容里直接捡 PA；换项目要改这一行路径。
-	static ConstructorHelpers::FObjectFinder<UPA_AbilitySystemGenerics> GenericsFinder(
-		TEXT("/Game/_Blueprints/Data/GAS/PA_AbilitySystemGenerics_Base.PA_AbilitySystemGenerics_Base"));
-	if (GenericsFinder.Succeeded())
-	{
-		AbilitySystemComp->SetAbilitySystemGenerics(GenericsFinder.Object);
-	}
 }
 
 void ATDCharacterBase::BeginPlay()
@@ -36,9 +26,11 @@ void ATDCharacterBase::BeginPlay()
 	if (AbilitySystemComp)
 	{
 		AbilitySystemComp->InitAbilityActorInfo(this, this);
+		if (HasAuthority())
+		{
+			AbilitySystemComp->ServerSideInit();
+		}
 	}
-
-	InitializeAttributes();
 }
 
 /**********************************************************************/
@@ -83,18 +75,6 @@ void ATDCharacterBase::HandleGameplayEvent(FGameplayTag EventTag, const FGamepla
 	}
 
 	// 以后要监听别的 gameplay 事件：BindGASChangeDelegates 里往过滤器加 tag，这里补一个分支
-}
-
-void ATDCharacterBase::InitializeAttributes()
-{
-}
-
-void ATDCharacterBase::SetBaseAttribute(const FGameplayAttribute& Attribute, float Value)
-{
-	if (AbilitySystemComp)
-	{
-		AbilitySystemComp->SetNumericAttributeBase(Attribute, Value);
-	}
 }
 
 /**********************************************************************/

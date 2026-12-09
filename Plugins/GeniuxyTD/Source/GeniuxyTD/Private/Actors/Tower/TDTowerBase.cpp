@@ -1,6 +1,8 @@
 #include "Actors/Tower/TDTowerBase.h"
 
-#include "Characters/TDCharacterBase.h"
+#include "AttributeSets/GeAttributeSetBase.h"
+#include "Comps/GeAbilitySystemComponent.h"
+#include "Utils/GeDamageHelper.h"
 #include "Components/MeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -72,6 +74,9 @@ ATDTowerBase::ATDTowerBase()
 	WeaponMesh->SetupAttachment(BodyMesh);
 	WeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	WeaponMesh->SetGenerateOverlapEvents(false);
+
+	AbilitySystemComp = CreateDefaultSubobject<UGeAbilitySystemComponent>(TEXT("AbilitySystemComponent"));
+	AttributeSet = CreateDefaultSubobject<UGeAttributeSetBase>(TEXT("AttributeSet"));
 }
 
 void ATDTowerBase::OnConstruction(const FTransform& Transform)
@@ -88,6 +93,15 @@ void ATDTowerBase::OnConstruction(const FTransform& Transform)
 void ATDTowerBase::BeginPlay()
 {
 	Super::BeginPlay();
+
+	if (AbilitySystemComp)
+	{
+		AbilitySystemComp->InitAbilityActorInfo(this, this);
+		if (HasAuthority())
+		{
+			AbilitySystemComp->ServerSideInit();
+		}
+	}
 
 	StartIdleAnimation();
 
@@ -366,15 +380,13 @@ void ATDTowerBase::TryFire(float DeltaSeconds)
 
 	FireCooldown = FMath::Max(FireInterval, 0.01f);
 
-	// 临时直伤：塔还不会发射投射物（12.11），先把「伤害 → 死亡 → 掉钱」这条链跑通
-	if (ATDCharacterBase* Enemy = Cast<ATDCharacterBase>(Target))
+	// 临时直伤：塔还不会发射投射物（12.11），先把「伤害 → 死亡 → 掉钱」这条链跑通。
+	// 由塔的 ASC 造 spec 打到敌人身上，MMC 才能同时读到塔的 AttackDamage 和敌人的 Armor
+	if (!GeDamage::Apply(Target, this))
 	{
-		Enemy->ReceiveDamage(this);
-		return;
+		Debug::Print(FString::Printf(TEXT("[Tower] %s 打不动（没 ASC 或已死）"), *Target->GetName()),
+			TEXT("Tower.Fire"), 2.f, FColor::Yellow);
 	}
-
-	Debug::Print(FString::Printf(TEXT("[Tower] %s 不是 TD 角色，打不动"), *Target->GetName()),
-		TEXT("Tower.Fire"), 2.f, FColor::Yellow);
 }
 
 /**********************************************************************/

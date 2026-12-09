@@ -8,6 +8,8 @@
 
 class ATDGridVolume;
 class UAnimationAsset;
+class UGeAbilitySystemComponent;
+class UGeAttributeSetBase;
 class UMaterialInterface;
 class USceneComponent;
 class USkeletalMeshComponent;
@@ -105,6 +107,20 @@ private:
 	void StartIdleAnimation();
 
 	void DrawDebugRange() const;
+
+	/**********************************************************************/
+	/*                              GAS Setup                             */
+	/**********************************************************************/
+protected:
+	/**
+	 * 塔也挂 ASC：伤害 GE 必须由**来源**的 ASC 造 spec，MMC 才抓得到塔的 AttackDamage。
+	 * 塔不是 Character，所以 ActorInfo 的 owner / avatar 都是自己。
+	 */
+	UPROPERTY(VisibleAnywhere, Category = "TD|GAS")
+	TObjectPtr<UGeAbilitySystemComponent> AbilitySystemComp;
+
+	UPROPERTY(VisibleAnywhere, Category = "TD|GAS")
+	TObjectPtr<UGeAttributeSetBase> AttributeSet;
 
 	/**********************************************************************/
 	/*                        Components & Tuning                         */

@@ -152,11 +152,11 @@ void UGeAbilitySystemComponent::InitializeBaseAttributes()
 	}
 
 	UDataTable* BaseStatDataTable = AbilitySystemGenerics->GetBaseStatDataTable();
-	const FHeroBaseStats* BaseStats = nullptr;
+	const FBaseStats* BaseStats = nullptr;
 	for (const TPair<FName, uint8*>& DataPair : BaseStatDataTable->GetRowMap())
 	{
-		BaseStats = BaseStatDataTable->FindRow<FHeroBaseStats>(DataPair.Key, "");
-		if (BaseStats && BaseStats->HeroClass == GetOwner()->GetClass())
+		BaseStats = BaseStatDataTable->FindRow<FBaseStats>(DataPair.Key, "");
+		if (BaseStats && BaseStats->ActorClass == GetOwner()->GetClass())
 		{
 			break;
 		}

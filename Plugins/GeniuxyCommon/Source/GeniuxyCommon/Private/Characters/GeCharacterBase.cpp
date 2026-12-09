@@ -25,6 +25,14 @@ void AGeCharacterBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	Super::EndPlay(EndPlayReason);
 }
 
+void AGeCharacterBase::ServerSideInit()
+{
+}
+
+void AGeCharacterBase::ClientSideInit()
+{
+}
+
 /**********************************************************************/
 /*                               GAS                                  */
 /**********************************************************************/

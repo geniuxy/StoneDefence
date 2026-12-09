@@ -47,12 +47,6 @@ protected:
 	UPROPERTY(Transient)
 	FGameplayTagContainer GameplayEventTagFilter;
 
-	/** 子类在这里写初始数值；调用时 ActorInfo 已就绪，属性集一定能取到 */
-	virtual void InitializeAttributes();
-
-	/** SetNumericAttributeBase 的薄包装，属性集没就绪时是空操作 */
-	void SetBaseAttribute(const FGameplayAttribute& Attribute, float Value);
-
 	UPROPERTY(VisibleAnywhere, Category = "TD|GAS")
 	TObjectPtr<UGeAbilitySystemComponent> AbilitySystemComp;
 

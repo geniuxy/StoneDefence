@@ -26,9 +26,6 @@ public:
 	/*                          Assembly & Stats                          */
 	/**********************************************************************/
 protected:
-	/** 顺序要紧：先把上限抬起来，再写当前血量（PreAttributeChange 会夹到 MaxHealth） */
-	virtual void InitializeAttributes() override;
-
 	UPROPERTY(VisibleAnywhere, Category = "TD|Enemy")
 	TObjectPtr<UTDPathFollowComponent> PathFollow;
 
@@ -55,17 +52,6 @@ protected:
 	/*                        Components & Tuning                         */
 	/**********************************************************************/
 protected:
-	UPROPERTY(EditAnywhere, Category = "TD|Enemy", meta = (ClampMin = "1.0"))
-	float MaxHealth = 100.f;
-
-	/** 初始移速（cm/s），之后由属性集说了算 */
-	UPROPERTY(EditAnywhere, Category = "TD|Enemy", meta = (ClampMin = "0.0"))
-	float MoveSpeed = 300.f;
-
-	/** 赏金：12.10 死亡时按这个数给玩家加金币 */
-	UPROPERTY(EditAnywhere, Category = "TD|Enemy", meta = (ClampMin = "0"))
-	int32 Bounty = 10;
-
 	/** 走到终点扣多少基地血 */
 	UPROPERTY(EditAnywhere, Category = "TD|Enemy", meta = (ClampMin = "0"))
 	int32 BaseDamage = 1;
