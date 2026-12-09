@@ -1,7 +1,128 @@
 #include "Characters/GeCharacterBase.h"
 
+#include "GameFramework/PlayerState.h"
+#include "Utils/GeDebugHelper.h"
+
 AGeCharacterBase::AGeCharacterBase(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 {
 	// 故意留空：不在这里创建 Movement/ASC，否则 GeniuxyCommon 会反向依赖 GeniuxyAnimation/GeniuxyGAS
+}
+
+void AGeCharacterBase::BeginPlay()
+{
+	Super::BeginPlay();
+
+	GetNetworkDebugInfo();
+	
+	BindGASChangeDelegates();
+}
+
+void AGeCharacterBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	UnBindGASChangeDelegates();
+	
+	Super::EndPlay(EndPlayReason);
+}
+
+/**********************************************************************/
+/*                               GAS                                  */
+/**********************************************************************/
+
+void AGeCharacterBase::BindGASChangeDelegates()
+{
+	
+}
+
+void AGeCharacterBase::UnBindGASChangeDelegates()
+{
+}
+
+/**********************************************************************/
+/*                             Network                                */
+/**********************************************************************/
+
+void AGeCharacterBase::GetNetworkDebugInfo()
+{
+	if (!bDebugNetworkInfo) return;
+
+	// 1. NetMode (当前运行模式)
+	FString NetModeStr;
+	switch (GetNetMode())
+	{
+	case NM_Standalone: NetModeStr = TEXT("Standalone");
+		break;
+	case NM_DedicatedServer: NetModeStr = TEXT("DedicatedServer");
+		break;
+	case NM_ListenServer: NetModeStr = TEXT("ListenServer");
+		break;
+	case NM_Client: NetModeStr = TEXT("Client");
+		break;
+	default: NetModeStr = TEXT("Unknown");
+		break;
+	}
+
+	// 2. NetRole (本端的角色)
+	FString RoleStr;
+	switch (GetLocalRole())
+	{
+	case ROLE_None: RoleStr = TEXT("None");
+		break;
+	case ROLE_SimulatedProxy: RoleStr = TEXT("SimulatedProxy");
+		break;
+	case ROLE_AutonomousProxy: RoleStr = TEXT("AutonomousProxy");
+		break;
+	case ROLE_Authority: RoleStr = TEXT("Authority");
+		break;
+	default: RoleStr = TEXT("Unknown");
+		break;
+	}
+
+	// 3. RemoteRole (对端的角色)
+	FString RemoteRoleStr;
+	switch (GetRemoteRole())
+	{
+	case ROLE_None: RemoteRoleStr = TEXT("None");
+		break;
+	case ROLE_SimulatedProxy: RemoteRoleStr = TEXT("SimulatedProxy");
+		break;
+	case ROLE_AutonomousProxy: RemoteRoleStr = TEXT("AutonomousProxy");
+		break;
+	case ROLE_Authority: RemoteRoleStr = TEXT("Authority");
+		break;
+	default: RemoteRoleStr = TEXT("Unknown");
+		break;
+	}
+
+	// 4. 关键判断
+	bool bHasAuthority = HasAuthority();
+	bool bIsLocallyControlled = IsLocallyControlled();
+	bool bIsServer = (GetNetMode() == NM_DedicatedServer || GetNetMode() == NM_ListenServer);
+	bool bIsClientOnly = (GetNetMode() == NM_Client);
+	bool bIsStandalone = (GetNetMode() == NM_Standalone);
+
+	// 组装信息
+	const FString Info = FString::Printf(
+		TEXT("=== %s ===\n")
+		TEXT("NetMode: %s\n")
+		TEXT("LocalRole: %s | RemoteRole: %s\n")
+		TEXT("HasAuthority: %s\n")
+		TEXT("IsLocallyControlled: %s\n")
+		TEXT("IsServer: %s | IsClientOnly: %s | IsStandalone: %s\n")
+		TEXT("Controller: %s\n")
+		TEXT("PlayerState: %s"),
+		*GetName(),
+		*NetModeStr,
+		*RoleStr,
+		*RemoteRoleStr,
+		bHasAuthority ? TEXT("true") : TEXT("false"),
+		bIsLocallyControlled ? TEXT("true") : TEXT("false"),
+		bIsServer ? TEXT("true") : TEXT("false"),
+		bIsClientOnly ? TEXT("true") : TEXT("false"),
+		bIsStandalone ? TEXT("true") : TEXT("false"),
+		GetController() ? *GetController()->GetName() : TEXT("NULL"),
+		GetPlayerState() ? *GetPlayerState()->GetPlayerName() : TEXT("NULL")
+	);
+
+	Debug::Print(Info, "NetworkDebug", 30.f);
 }

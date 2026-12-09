@@ -5,7 +5,6 @@
 #include "CoreMinimal.h"
 #include "GameplayTagContainer.h"
 #include "Abilities/GameplayAbilityTypes.h"
-#include "GameFramework/Character.h"
 #include "Characters/GeCharacterBase.h"
 #include "Interfaces/GeStateEvaluator.h"
 #include "Types/GeniuxyCommonMacro.h"
@@ -69,8 +68,8 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category= "GAS")
 	TObjectPtr<UGeAttributeSetBase> AttributeSet;
 
-	virtual void BindGASChangeDelegates();
-	virtual void UnBindGASChangeDelegates();
+	virtual void BindGASChangeDelegates() override;
+	virtual void UnBindGASChangeDelegates() override;
 
 	void MoveSpeedUpdated(const FOnAttributeChangeData& Data);
 	void FlySpeedUpdated(const FOnAttributeChangeData& Data);
@@ -197,15 +196,6 @@ protected:
 	 * 本函数不直接读数据资产，只负责「配置变了 → 重新绑层」这一步。
 	 */
 	void RefreshHeroLocomotionLayers();
-
-	/**********************************************************************/
-	/*                             Network                                */
-	/**********************************************************************/
-protected:
-	UPROPERTY(EditDefaultsOnly, Category="Net")
-	bool bDebugNetworkInfo = false;
-
-	void GetNetworkDebugInfo() const;
 
 	/**********************************************************************/
 	/*                              Landing                               */

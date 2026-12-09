@@ -369,7 +369,7 @@ void ATDTowerBase::TryFire(float DeltaSeconds)
 	// 临时直伤：塔还不会发射投射物（12.11），先把「伤害 → 死亡 → 掉钱」这条链跑通
 	if (ATDCharacterBase* Enemy = Cast<ATDCharacterBase>(Target))
 	{
-		Enemy->ApplyTDamage(Damage, this);
+		Enemy->ReceiveDamage(this);
 		return;
 	}
 

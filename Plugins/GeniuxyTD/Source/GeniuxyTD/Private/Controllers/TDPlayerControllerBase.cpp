@@ -455,7 +455,7 @@ void ATDPlayerControllerBase::HandleDebugDamageEnemy()
 		return;
 	}
 
-	Nearest->ApplyTDamage(DebugDamageAmount, this);
+	Nearest->ReceiveDamage(this);
 }
 
 void ATDPlayerControllerBase::HandleDebugDamageBase()

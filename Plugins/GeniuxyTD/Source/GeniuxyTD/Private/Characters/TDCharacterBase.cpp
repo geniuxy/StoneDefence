@@ -4,6 +4,7 @@
 #include "Comps/GeAbilitySystemComponent.h"
 #include "Effects/Damage/GE_Damage.h"
 #include "Tags/DataTags.h"
+#include "Tags/StatsTags.h"
 #include "Utils/GeDebugHelper.h"
 
 ATDCharacterBase::ATDCharacterBase(const FObjectInitializer& ObjectInitializer)
@@ -30,6 +31,23 @@ void ATDCharacterBase::BeginPlay()
 /*                             GAS Setup                              */
 /**********************************************************************/
 
+void ATDCharacterBase::BindGASChangeDelegates()
+{
+	if (AbilitySystemComp)
+	{
+		AbilitySystemComp->RegisterGameplayTagEvent(StatsTags::Ge_Stats_Dead).AddUObject(
+			this, &ThisClass::DeathTagUpdated
+		);
+	}
+}
+
+void ATDCharacterBase::UnBindGASChangeDelegates()
+{
+	if (IsValid(AbilitySystemComp))
+	{
+	}
+}
+
 void ATDCharacterBase::InitializeAttributes()
 {
 }
@@ -46,14 +64,12 @@ void ATDCharacterBase::SetBaseAttribute(const FGameplayAttribute& Attribute, flo
 /*                               Damage                               */
 /**********************************************************************/
 
-bool ATDCharacterBase::ApplyTDamage(float Amount, AActor* DamageCauser)
+bool ATDCharacterBase::ReceiveDamage(AActor* DamageCauser)
 {
-	if (Amount <= 0.f || bDead || !AbilitySystemComp)
+	if (!AbilitySystemComp)
 	{
 		return false;
 	}
-
-	const float HealthBefore = GetHealth();
 
 	FGameplayEffectContextHandle Context = AbilitySystemComp->MakeEffectContext();
 	Context.AddInstigator(DamageCauser, DamageCauser);
@@ -65,35 +81,28 @@ bool ATDCharacterBase::ApplyTDamage(float Amount, AActor* DamageCauser)
 		return false;
 	}
 
-	// GE 的 Modifier 是 Health += 数值，所以伤害要按负数传
-	SpecHandle.Data->SetSetByCallerMagnitude(DataTags::Ge_Data_SetByCaller_Damage, -Amount);
 	AbilitySystemComp->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data);
 
-	Debug::Print(
-		FString::Printf(TEXT("[Damage] %s 受到 %.0f（%s）· 血量 %.0f → %.0f"),
-			*GetName(), Amount, DamageCauser ? *DamageCauser->GetName() : TEXT("未知"), HealthBefore, GetHealth()),
-		TEXT("TD.Damage"), 3.f, FColor::Yellow);
-
-	CheckDeath(DamageCauser);
-	return bDead;
+	return true;
 }
 
-void ATDCharacterBase::OnDeath(AActor* DamageCauser)
+bool ATDCharacterBase::IsDead() const
+{
+	return AbilitySystemComp && AbilitySystemComp->HasMatchingGameplayTag(StatsTags::Ge_Stats_Dead);
+}
+
+void ATDCharacterBase::OnDeath()
 {
 	Debug::Print(FString::Printf(TEXT("[Damage] %s 死亡（未在子类里处理）"), *GetName()),
 		TEXT("TD.Death"), 3.f, FColor::Red);
 }
 
-void ATDCharacterBase::CheckDeath(AActor* DamageCauser)
+void ATDCharacterBase::DeathTagUpdated(FGameplayTag Tag, int NewCount)
 {
-	if (bDead || GetHealth() > 0.f)
-	{
-		return;
-	}
+	Debug::Print(FString::Printf(TEXT("[Death Tag] %s 死亡（未在子类里处理）"), *GetName()),
+		TEXT("TD.Death"), 3.f, FColor::Red);
 
-	// 先立死标记再回调：两座塔同一帧打空血时，只结算一次
-	bDead = true;
-	OnDeath(DamageCauser);
+	OnDeath();
 }
 
 /**********************************************************************/

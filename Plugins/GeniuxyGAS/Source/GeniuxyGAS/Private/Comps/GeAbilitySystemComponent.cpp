@@ -10,6 +10,7 @@
 #include "AttributeSets/GeAttributeSetBase.h"
 #include "AttributeSets/GeAttributeSetHero.h"
 #include "Data/PA_AbilitySystemGenerics.h"
+#include "Effects/GrantTag/GE_Stats_Death.h"
 #include "Engine/AssetManager.h"
 #include "Net/UnrealNetwork.h"
 #include "Tags/AbilityTags.h"
@@ -248,10 +249,7 @@ void UGeAbilitySystemComponent::HealthUpdated(const FOnAttributeChangeData& Chan
 		{
 			AddLooseGameplayTag(StatsTags::Ge_Stats_Health_Empty);
 
-			if (AbilitySystemGenerics->GetDeathEffect())
-			{
-				AuthApplyGameplayEffect(AbilitySystemGenerics->GetDeathEffect());
-			}
+			AuthApplyGameplayEffect(UGE_Stats_Death::StaticClass());
 
 			FGameplayEventData DeadAbilityEventData;
 			if (ChangeData.GEModData)

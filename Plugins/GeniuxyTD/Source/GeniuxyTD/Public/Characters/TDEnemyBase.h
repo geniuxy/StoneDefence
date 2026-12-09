@@ -49,7 +49,7 @@ protected:
 	/**********************************************************************/
 protected:
 	/** 血量归零：掉金币、通知波次、销毁——一局内的击杀结算只在这里做一次 */
-	virtual void OnDeath(AActor* DamageCauser) override;
+	virtual void OnDeath() override;
 
 	/**********************************************************************/
 	/*                        Components & Tuning                         */

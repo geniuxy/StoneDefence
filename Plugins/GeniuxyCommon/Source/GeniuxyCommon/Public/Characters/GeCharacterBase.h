@@ -17,4 +17,24 @@ class GENIUXYCOMMON_API AGeCharacterBase : public ACharacter
 
 public:
 	AGeCharacterBase(const FObjectInitializer& ObjectInitializer);
+
+protected:
+	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+	
+	/**********************************************************************/
+	/*                               GAS                                  */
+	/**********************************************************************/
+protected:
+	virtual void BindGASChangeDelegates();
+	virtual void UnBindGASChangeDelegates();
+
+	/**********************************************************************/
+	/*                             Network                                */
+	/**********************************************************************/
+protected:
+	UPROPERTY(EditDefaultsOnly, Category="Net")
+	bool bDebugNetworkInfo = false;
+
+	virtual void GetNetworkDebugInfo();
 };
