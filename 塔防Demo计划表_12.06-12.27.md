@@ -273,24 +273,50 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 
 ### 12.10 进度（12.08 提前做，代码完成 + 编译通过，待 PIE 实测）
 
-- ✅ **伤害统一通道走 GE**：新增 `UGE_Damage`（`GeniuxyGAS/Public/Effects/Damage/`，继承 `UGE_AttributeModifier`，
-  `Instant` + 对 Health 做加法，数值按 native tag `DataTags::Ge_Data_Damage` 走 SetByCaller，调用方传**负数**）。
-  GE 放 GAS 而不是 TD：它不是塔防独有的，主项目以后打怪也用同一个；
-  SetByCaller 的键放 `GeniuxyCommon/Tags/DataTags.h`（GAS 不能反向依赖 TD）。
-  用 C++ 类不用蓝图资产：`Content/` 不进版本库，资产换机器就丢。
-- ✅ `ATDCharacterBase::ApplyTDamage(Amount, Causer)` 是唯一伤害入口；内部 `MakeOutgoingSpec` → `ApplyGameplayEffectSpecToSelf`，
-  然后 `CheckDeath()`（`bDead` 挡重复，两座塔同帧打空血只结算一次）→ 虚函数 `OnDeath(Causer)`。
-  以后换算术只改这一个函数体，调用方不动。
-- ✅ `ATDEnemyBase::OnDeath` 是**唯一击杀结算点**：`AddGold(赏金)` + `NotifyEnemyRemoved` + 打屏 + `Destroy()`。
+- ✅ **伤害统一通道**：入口是 `GeDamage::Apply(Target, Causer)`
+  （`GeniuxyGAS/Public/Utils/GeDamageHelper.h`，和 `TDTagHelper` / `Debug` 一样的 namespace 写法）。
+  放 Utils 而不是 `UGE_Damage` 的静态方法：GE 只描述「伤害怎么算」，谁打谁属于玩法层。
+  spec 由 **Causer 的 ASC** 造、再 `ApplyGameplayEffectSpecToTarget` 打到目标身上，这样
+  Source 捕获才是攻击方、Target 捕获才是受害者；`UMMC_Damage` 抓两边：
+  `来源 AttackDamage × (1 - 0.06*Armor/(1+0.06*|Armor|))`，返回负数（GE 对 Health 做加法）。
+  所以**塔也挂了 ASC**（`ATDTowerBase`：ASC + 属性集，`BeginPlay` 把 `Damage` 写进 `AttackDamage`）。
+  踩过的坑：spec 在受害者身上 `MakeOutgoingSpec` 时 Source 等于受害者自己，AttackDamage 恒 0，伤害静默为 0。
+  GE 放 GAS 而不是 TD：它不是塔防独有的；用 C++ 类不用蓝图资产：`Content/` 不进版本库，资产换机器就丢。
+- ✅ 塔里直接调（`ATDTowerBase::TryFire` → `GeDamage::Apply(Target, this)`），
+  入口自己挡「任一方没 ASC / 目标已挂 `Ge.Stats.Dead`」，尸体不会重复挨打。
+- ✅ **死亡走事件 + GE context**：血量归零 → ASC 的 `HealthUpdated` 挂 `Ge.Stats.Dead`（`UGE_Stats_Death`）
+  并发 `Ge.Event.Dead`，事件里带 `ChangeData.GEModData->EffectSpec` 的 context →
+  `ATDCharacterBase::HandleDeadEvent` 里 `Context->GetEffectCauser()` 取出**击杀者** → `OnDeath(Killer)`。
+  tag 只用来做 `IsDead()` 状态判断。
+  前提是 ASC 配了 PA：敌人在 C++ 里造、没有蓝图可配，所以构造函数用
+  `ConstructorHelpers::FObjectFinder` 从 `Content/_Blueprints/Data/GAS/PA_AbilitySystemGenerics_Base` 捡一个。
+  **没 PA 时 `HealthUpdated` 第一行就早退，死亡 tag 和死亡事件都不会出现**（12.10 踩到的坑）。
+- ✅ `ATDEnemyBase::OnDeath(Killer)` 是**唯一击杀结算点**：`AddGold(赏金)` + `NotifyEnemyRemoved` + 打屏（带击杀者）+ `Destroy()`。
   走到终点（`HandlePathFinished`）同样 `NotifyEnemyRemoved`，否则波次永远清不了场。
 - ✅ `UTDWaveSubsystem` 加存活计数（`NotifyEnemySpawned` / `NotifyEnemyRemoved` / `GetAliveCount`），
   波次状态机仍是 12.14 的活。
 - ✅ `ATDGameMode` 在 `PostLogin` 绑基地血委托 → 归零置 `bGameOver` 并打屏；`PostLogin` 才拿得到 PlayerState，放 `BeginPlay` 会拿不到。
-- ✅ 调试键：`5` 打最近的敌人 25（验伤害）、`6` 扣基地血 5（验判负，刷 20 只怪走完太慢）。
+- ✅ 调试键：`5` 扣基地血 5（验判负，刷 20 只怪走完太慢）；原来的「打敌人 25」删了 —— 伤害现在要求来源有 ASC，塔自己会开火就够了。
 - ✅ `ATDTowerBase::TryFire` **临时直伤**（冷却到点直接扣目标血），12.11 做投掷物时整段删掉。
 
 **怎么验**：进 `TDMap` → 按 `1` 在台子上放塔（关卡里那座塔的 `Damage`/`FireInterval` 建议先调成 50 / 0.5）→ 按 `4` 刷怪
 → 塔自动开火，屏幕上 `[Damage] … 血量 100 → 50` → 打死时 `[Enemy] … 被 … 击杀，赏金 +10` + `[Economy] 金币 210`
-+ `[Wave] … 离场 · 存活 0` → 按 `6` 四次把基地打到 0 → `[Game] 基地被摧毁`，再按 `4` 提示「本局已结束，不再刷怪」。
++ `[Wave] … 离场 · 存活 0` → 按 `5` 四次把基地打到 0 → `[Game] 基地被摧毁`，再按 `4` 提示「本局已结束，不再刷怪」。
 
 注意：这次新增了 UCLASS / 若干 UFUNCTION（反射布局变了），Live Coding 虽然编过，但 PIE 里如果行为诡异就重启一次编辑器。
+
+### 12.10 追加要求：要能联机（12.08 记）
+
+**目标：一个人能跑通，两个人（房主 Listen Server + 1 个客户端）也要能一起玩。** 不追求完整联机功能，
+但代码不能继续写死在「只有一个本地玩家」上。之后把 12.05 – 12.10 的旧内容改成这个前提时，按这几条自查：
+
+- **权威在服务器**：金币 / 基地血 / 格子占用 / 波次推进 / 击杀结算都只在服务器改，客户端只读。
+  现有结构已经是这个形状（`ATDPlayerStateBase` / `ATDGridVolume` / `UTDWaveSubsystem`），改造时别往客户端加写入。
+- **伤害与死亡只在服务器**：`GeDamage::Apply` 的调用点必须在服务器（塔开火、投射物命中都判在服务器）。
+- **塔放置走 Server RPC**：客户端只画 Ghost，校验 → 扣钱 → 落格在服务器执行完再复制给客户端。
+- **共享经济（本次要动的主要架构点）**：两人一局是团队金币 + 团队基地血。现在挂在 `ATDPlayerStateBase` 上，
+  联机时每人一份 PlayerState 就会分裂，需要挪到 **GameState**（或服务器上单一团队钱包），PlayerState 只留「这个玩家怎么操作」。
+- **别用 `UGameplayStatics::GetPlayerState(this, 0)`**：目前 3 处（敌人到终点、敌人死亡掉钱、调试键）。
+  共享经济挪走之后，这些地方改成向团队权威结算；按击杀者归属时再用 `Killer->GetInstigatorController()->GetPlayerState()`。
+- **复制**：敌人 / 塔 / 投射物 `bReplicates = true` + 服务器 Spawn；相机 Pawn、PlayerController 每人一份（各自操作互不干扰）。
+- 调试键只在服务器生效，不算联机路径。

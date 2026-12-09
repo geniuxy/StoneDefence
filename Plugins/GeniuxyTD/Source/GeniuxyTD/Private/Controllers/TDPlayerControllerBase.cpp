@@ -4,7 +4,6 @@
 #include "Controllers/TDPlayerControllerBase.h"
 
 #include "Actors/Tower/TDTowerBase.h"
-#include "Characters/TDCharacterBase.h"
 #include "Characters/TDEnemyBase.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -15,11 +14,9 @@
 #include "InputCoreTypes.h"
 #include "Materials/MaterialInterface.h"
 #include "Path/TDPathSpline.h"
-#include "Tags/TDTags.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Utils/GeDebugHelper.h"
 #include "Utils/GeInputHelper.h"
-#include "Utils/TDTagHelper.h"
 #include "Wave/TDWaveSubsystem.h"
 
 ATDPlayerControllerBase::ATDPlayerControllerBase()
@@ -72,8 +69,7 @@ void ATDPlayerControllerBase::SetupInputComponent()
 	InputComponent->BindKey(EKeys::Two, IE_Pressed, this, &ATDPlayerControllerBase::HandleDebugPlaceTwo);
 	InputComponent->BindKey(EKeys::Three, IE_Pressed, this, &ATDPlayerControllerBase::HandleDebugPlaceThree);
 	InputComponent->BindKey(EKeys::Four, IE_Pressed, this, &ATDPlayerControllerBase::HandleDebugSpawnEnemy);
-	InputComponent->BindKey(EKeys::Five, IE_Pressed, this, &ATDPlayerControllerBase::HandleDebugDamageEnemy);
-	InputComponent->BindKey(EKeys::Six, IE_Pressed, this, &ATDPlayerControllerBase::HandleDebugDamageBase);
+	InputComponent->BindKey(EKeys::Five, IE_Pressed, this, &ATDPlayerControllerBase::HandleDebugDamageBase);
 }
 
 void ATDPlayerControllerBase::PlayerTick(float DeltaTime)
@@ -423,39 +419,6 @@ void ATDPlayerControllerBase::HandleDebugSpawnEnemy()
 
 	Debug::Print(FString::Printf(TEXT("[Debug] 生成敌人 %s"), *Enemy->GetName()),
 		TEXT("TD.Debug.SpawnEnemy"), 3.f, FColor::Green);
-}
-
-void ATDPlayerControllerBase::HandleDebugDamageEnemy()
-{
-	// 打离相机最近的那只：镜头里看得见的才是想验的
-	const FVector Origin = GetPawn() ? GetPawn()->GetActorLocation() : FVector::ZeroVector;
-	ATDCharacterBase* Nearest = nullptr;
-	float BestDistSq = TNumericLimits<float>::Max();
-
-	for (TActorIterator<AActor> It(GetWorld()); It; ++It)
-	{
-		AActor* Candidate = *It;
-		ATDCharacterBase* EnemyCharacter = Cast<ATDCharacterBase>(Candidate);
-		if (!EnemyCharacter || EnemyCharacter->IsDead() || !TDTagHelper::HasTag(Candidate, TDTags::TD_Enemy))
-		{
-			continue;
-		}
-
-		const float DistSq = FVector::DistSquared(Origin, Candidate->GetActorLocation());
-		if (DistSq < BestDistSq)
-		{
-			BestDistSq = DistSq;
-			Nearest = EnemyCharacter;
-		}
-	}
-
-	if (!Nearest)
-	{
-		Debug::Print(TEXT("[Debug] 场上没有敌人"), TEXT("TD.Debug.Damage"), 2.f, FColor::Yellow);
-		return;
-	}
-
-	Nearest->ReceiveDamage(this);
 }
 
 void ATDPlayerControllerBase::HandleDebugDamageBase()

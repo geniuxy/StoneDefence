@@ -10,6 +10,7 @@
 class UGeAbilitySystemComponent;
 class UGeAttributeSetBase;
 struct FGameplayAttribute;
+struct FGameplayEventData;
 
 /**
  * TD 层 Character 根：敌人从这里派生。
@@ -35,7 +36,17 @@ public:
 protected:
 	virtual void BindGASChangeDelegates() override;
 	virtual void UnBindGASChangeDelegates() override;
-	
+
+	/**
+	 * GAS 事件的总入口：所有关心的 gameplay 事件共用一个 tag 过滤器 + 一个句柄，这里按 tag 分派。
+	 * 加新事件只需要两步：过滤容器里加 tag、这个函数里补一个分支，不用再加句柄成员。
+	 */
+	void HandleGameplayEvent(FGameplayTag EventTag, const FGameplayEventData* Payload);
+
+	/** 关心的 gameplay 事件 tag；想额外监听别的状态 tag，也在 Bind 里挂到这个容器（见 .cpp） */
+	UPROPERTY(Transient)
+	FGameplayTagContainer GameplayEventTagFilter;
+
 	/** 子类在这里写初始数值；调用时 ActorInfo 已就绪，属性集一定能取到 */
 	virtual void InitializeAttributes();
 
@@ -49,18 +60,25 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "TD|GAS")
 	TObjectPtr<UGeAttributeSetBase> AttributeSet;
 
+private:
+	FDelegateHandle GameplayEventHandle;
+
 	/**********************************************************************/
-	/*                               Damage                               */
+	/*                               Death                                */
 	/**********************************************************************/
 public:
-	bool ReceiveDamage(AActor* DamageCauser);
-
 	bool IsDead() const;
 
 protected:
-	virtual void OnDeath();
-	
-	void DeathTagUpdated(FGameplayTag Tag, int NewCount);
+	/** 血量归零时只会调一次；子类在这里结算（掉金币、通知波次、销毁） */
+	virtual void OnDeath(AActor* Killer);
+
+private:
+	/** Ge.Event.Dead 的处理：事件带着这一发的 GE context，击杀者从里面取 */
+	void HandleDeadEvent(const FGameplayEventData* Payload);
+
+	/** 兜底：死亡事件理论上只发一次，但别让重复结算漏过去 */
+	bool bDeathHandled = false;
 
 	/**********************************************************************/
 	/*                            Data Access                             */

@@ -103,7 +103,7 @@ void ATDEnemyBase::HandlePathFinished()
 /*                               Death                                */
 /**********************************************************************/
 
-void ATDEnemyBase::OnDeath()
+void ATDEnemyBase::OnDeath(AActor* Killer)
 {
 	// 金币只在敌人自己的死亡流程里加一次，塔和投射物都不准加
 	const int32 Reward = FMath::RoundToInt(GetBounty());
@@ -116,6 +116,11 @@ void ATDEnemyBase::OnDeath()
 	{
 		Waves->NotifyEnemyRemoved(this);
 	}
+
+	Debug::Print(
+		FString::Printf(TEXT("[Enemy] %s 被 %s 击杀，赏金 +%d"), *GetName(),
+			Killer ? *Killer->GetName() : TEXT("未知"), Reward),
+		TEXT("TD.Enemy.Death"), 3.f, FColor::Green);
 
 	Destroy();
 }

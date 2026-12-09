@@ -1,4 +1,4 @@
-// Fill out your copyright notice in the Description page of Project Settings.
+// Copyright Epic Games, Inc. All Rights Reserved.
 
 
 #include "Effects/Damage/GE_Damage.h"
@@ -10,6 +10,7 @@ UGE_Damage::UGE_Damage()
 {
 	DurationPolicy = EGameplayEffectDurationType::Instant;
 
+	// 扣多少不写死：交给 MMC 按来源攻击力 + 目标护甲算
 	FCustomCalculationBasedFloat CustomCalculation;
 	CustomCalculation.CalculationClassMagnitude = UMMC_Damage::StaticClass();
 

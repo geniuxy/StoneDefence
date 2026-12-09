@@ -98,19 +98,13 @@ private:
 	/** 数字键 4：在路径起点刷一个敌人。12.14 波次系统接管后可以删 */
 	void HandleDebugSpawnEnemy();
 
-	/** 数字键 5：打最近的敌人一发，验「伤害 → 死亡 → 掉钱」；12.11 有投射物后删 */
-	void HandleDebugDamageEnemy();
-
-	/** 数字键 6：直接扣基地血，验判负流程（刷满 20 只怪走完太慢） */
+	/** 数字键 5：直接扣基地血，验判负流程（刷满 20 只怪走完太慢） */
 	void HandleDebugDamageBase();
 
 protected:
 	/** 调试刷怪用的敌人类；留空就直接 Spawn C++ 的 ATDEnemyBase */
 	UPROPERTY(EditDefaultsOnly, Category = "TD|Debug")
 	TSubclassOf<ATDEnemyBase> DebugEnemyClass;
-
-	UPROPERTY(EditDefaultsOnly, Category = "TD|Debug", meta = (ClampMin = "1.0"))
-	float DebugDamageAmount = 25.f;
 
 	UPROPERTY(EditDefaultsOnly, Category = "TD|Debug", meta = (ClampMin = "1"))
 	int32 DebugBaseDamageAmount = 5;

@@ -37,6 +37,11 @@ void UGeAbilitySystemComponent::ServerSideInit()
 	GiveInitialAbilities();
 }
 
+void UGeAbilitySystemComponent::SetAbilitySystemGenerics(UPA_AbilitySystemGenerics* InGenerics)
+{
+	AbilitySystemGenerics = InGenerics;
+}
+
 void UGeAbilitySystemComponent::ApplyFullStatsEffect()
 {
 	if (AbilitySystemGenerics && AbilitySystemGenerics->GetFullStatsEffect())

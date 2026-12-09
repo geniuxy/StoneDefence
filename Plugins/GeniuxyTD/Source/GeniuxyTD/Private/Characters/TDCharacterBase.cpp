@@ -1,17 +1,31 @@
 #include "Characters/TDCharacterBase.h"
 
+#include "Abilities/GameplayAbilityTypes.h"
+#include "AbilitySystemComponent.h"
 #include "AttributeSets/GeAttributeSetBase.h"
 #include "Comps/GeAbilitySystemComponent.h"
-#include "Effects/Damage/GE_Damage.h"
-#include "Tags/DataTags.h"
+#include "Data/PA_AbilitySystemGenerics.h"
+#include "GameplayEffectTypes.h"
+#include "Tags/EventTags.h"
 #include "Tags/StatsTags.h"
 #include "Utils/GeDebugHelper.h"
+#include "UObject/ConstructorHelpers.h"
 
 ATDCharacterBase::ATDCharacterBase(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 {
 	AbilitySystemComp = CreateDefaultSubobject<UGeAbilitySystemComponent>(TEXT("AbilitySystemComponent"));
 	AttributeSet = CreateDefaultSubobject<UGeAttributeSetBase>(TEXT("AttributeSet"));
+
+	// ASC 的 HealthUpdated 一开头就 `if (!AbilitySystemGenerics) return;`，没 PA 的话
+	// 血量归零就不会挂 Ge.Stats.Dead，整套死亡流程都不触发。塔防的敌人在 C++ 里造，
+	// 没有蓝图可配，就从项目内容里直接捡 PA；换项目要改这一行路径。
+	static ConstructorHelpers::FObjectFinder<UPA_AbilitySystemGenerics> GenericsFinder(
+		TEXT("/Game/_Blueprints/Data/GAS/PA_AbilitySystemGenerics_Base.PA_AbilitySystemGenerics_Base"));
+	if (GenericsFinder.Succeeded())
+	{
+		AbilitySystemComp->SetAbilitySystemGenerics(GenericsFinder.Object);
+	}
 }
 
 void ATDCharacterBase::BeginPlay()
@@ -33,19 +47,42 @@ void ATDCharacterBase::BeginPlay()
 
 void ATDCharacterBase::BindGASChangeDelegates()
 {
-	if (AbilitySystemComp)
+	if (!AbilitySystemComp)
 	{
-		AbilitySystemComp->RegisterGameplayTagEvent(StatsTags::Ge_Stats_Dead).AddUObject(
-			this, &ThisClass::DeathTagUpdated
-		);
+		return;
 	}
+
+	// 所有关心的 gameplay 事件共用一份过滤器 + 一个句柄：加事件只在这里加 tag，
+	// 再在 HandleGameplayEvent 里补分支，不会再多个句柄成员要人记得解绑
+	GameplayEventTagFilter.AddTag(EventTags::Ge_Event_Dead);
+
+	GameplayEventHandle = AbilitySystemComp->AddGameplayEventTagContainerDelegate(
+		GameplayEventTagFilter,
+		FGameplayEventTagMulticastDelegate::FDelegate::CreateUObject(
+			this, &ThisClass::HandleGameplayEvent));
 }
 
 void ATDCharacterBase::UnBindGASChangeDelegates()
 {
-	if (IsValid(AbilitySystemComp))
+	if (!IsValid(AbilitySystemComp) || !GameplayEventHandle.IsValid())
 	{
+		return;
 	}
+
+	AbilitySystemComp->RemoveGameplayEventTagContainerDelegate(GameplayEventTagFilter, GameplayEventHandle);
+
+	GameplayEventHandle.Reset();
+	GameplayEventTagFilter.Reset();
+}
+
+void ATDCharacterBase::HandleGameplayEvent(FGameplayTag EventTag, const FGameplayEventData* Payload)
+{
+	if (EventTag == EventTags::Ge_Event_Dead)
+	{
+		HandleDeadEvent(Payload);
+	}
+
+	// 以后要监听别的 gameplay 事件：BindGASChangeDelegates 里往过滤器加 tag，这里补一个分支
 }
 
 void ATDCharacterBase::InitializeAttributes()
@@ -64,45 +101,34 @@ void ATDCharacterBase::SetBaseAttribute(const FGameplayAttribute& Attribute, flo
 /*                               Damage                               */
 /**********************************************************************/
 
-bool ATDCharacterBase::ReceiveDamage(AActor* DamageCauser)
-{
-	if (!AbilitySystemComp)
-	{
-		return false;
-	}
-
-	FGameplayEffectContextHandle Context = AbilitySystemComp->MakeEffectContext();
-	Context.AddInstigator(DamageCauser, DamageCauser);
-	Context.AddSourceObject(this);
-
-	FGameplayEffectSpecHandle SpecHandle = AbilitySystemComp->MakeOutgoingSpec(UGE_Damage::StaticClass(), 1.f, Context);
-	if (!SpecHandle.IsValid())
-	{
-		return false;
-	}
-
-	AbilitySystemComp->ApplyGameplayEffectSpecToSelf(*SpecHandle.Data);
-
-	return true;
-}
-
 bool ATDCharacterBase::IsDead() const
 {
 	return AbilitySystemComp && AbilitySystemComp->HasMatchingGameplayTag(StatsTags::Ge_Stats_Dead);
 }
 
-void ATDCharacterBase::OnDeath()
+void ATDCharacterBase::OnDeath(AActor* Killer)
 {
 	Debug::Print(FString::Printf(TEXT("[Damage] %s 死亡（未在子类里处理）"), *GetName()),
 		TEXT("TD.Death"), 3.f, FColor::Red);
 }
 
-void ATDCharacterBase::DeathTagUpdated(FGameplayTag Tag, int NewCount)
+void ATDCharacterBase::HandleDeadEvent(const FGameplayEventData* Payload)
 {
-	Debug::Print(FString::Printf(TEXT("[Death Tag] %s 死亡（未在子类里处理）"), *GetName()),
-		TEXT("TD.Death"), 3.f, FColor::Red);
+	// 死亡事件在 ASC 里被 Ge_Stats.Health_Empty 挡着，只会发一次；这里再兜一层
+	if (bDeathHandled)
+	{
+		return;
+	}
+	bDeathHandled = true;
 
-	OnDeath();
+	// 击杀者从这一发的 GE context 里取：ASC 发 Ge.Event.Dead 时把 context 一起带过来了
+	AActor* Killer = nullptr;
+	if (const FGameplayEffectContext* Context = Payload ? Payload->ContextHandle.Get() : nullptr)
+	{
+		Killer = Context->GetEffectCauser() ? Context->GetEffectCauser() : Context->GetInstigator();
+	}
+
+	OnDeath(Killer);
 }
 
 /**********************************************************************/

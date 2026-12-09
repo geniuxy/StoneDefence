@@ -43,7 +43,17 @@
 - GE 的 SetByCaller 键放 `Plugins/GeniuxyCommon/.../Tags/DataTags.h`（`Ge_Data_*`）：GE 在 GeniuxyGAS、
   调用方可能在任意玩法模块，两边都只依赖 Common；别塞进 `TDTags`，GAS 不能反向依赖 TD。
 - 通用 GE 写 C++ 类放 `GeniuxyGAS/.../Effects/`（如 `UGE_Damage`），别建蓝图资产：
-  `Content/` 不进版本库，资产换机器就丢。伤害统一走 `ATDCharacterBase::ApplyTDamage`，别各处直接改 Health。
+  `Content/` 不进版本库，资产换机器就丢。**GE 只描述「怎么算」，谁打谁走
+  `GeDamage::Apply(Target, Causer)`**（`GeniuxyGAS/Public/Utils/GeDamageHelper.h`，namespace 入口）：
+  **spec 必须由 Causer 的 ASC 造**（`ApplyGameplayEffectSpecToTarget`），Source 才是攻击方，
+  `UMMC_Damage` 才抓得到它的 `AttackDamage`；数值 = 来源攻击力 × 目标护甲减伤，别各处直接改 Health。
+  所以塔也要挂 ASC（`ATDTowerBase` 已挂，`Damage` 在 BeginPlay 写进 `AttackDamage`）。
+- **没配 PA 的 ASC 走不通死亡流程**：`UGeAbilitySystemComponent::HealthUpdated` 第一行就
+  `if (!AbilitySystemGenerics) return;`，血量归零不会挂 `Ge.Stats.Dead`、也不会发 `Ge.Event.Dead`。
+  没有蓝图可配的宿主（如塔防敌人）要在构造函数里用 `ConstructorHelpers::FObjectFinder` +
+  `SetAbilitySystemGenerics()` 塞一个 PA。
+- 死亡结算挂在 `Ge.Event.Dead` 上（不是 tag 事件）：ASC 发事件时把 `ChangeData.GEModData` 的
+  GE context 一起带过来，`HandleDeadEvent` 里 `Context->GetEffectCauser()` 就是击杀者；tag 只用来做 `IsDead()`。
 - 读写 Tag 统一走 `TDTagHelper`（`HasTag` / `AddLooseTag`，内部是 `UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent`），
   不要各处手写「问接口 + 找组件」两遍。
 - 动画蒙太奇按 Tag 走 `UCharacterAnimationSet::Montages`（Key 是 Tag）→ `UGeAbilitySystemComponent::MontageMap`，

@@ -24,6 +24,9 @@ public:
 
 	void ServerSideInit();
 
+	/** 直接指定 PA：给不走蓝图配置的宿主用（例如塔防的敌人在 C++ 构造函数里用 FObjectFinder 塞） */
+	void SetAbilitySystemGenerics(UPA_AbilitySystemGenerics* InGenerics);
+
 	void ApplyFullStatsEffect();
 	void ApplyDialogStatsEffect();
 

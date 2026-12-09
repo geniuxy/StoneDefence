@@ -1,4 +1,4 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
+// Fill out your copyright notice in the Description page of Project Settings.
 
 
 #include "Effects/MMCs/MMC_Damage.h"
@@ -29,8 +29,9 @@ float UMMC_Damage::CalculateBaseMagnitude_Implementation(const FGameplayEffectSp
 	float Armor = 0.f;
 	GetCapturedAttributeMagnitude(ArmorCaptureDef, Spec, EvalParams, Armor);
 
-	const float DamageMultiplier = 1 - (0.06f * Armor) / (1 + 0.06 * FMath::Abs(Armor));
-	float Damage = AttackDamage * DamageMultiplier;
+	const float DamageMultiplier = 1.f - (0.06f * Armor) / (1.f + 0.06f * FMath::Abs(Armor));
+	const float Damage = AttackDamage * DamageMultiplier;
 
+	// GE 的 Modifier 是 Health += 数值，所以伤害按负数返回
 	return -Damage;
 }
