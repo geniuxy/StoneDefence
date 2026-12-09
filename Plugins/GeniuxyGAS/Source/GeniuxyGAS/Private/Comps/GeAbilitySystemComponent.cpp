@@ -178,13 +178,16 @@ void UGeAbilitySystemComponent::InitializeBaseAttributes()
 		return;
 	}
 
+	// 行是「类 → 数值」，所以要扫一遍找 ActorClass 匹配的那行；
+	// 直接读 GetRowMap 的指针就行，别再拿 Key 去 FindRow 查第二遍
 	UDataTable* BaseStatDataTable = AbilitySystemGenerics->GetBaseStatDataTable();
 	const FBaseStats* BaseStats = nullptr;
 	for (const TPair<FName, uint8*>& DataPair : BaseStatDataTable->GetRowMap())
 	{
-		BaseStats = BaseStatDataTable->FindRow<FBaseStats>(DataPair.Key, "");
-		if (BaseStats && BaseStats->ActorClass == GetOwner()->GetClass())
+		const FBaseStats* Row = reinterpret_cast<const FBaseStats*>(DataPair.Value);
+		if (Row && Row->ActorClass == GetOwner()->GetClass())
 		{
+			BaseStats = Row;
 			break;
 		}
 	}
