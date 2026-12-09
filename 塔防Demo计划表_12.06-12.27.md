@@ -88,7 +88,7 @@
 | 日期 | 周 | 时长 | 任务（做完什么） | 完成标准 | 完成（打勾/写日期） |
 | --- | --- | --- | --- | --- | --- |
 | 12.09 | 三 | 2h | ①`ATDEnemyBase`（继承 TD 的 `ATDCharacterBase`）+ `UTDPathFollowComponent` 沿样条推进，血量/移速/赏金走 `GeAttributeSetBase` ②到终点触发基地扣血 | 生成一个敌人，自己走完全程并扣基地血 | [✓] 12-08（提前，已实测） |
-| 12.10 | 四 | 2h | ①伤害统一通道（GE 或直接扣 Health，选一个写死）②死亡：掉金币、销毁、回调波次 | 塔打死敌人 → 金币增加，基地归零能判定失败 | [ ] 12-08 代码完成（编译通过），待 PIE 实测 |
+| 12.10 | 四 | 2h | ①伤害统一通道（GE 或直接扣 Health，选一个写死）②死亡：掉金币、销毁、回调波次 | 塔打死敌人 → 金币增加，基地归零能判定失败 | [✓] 12-09（提前，已实测） |
 | 12.11 | 五 | 2h | ①塔 A 单体：投掷物类 + 命中结算 ②索敌策略枚举（先只用"最前"） | 单体塔能稳定打死 5 个敌人 | [ ] ______________ |
 | 12.12 | 六 | 3h | ①塔 B 溅射：球形范围伤害 + 长冷却 ②塔 C 减速：GE 改 MoveSpeed 或挂 `State.Slowed`，2s 衰减 ③炮口闪光、命中特效占位 | 三塔同场，被减速的敌人明显变慢 | [ ] ______________ |
 | 12.13 | 日 | 3h | ①数值第一轮：塔伤/敌血/金币/波间隔拉到手感能接受 ②`FTDEnemyDef` / `FTDWaveDef` 数据结构 ③填 3 种敌人 + 10 波 | 改表就能改数值，三塔能扛住前 3 波（手动生成） | [ ] ______________ |
@@ -271,7 +271,7 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 已知留到后面：敌人之间没有间距控制（同一帧多只从起点出生会叠一起，12.14 靠波次间隔错开）；
 减速、溅射都还没接（12.12）；敌人还没有蓝图子类，12.13 填数据表时一起建。
 
-### 12.10 进度（12.08 提前做，代码完成 + 编译通过，待 PIE 实测）
+### 12.10 进度（12.08 做，12.09 PIE 实测通过）
 
 - ✅ **伤害统一通道**：入口是 `GeDamage::Apply(Target, Causer)`
   （`GeniuxyGAS/Public/Utils/GeDamageHelper.h`，和 `TDTagHelper` / `Debug` 一样的 namespace 写法）。
@@ -284,13 +284,22 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
   GE 放 GAS 而不是 TD：它不是塔防独有的；用 C++ 类不用蓝图资产：`Content/` 不进版本库，资产换机器就丢。
 - ✅ 塔里直接调（`ATDTowerBase::TryFire` → `GeDamage::Apply(Target, this)`），
   入口自己挡「任一方没 ASC / 目标已挂 `Ge.Stats.Dead`」，尸体不会重复挨打。
+- ✅ **属性初始化统一到服务器、走 ASC**：PA 用 **C++ 子类**定死，一类一个文件、不用建资产：
+  `UPA_AbilitySystemGenerics_Enemy`（`Public/Data/PA_AbilitySystemGenerics_Enemy.h`，表 `DT_EnemyBaseStats`）
+  / `UPA_AbilitySystemGenerics_Tower`（`..._Tower.h`，表 `DT_TowerBaseStats`）；塔和敌人构造函数里
+  `SetAbilitySystemGenerics(GetMutableDefault<...>())` 把 CDO 塞给 ASC。
+  （`UPA_AbilitySystemGenerics` 的配置项因此从 private 改成 protected，getter 仍然 public。）
+  `BeginPlay` 里 `if (HasAuthority()) { ASC->ServerSideInit(); ASC->ApplyFullStatsEffect(); ASC->DebugPrintAttributes(GetName()); }`。
+  **踩到的坑**：`InitializeBaseAttributes` 只写 `MaxHealth`，`Health` 停在 0 —— 0 血时伤害被夹回 0、值不变、
+  委托不触发，死亡流程永远不启动；所以补调 `ApplyFullStatsEffect()`。
+  它现在回退到 **C++ 版 `UGE_FullStats`**（`GeniuxyGAS/Private/Effects/Modifier/Core/`，瞬时 GE，
+  两条 Override + AttributeBasedFloat 取目标的 MaxHealth/MaxEnergy），不再依赖蓝图 GE 资产。
+  两张表都用行结构 `FBaseStats`，`ActorClass` 精确匹配类（以后建 BP 子类就得填 BP 类），表里没行就是全 0。
+  塔和敌人自带的 `Damage` / `MaxHealth` / `MoveSpeed` / `Bounty` 字段已删，别再往回加。
 - ✅ **死亡走事件 + GE context**：血量归零 → ASC 的 `HealthUpdated` 挂 `Ge.Stats.Dead`（`UGE_Stats_Death`）
   并发 `Ge.Event.Dead`，事件里带 `ChangeData.GEModData->EffectSpec` 的 context →
   `ATDCharacterBase::HandleDeadEvent` 里 `Context->GetEffectCauser()` 取出**击杀者** → `OnDeath(Killer)`。
-  tag 只用来做 `IsDead()` 状态判断。
-  前提是 ASC 配了 PA：敌人在 C++ 里造、没有蓝图可配，所以构造函数用
-  `ConstructorHelpers::FObjectFinder` 从 `Content/_Blueprints/Data/GAS/PA_AbilitySystemGenerics_Base` 捡一个。
-  **没 PA 时 `HealthUpdated` 第一行就早退，死亡 tag 和死亡事件都不会出现**（12.10 踩到的坑）。
+  tag 只用来做 `IsDead()` 状态判断。**没 PA 时 `HealthUpdated` 第一行就早退**，死亡 tag 和事件都不会出现。
 - ✅ `ATDEnemyBase::OnDeath(Killer)` 是**唯一击杀结算点**：`AddGold(赏金)` + `NotifyEnemyRemoved` + 打屏（带击杀者）+ `Destroy()`。
   走到终点（`HandlePathFinished`）同样 `NotifyEnemyRemoved`，否则波次永远清不了场。
 - ✅ `UTDWaveSubsystem` 加存活计数（`NotifyEnemySpawned` / `NotifyEnemyRemoved` / `GetAliveCount`），
@@ -299,11 +308,33 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 - ✅ 调试键：`5` 扣基地血 5（验判负，刷 20 只怪走完太慢）；原来的「打敌人 25」删了 —— 伤害现在要求来源有 ASC，塔自己会开火就够了。
 - ✅ `ATDTowerBase::TryFire` **临时直伤**（冷却到点直接扣目标血），12.11 做投掷物时整段删掉。
 
-**怎么验**：进 `TDMap` → 按 `1` 在台子上放塔（关卡里那座塔的 `Damage`/`FireInterval` 建议先调成 50 / 0.5）→ 按 `4` 刷怪
-→ 塔自动开火，屏幕上 `[Damage] … 血量 100 → 50` → 打死时 `[Enemy] … 被 … 击杀，赏金 +10` + `[Economy] 金币 210`
-+ `[Wave] … 离场 · 存活 0` → 按 `5` 四次把基地打到 0 → `[Game] 基地被摧毁`，再按 `4` 提示「本局已结束，不再刷怪」。
+**怎么验**（12.09 实测通过，日志对得上）：进 `TDMap` → 按 `1` 在台子上放塔 → 按 `4` 刷怪
+→ 屏幕依次出现
+`[GAS] BP_Tower_Mage_C_0 血 100/100 · 蓝 0/0 · 移速 0 · 攻击 25`（属性表生效）
+`[GAS] TDEnemyBase_0 血 100/100 · 蓝 0/0 · 移速 300 · 攻击 0`
+`[Damage] … 血量 100 → 75 → 50 → 25`（塔攻击力 25、护甲 0）
+`[Economy] 金币 +50`（表里 `BaseGold`）+ `[Wave] … 离场 · 存活 0` + `[Enemy] … 被 BP_Tower_Mage_C_0 击杀，赏金 +50`
+→ 按 `5` 四次把基地打到 0 → `[Game] 基地被摧毁`，再按 `4` 提示「本局已结束，不再刷怪」。
+
+已知两个小尾巴：
+- **致死后 `[Damage] … 血量 25 → 0` 会排在击杀日志后面**，因为它是 apply 返回后才打的，不是顺序错了。
+- **关卡里的 `TDPathDebugWalker` 调试假人该删了**：它有 ASC 但没属性集，塔会优先锁它（日志里 `[Tower] 锁定 TDPathDebugWalker_1`），
+  打上去是 `0 → 0` 白白浪费火力。`GeDamage::Apply` 现在会拒绝没有属性集的目标，但假人仍会抢索敌，直接在 `TDMap` 里删掉这个 actor。
 
 注意：这次新增了 UCLASS / 若干 UFUNCTION（反射布局变了），Live Coding 虽然编过，但 PIE 里如果行为诡异就重启一次编辑器。
+
+**12.09 联机修正（双人 PIE 时发现的）**：`Gold` / `BaseHealth` 原来是普通 `int32`、**没有复制**，
+客户端按 `5` 扣基地血只改本地副本 → 服务器不知道 → `GameMode` 判不了负（而且 GameMode 只在服务器存在）。已改：
+
+- 两个字段改成 `ReplicatedUsing = OnRep_*`，`GetLifetimeReplicatedProps` 里 `DOREPLIFETIME`；
+  客户端靠 `OnRep_*` 广播给 HUD（**不在 OnRep 里回写**，否则复制循环）。
+- 公开接口自己判权威：`AddGold` / `ApplyBaseDamage` 在客户端调会自动转 `Server RPC`
+  （`ServerAddGold` / `ServerApplyBaseDamage`），`Set*` 仍是唯一写入口、只在服务器调用。
+- `BeginPlay` 里只在服务器 `ResetGold` / `ResetBaseHealth`，客户端等复制。
+- `TrySpendGold` 改成**只在服务器有效**（客户端直接 false）—— 联机放置要改成 Server RPC，排在后面的联机改造里。
+
+⚠ 还没解决：金币 / 基地血仍挂在**每个 PlayerState** 上（两人各一份），现在实际生效的是玩家 0（主机）那份。
+两人合作要挪到 **GameState**（团队钱包），就是下面「联机要求」里标出来的那个架构点。
 
 ### 12.10 追加要求：要能联机（12.08 记）
 

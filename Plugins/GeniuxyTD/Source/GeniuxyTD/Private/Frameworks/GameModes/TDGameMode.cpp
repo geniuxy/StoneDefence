@@ -19,7 +19,7 @@ void ATDGameMode::PostLogin(APlayerController* NewPlayer)
 
 	if (ATDPlayerStateBase* TDPlayerState = NewPlayer ? NewPlayer->GetPlayerState<ATDPlayerStateBase>() : nullptr)
 	{
-		TDPlayerState->OnBaseHealthChanged.AddDynamic(this, &ATDGameMode::HandleBaseHealthChanged);
+		TDPlayerState->OnBaseHealthChanged.AddUObject(this, &ATDGameMode::HandleBaseHealthChanged);
 	}
 }
 

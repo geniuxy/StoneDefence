@@ -24,11 +24,15 @@ public:
 
 	void ServerSideInit();
 
-	/** 直接指定 PA：给不走蓝图配置的宿主用（例如塔防的敌人在 C++ 构造函数里用 FObjectFinder 塞） */
+	/** 直接指定 PA：给不走蓝图配置的宿主用（例如塔/敌人在 C++ 构造函数里塞自己那份 PA 的 CDO） */
 	void SetAbilitySystemGenerics(UPA_AbilitySystemGenerics* InGenerics);
 
+	/** 属性拉满（Health = MaxHealth、Energy = MaxEnergy）；PA 没配 FullStatsEffect 时用内置的 UGE_FullStats */
 	void ApplyFullStatsEffect();
 	void ApplyDialogStatsEffect();
+
+	/** 属性回读打屏（同 key 原地刷新）：全 0 说明 PA 或基础属性表没配对 */
+	void DebugPrintAttributes(const FString& Label) const;
 
 	void AuthApplyGameplayEffect(TSubclassOf<UGameplayEffect> GameplayEffect, int Level = 1);
 

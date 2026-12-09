@@ -7,7 +7,7 @@
 class ATDPathSpline;
 
 /** 走到路径终点时广播；敌人在这里扣基地血，12.14 的波次用它减存活数 */
-DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnTDPathFinished);
+DECLARE_MULTICAST_DELEGATE(FOnTDPathFinished);
 
 /**
  * 沿 ATDPathSpline 推进：自己累计走过的距离，按距离取世界位置和朝向。
@@ -35,7 +35,10 @@ public:
 	UFUNCTION(BlueprintPure, Category = "TD|Path")
 	float GetProgress() const;
 
-	UPROPERTY(BlueprintAssignable, Category = "TD|Path")
+	/**
+	 * 走到终点广播。用普通多播（不是 Dynamic）：只有 C++ 派人绑，不需要 UFUNCTION 反射，
+	 * 绑定时也不会因为「运行时类里找不到 UFunction」而断言。
+	 */
 	FOnTDPathFinished OnPathFinished;
 
 	/**********************************************************************/

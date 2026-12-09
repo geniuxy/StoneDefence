@@ -24,7 +24,8 @@ class GENIUXYGAS_API UPA_AbilitySystemGenerics : public UPrimaryDataAsset
 {
 	GENERATED_BODY()
 
-private:
+protected:
+	/** 下面的配置项对 C++ 子类开放：没有蓝图可配的宿主（塔/敌人）在构造函数里直接填默认值 */
 	UPROPERTY(EditDefaultsOnly, Category="Gameplay Effects")
 	TSubclassOf<UGameplayEffect> FullStatsEffect;
 

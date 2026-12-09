@@ -158,9 +158,6 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "TD|Tower", meta = (ClampMin = "0.01"))
 	float FireInterval = 1.f;
 
-	UPROPERTY(EditAnywhere, Category = "TD|Tower", meta = (ClampMin = "0.0"))
-	float Damage = 10.f;
-
 	/** 转头速度（度/秒） */
 	UPROPERTY(EditAnywhere, Category = "TD|Tower", meta = (ClampMin = "0.0"))
 	float TurnSpeed = 360.f;

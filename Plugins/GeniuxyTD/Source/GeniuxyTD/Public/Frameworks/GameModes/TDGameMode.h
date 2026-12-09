@@ -30,7 +30,6 @@ public:
 	/*                            Base Health                             */
 	/**********************************************************************/
 private:
-	UFUNCTION()
 	void HandleBaseHealthChanged(int32 NewBaseHealth);
 
 	bool bGameOver = false;

@@ -11,6 +11,7 @@
 #include "AttributeSets/GeAttributeSetHero.h"
 #include "Data/PA_AbilitySystemGenerics.h"
 #include "Effects/GrantTag/GE_Stats_Death.h"
+#include "Effects/Modifier/Core/GE_FullStats.h"
 #include "Engine/AssetManager.h"
 #include "Net/UnrealNetwork.h"
 #include "Tags/AbilityTags.h"
@@ -44,10 +45,36 @@ void UGeAbilitySystemComponent::SetAbilitySystemGenerics(UPA_AbilitySystemGeneri
 
 void UGeAbilitySystemComponent::ApplyFullStatsEffect()
 {
-	if (AbilitySystemGenerics && AbilitySystemGenerics->GetFullStatsEffect())
+	// PA 里配了就优先用配的；没配（塔/敌人这类纯 C++ 宿主）就用内置的 C++ 版：
+	// Health = MaxHealth、Energy = MaxEnergy
+	TSubclassOf<UGameplayEffect> FullStatsEffect =
+		AbilitySystemGenerics ? AbilitySystemGenerics->GetFullStatsEffect() : nullptr;
+
+	if (!FullStatsEffect)
 	{
-		AuthApplyGameplayEffect(AbilitySystemGenerics->GetFullStatsEffect());
+		FullStatsEffect = UGE_FullStats::StaticClass();
 	}
+
+	AuthApplyGameplayEffect(FullStatsEffect);
+}
+
+void UGeAbilitySystemComponent::DebugPrintAttributes(const FString& Label) const
+{
+	if (!GetOwner())
+	{
+		return;
+	}
+
+	// 同 key 原地刷新；数值全 0 就说明 PA 或基础属性表没配对
+	Debug::Print(
+		FString::Printf(TEXT("[GAS] %s 血 %.0f/%.0f · 蓝 %.0f/%.0f · 移速 %.0f · 攻击 %.0f"), *Label,
+			GetNumericAttribute(UGeAttributeSetBase::GetHealthAttribute()),
+			GetNumericAttribute(UGeAttributeSetBase::GetMaxHealthAttribute()),
+			GetNumericAttribute(UGeAttributeSetBase::GetEnergyAttribute()),
+			GetNumericAttribute(UGeAttributeSetBase::GetMaxEnergyAttribute()),
+			GetNumericAttribute(UGeAttributeSetBase::GetMoveSpeedAttribute()),
+			GetNumericAttribute(UGeAttributeSetBase::GetAttackDamageAttribute())),
+		TEXT("GAS.Attrs"), 5.f, FColor::Cyan);
 }
 
 void UGeAbilitySystemComponent::ApplyDialogStatsEffect()

@@ -53,7 +53,7 @@ void ATDEnemyBase::BeginPlay()
 	// 塔只认 Tag 不认类
 	TDTagHelper::AddLooseTag(this, TDTags::TD_Enemy);
 
-	PathFollow->OnPathFinished.AddDynamic(this, &ATDEnemyBase::HandlePathFinished);
+	PathFollow->OnPathFinished.AddUObject(this, &ATDEnemyBase::HandlePathFinished);
 }
 
 /**********************************************************************/

@@ -23,6 +23,13 @@ bool GeDamage::Apply(AActor* Target, AActor* Causer)
 		return false;
 	}
 
+	// 光有 ASC 不够：没有属性集的目标（例如只挂 loose tag 的调试假人）受击是「打了但没效果」，
+	// 日志会是 0 → 0，最容易误判成伤害没生效，这里直接返回 false
+	if (!TargetASC->GetSet<UGeAttributeSetBase>())
+	{
+		return false;
+	}
+
 	const float HealthBefore = TargetASC->GetNumericAttribute(UGeAttributeSetBase::GetHealthAttribute());
 
 	// spec 由攻击方的 ASC 造：这样 Source 捕获读到的是攻击方的属性，Target 捕获由目标那边在

@@ -2,19 +2,21 @@
 
 #include "AttributeSets/GeAttributeSetBase.h"
 #include "Comps/GeAbilitySystemComponent.h"
-#include "Utils/GeDamageHelper.h"
 #include "Components/MeshComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Data/PA_AbilitySystemGenerics_Tower.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Grid/TDGridVolume.h"
 #include "Materials/MaterialInterface.h"
 #include "Tags/TDTags.h"
+#include "Utils/GeDamageHelper.h"
 #include "Utils/GeDebugHelper.h"
 #include "Utils/TDTagHelper.h"
+#include "UObject/UObjectGlobals.h"
 
 namespace
 {
@@ -77,6 +79,9 @@ ATDTowerBase::ATDTowerBase()
 
 	AbilitySystemComp = CreateDefaultSubobject<UGeAbilitySystemComponent>(TEXT("AbilitySystemComponent"));
 	AttributeSet = CreateDefaultSubobject<UGeAttributeSetBase>(TEXT("AttributeSet"));
+
+	// 塔也是纯 C++ 类：直接用 C++ 定义的塔 PA（CDO 就是唯一那份配置），AttackDamage 等数值走属性表
+	AbilitySystemComp->SetAbilitySystemGenerics(GetMutableDefault<UPA_AbilitySystemGenerics_Tower>());
 }
 
 void ATDTowerBase::OnConstruction(const FTransform& Transform)
@@ -97,9 +102,13 @@ void ATDTowerBase::BeginPlay()
 	if (AbilitySystemComp)
 	{
 		AbilitySystemComp->InitAbilityActorInfo(this, this);
+
+		// 属性只在服务器初始化：客户端等复制
 		if (HasAuthority())
 		{
-			AbilitySystemComp->ServerSideInit();
+			AbilitySystemComp->ServerSideInit();       // AttackDamage 等数值从 PA 的基础属性表来
+			AbilitySystemComp->ApplyFullStatsEffect(); // 表只给了上限，这里把当前血量/蓝量拉满
+			AbilitySystemComp->DebugPrintAttributes(GetName());
 		}
 	}
 
@@ -384,7 +393,7 @@ void ATDTowerBase::TryFire(float DeltaSeconds)
 	// 由塔的 ASC 造 spec 打到敌人身上，MMC 才能同时读到塔的 AttackDamage 和敌人的 Armor
 	if (!GeDamage::Apply(Target, this))
 	{
-		Debug::Print(FString::Printf(TEXT("[Tower] %s 打不动（没 ASC 或已死）"), *Target->GetName()),
+		Debug::Print(FString::Printf(TEXT("[Tower] %s 打不动（没 ASC / 没属性集 / 已死）"), *Target->GetName()),
 			TEXT("Tower.Fire"), 2.f, FColor::Yellow);
 	}
 }

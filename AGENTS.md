@@ -47,11 +47,25 @@
   `GeDamage::Apply(Target, Causer)`**（`GeniuxyGAS/Public/Utils/GeDamageHelper.h`，namespace 入口）：
   **spec 必须由 Causer 的 ASC 造**（`ApplyGameplayEffectSpecToTarget`），Source 才是攻击方，
   `UMMC_Damage` 才抓得到它的 `AttackDamage`；数值 = 来源攻击力 × 目标护甲减伤，别各处直接改 Health。
-  所以塔也要挂 ASC（`ATDTowerBase` 已挂，`Damage` 在 BeginPlay 写进 `AttackDamage`）。
-- **没配 PA 的 ASC 走不通死亡流程**：`UGeAbilitySystemComponent::HealthUpdated` 第一行就
-  `if (!AbilitySystemGenerics) return;`，血量归零不会挂 `Ge.Stats.Dead`、也不会发 `Ge.Event.Dead`。
-  没有蓝图可配的宿主（如塔防敌人）要在构造函数里用 `ConstructorHelpers::FObjectFinder` +
-  `SetAbilitySystemGenerics()` 塞一个 PA。
+  所以塔也要挂 ASC（`ATDTowerBase` 已挂），**塔和敌人的属性都只在服务器初始化**：
+  `if (HasAuthority()) { ASC->ServerSideInit(); ASC->ApplyFullStatsEffect(); ASC->DebugPrintAttributes(GetName()); }`。
+  数值来自各自 PA 里的基础属性表（`FBaseStats.ActorClass` 按**精确类**匹配，表里要有对应行），
+  塔/敌人不能再挂 `Damage` / `MaxHealth` 这类自带字段，否则改它们不生效。
+- **没配 PA 的 ASC 什么都不会初始化**：`HealthUpdated` / `InitializeBaseAttributes` 第一行都是
+  `if (!AbilitySystemGenerics) return;`。TD 的 PA 用 **C++ 子类**定死（不用蓝图、不走资产路径）：
+  `UPA_AbilitySystemGenerics_Enemy` / `_Tower`（`GeniuxyTD/Public/Data/`，一类一个文件），
+  塔和敌人的构造函数里 `SetAbilitySystemGenerics(GetMutableDefault<...>())` 拿 CDO 塞给 ASC。
+  各自的属性表路径只出现在那个类的构造函数里（敌人 `DT_EnemyBaseStats`、塔 `DT_TowerBaseStats`）。
+  正因为要能被 C++ 子类填默认值，`UPA_AbilitySystemGenerics` 的配置项是 `protected`（getter 仍 public）。
+- **属性初始化只设上限、不设当前血量**：`InitializeBaseAttributes` 只写 `MaxHealth`，`Health` 还停在 0；
+  0 血时伤害会被夹回 0、值不变，属性变化委托不触发，死亡流程永远不启动。
+  所以服务器初始化完要调 `ApplyFullStatsEffect()`：它会用 PA 里配的 `FullStatsEffect`，
+  没配就回退到 C++ 的 `UGE_FullStats`（Health/Energy 用 Override 覆盖成 Max*）。
+- **委托默认用原生多播，不要 Dynamic**：逻辑全在 C++ 里，用
+  `DECLARE_MULTICAST_DELEGATE[_XParam]` + `AddUObject`，成员别加 `UPROPERTY(BlueprintAssignable)`。
+  Dynamic 委托要求目标是 `UFUNCTION`，绑定时要 `FindFunction` 查反射 —— Live Coding 改过反射后会直接
+  `ensureMsgf` 失败（"Unable to bind delegate to ..."）。只有确实要在蓝图里绑时才换回
+  `DECLARE_DYNAMIC_MULTICAST_DELEGATE` + `UFUNCTION` + `AddDynamic`，并在注释里写明原因。
 - 死亡结算挂在 `Ge.Event.Dead` 上（不是 tag 事件）：ASC 发事件时把 `ChangeData.GEModData` 的
   GE context 一起带过来，`HandleDeadEvent` 里 `Context->GetEffectCauser()` 就是击杀者；tag 只用来做 `IsDead()`。
 - 读写 Tag 统一走 `TDTagHelper`（`HasTag` / `AddLooseTag`，内部是 `UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent`），
@@ -105,6 +119,13 @@
   其他代码只经它们的方法读写，不准自己缓存副本、不准直接改字段。
 - 金币就是 `ATDPlayerStateBase` 上的普通 `int32`，**不要用 `GeAttributeSetBase::Gold`**：
   那个属性是给玩家本体带 ASC 的项目用的，塔防的玩家不挂 ASC，用属性反而要白背一整套 ActorInfo 初始化。
+- **金币 / 基地血只在服务器改**：`Gold` / `BaseHealth` 是 `ReplicatedUsing`，客户端用到的是复制下来的值；
+  公开接口（`AddGold` / `ApplyBaseDamage`）内部自己判 `HasAuthority()`，客户端调会自动转 Server RPC。
+  `TrySpendGold` 是**只在服务器有效**（客户端直接返回 false）——联机放置要走 Server RPC，别在客户端扣钱。
+  `Set*` 是唯一写入口、只在服务器调用；客户端的变化由 `OnRep_*` 广播给 HUD，**不要在 OnRep 里回写**（会触发复制循环）。
+- **判负只在服务器**：`ATDGameMode` 在客户端不存在，基地血归零的判定放在 GameMode 里天然就是服务器权威。
+- ⚠ 已知架构债：金币 / 基地血现在挂在**每个 PlayerState** 上（两人各一份），实际生效的是玩家 0（主机）那份。
+  做真正的两人合作要挪到 **GameState**（团队钱包），见计划表 12.10 的「联机要求」。
 - 放置塔必须是「先校验 → 再扣钱 → 再落格」的顺序，任一步失败整体回滚；禁止「先生成塔再补扣钱」。
 - 金币、击杀、波次计数这类一次性事件只在**最靠近源头**的那一处结算一次（敌人自己的死亡流程里），
   塔 / 投射物 / 波次都不要再加一遍 —— 重复结算是最常见的漏洞。
