@@ -24,39 +24,15 @@
 
 namespace
 {
-	/** 把 Mesh 所有材质槽换成 NewMaterial；NewMaterial 为空 = 还原 Saved 里的原材质 */
-	void ApplyToMesh(UMeshComponent* Mesh, TArray<TObjectPtr<UMaterialInterface>>& Saved, UMaterialInterface* NewMaterial)
+	/** 把 Mesh 所有材质槽换成 NewMaterial */
+	void ApplyToMesh(UMeshComponent* Mesh, UMaterialInterface* NewMaterial)
 	{
-		if (!Mesh)
+		if (!Mesh || !NewMaterial)
 		{
 			return;
 		}
 
-		const int32 NumMaterials = Mesh->GetNumMaterials();
-
-		if (!NewMaterial)
-		{
-			const int32 RestoreCount = FMath::Min(Saved.Num(), NumMaterials);
-			for (int32 Index = 0; Index < RestoreCount; ++Index)
-			{
-				Mesh->SetMaterial(Index, Saved[Index]);
-			}
-			Saved.Reset();
-			return;
-		}
-
-		// 只在第一次换幽灵材质时存原材质；之后 Valid / Invalid 互相换不用再存
-		if (Saved.Num() != NumMaterials)
-		{
-			Saved.Reset();
-			Saved.Reserve(NumMaterials);
-			for (int32 Index = 0; Index < NumMaterials; ++Index)
-			{
-				Saved.Add(Mesh->GetMaterial(Index));
-			}
-		}
-
-		for (int32 Index = 0; Index < NumMaterials; ++Index)
+		for (int32 Index = 0; Index < Mesh->GetNumMaterials(); ++Index)
 		{
 			Mesh->SetMaterial(Index, NewMaterial);
 		}
@@ -242,31 +218,24 @@ ATDGridVolume* ATDTowerBase::ResolveGrid()
 /*                           Ghost Preview                            */
 /**********************************************************************/
 
-void ATDTowerBase::SetGhostMode(bool bInGhost)
+void ATDTowerBase::EnterGhostMode()
 {
-	if (bGhost == bInGhost)
+	if (bGhost)
 	{
 		return;
 	}
 
-	bGhost = bInGhost;
-	SetActorEnableCollision(!bGhost);
+	bGhost = true;
+	SetActorEnableCollision(false);
 
-	if (bGhost)
-	{
-		// 幽灵不算真塔：清掉索敌，免得它对着敌人转头干扰摆放判断
-		CurrentTarget = nullptr;
-	}
-	else
-	{
-		SetGhostMaterial(nullptr);
-	}
+	// 幽灵不算真塔：清掉索敌，免得它对着敌人转头干扰摆放判断
+	CurrentTarget = nullptr;
 }
 
 void ATDTowerBase::SetGhostMaterial(UMaterialInterface* InMaterial)
 {
-	ApplyToMesh(BodyMesh, SavedBodyMaterials, InMaterial);
-	ApplyToMesh(WeaponMesh, SavedWeaponMaterials, InMaterial);
+	ApplyToMesh(BodyMesh, InMaterial);
+	ApplyToMesh(WeaponMesh, InMaterial);
 }
 
 /**********************************************************************/

@@ -6,8 +6,6 @@
 #include "Frameworks/GameStates/TDGameStateBase.h"
 #include "Frameworks/PlayerStates/TDPlayerStateBase.h"
 #include "GameFramework/CharacterMovementComponent.h"
-#include "GameFramework/Controller.h"
-#include "GameFramework/Pawn.h"
 #include "Path/TDPathFollowComponent.h"
 #include "Tags/TDTags.h"
 #include "Utils/GeDebugHelper.h"
@@ -71,19 +69,11 @@ void ATDEnemyBase::BeginPlay()
 
 ATDPlayerStateBase* ATDEnemyBase::ResolveKillerPlayerState(const AActor* Killer) const
 {
-	// 金币是每人一份，所以赏金必须归「谁打死的」：击杀者是塔，塔记着造它的控制器
+	// 金币是每人一份，所以赏金必须归「谁打死的」：目前唯一的伤害来源是塔，塔记着造它的控制器。
+	// 以后若有别的来源（玩家本体、召唤物），在这里补一个分支就行
 	if (const ATDTowerBase* KillerTower = Cast<ATDTowerBase>(Killer))
 	{
 		return KillerTower->GetOwnerPlayerState();
-	}
-
-	// 以后若有别的伤害来源（玩家本体、召唤物），也顺着「谁的家伙 → 它的控制器」往上找
-	if (const APawn* KillerPawn = Cast<APawn>(Killer))
-	{
-		if (const AController* KillerController = KillerPawn->GetController())
-		{
-			return KillerController->GetPlayerState<ATDPlayerStateBase>();
-		}
 	}
 
 	return nullptr;

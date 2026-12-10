@@ -54,12 +54,12 @@ public:
 	/**********************************************************************/
 public:
 	/**
-	 * Ghost 预览：关碰撞、停索敌与转头、换成幽灵材质。
-	 * 真塔由服务器 Spawn，Ghost 用完就销毁；切回 false 只留给需要就地转正身的场合。
+	 * 进 Ghost 预览：关碰撞、停索敌与转头、关复制。
+	 * 真塔由服务器 Spawn，Ghost 只是本地预览、用完直接销毁，没有「转回真身」这条路。
 	 */
-	void SetGhostMode(bool bInGhost);
+	void EnterGhostMode();
 
-	/** 换幽灵材质（可建 / 不可建两个实例由控制器切）；传 nullptr 就是还原真身 */
+	/** 换幽灵材质（可建 / 不可建两个实例由控制器切） */
 	void SetGhostMaterial(UMaterialInterface* InMaterial);
 
 	/**********************************************************************/
@@ -166,13 +166,6 @@ protected:
 private:
 	UPROPERTY(Transient)
 	TWeakObjectPtr<AActor> CurrentTarget;
-
-	/** Ghost 材质换上去之前的原材质，切回真身时还原 */
-	UPROPERTY(Transient)
-	TArray<TObjectPtr<UMaterialInterface>> SavedBodyMaterials;
-
-	UPROPERTY(Transient)
-	TArray<TObjectPtr<UMaterialInterface>> SavedWeaponMaterials;
 
 	UPROPERTY(Transient)
 	bool bGhost = false;

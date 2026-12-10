@@ -119,7 +119,7 @@ bool ATDPlayerControllerBase::StartTowerPlacement(TSubclassOf<ATDTowerBase> Towe
 	}
 
 	// 必须在 BeginPlay 之前标成 Ghost：不然它一落地就把格子占了
-	NewGhost->SetGhostMode(true);
+	NewGhost->EnterGhostMode();
 	NewGhost->SetGhostMaterial(GhostMaterialInvalid);
 	// Ghost 只是本地预览，关掉复制；真塔由服务器 Spawn（塔类本身是 bReplicates = true）
 	NewGhost->SetReplicates(false);

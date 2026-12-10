@@ -43,8 +43,6 @@ public:
 
 	int32 GetMaxBaseHealth() const { return MaxBaseHealth; }
 
-	bool IsBaseDestroyed() const { return BaseHealth <= 0; }
-
 	/** 只在 C++ 里绑（AddUObject）；要给蓝图绑再换回 Dynamic + UFUNCTION */
 	FOnTDBaseHealthChanged OnBaseHealthChanged;
 

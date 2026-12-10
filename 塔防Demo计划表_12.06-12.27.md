@@ -414,6 +414,23 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 - ✅ 顺带删掉 `ATDEnemyBase::GetTDPlayerState()` —— 塔防里最后一处 `GetPlayerState(this, 0)` 没了。
 - 下一步想接的话：塔的升级 / 出售接口可以直接挂在塔上，`Owner` 链天然只让主人调（见 AGENTS 的 Server RPC 那节）。
 
+### 12.10 收工
+
+**做完**
+- 联机四步全齐：塔服务器 Spawn / 基地血搬 GameState / 敌人服务器 Spawn + 推进收口 / 赏金按击杀者归属。
+- 射程 · 攻速 · 转头都进了属性集：塔读 `AttackRange` / `AttackInterval` / `TurnSpeed`，
+  敌人转身也读 `TurnSpeed`（表里没填时退 `FallbackTurnSpeed = 540`）。
+- 资产侧确认过（读 uasset 里的数值）：塔行 `BaseMaxHealth 100` / `BaseAttackDamage 25` /
+  `BaseAttackRange 600` / `BaseAttackInterval 1` / `BaseTurnSpeed 360` 都填了。
+
+**明天第一条（12.11）**
+- 塔 A 单体：投掷物类 + 命中结算，删掉 `ATDTowerBase::TryFire` 里的**临时直伤**（现在冷却到点直接扣血）。
+- 索敌策略枚举（先只用「最前」，`UTDPathFollowComponent::GetProgress()` 已经留好）。
+
+**收尾清理**
+- `SetGhostMode(bool)` 收成 `EnterGhostMode()`：真塔由服务器 Spawn，Ghost 用完直接销毁，没有「转回真身」这条路；
+  连带删掉原材质备份（`SavedBodyMaterials` / `SavedWeaponMaterials`）那套已经用不到的逻辑。
+
 ### 12.10 追加要求：要能联机（12.09 记，12.10 定口径）
 
 **目标：一个人能跑通，两个人（房主 Listen Server + 1 个客户端）也要能一起玩。**
