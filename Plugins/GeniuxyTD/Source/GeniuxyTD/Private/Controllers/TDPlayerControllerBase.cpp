@@ -416,6 +416,12 @@ void ATDPlayerControllerBase::EndPlacementSession()
 
 void ATDPlayerControllerBase::HandleDebugSpawnEnemy()
 {
+	// 敌人只能在服务器 Spawn，否则只有自己看得见；控制器有连接，让它转一手
+	ServerSpawnDebugEnemy();
+}
+
+void ATDPlayerControllerBase::ServerSpawnDebugEnemy_Implementation()
+{
 	UWorld* World = GetWorld();
 	if (!World)
 	{

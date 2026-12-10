@@ -19,6 +19,12 @@ ATDEnemyBase::ATDEnemyBase(const FObjectInitializer& ObjectInitializer)
 	// ACharacter 的构造函数把这条默认设成 true；12.19 挂上 AIController 后它会跟推进组件抢旋转
 	bUseControllerRotationYaw = false;
 
+	// 位置由推进组件两端各自算（服务器推进距离、客户端插值），别再复制 Transform，不然两边抢着写位置
+	SetReplicatingMovement(false);
+
+	// 每秒只同步一个推进距离，30Hz 足够插值（默认 100Hz 纯浪费带宽）
+	NetUpdateFrequency = 30.f;
+
 	PathFollow = CreateDefaultSubobject<UTDPathFollowComponent>(TEXT("PathFollow"));
 
 	PlaceholderMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("PlaceholderMesh"));
@@ -80,13 +86,15 @@ void ATDEnemyBase::NotifyWaveRemoved()
 
 void ATDEnemyBase::HandlePathFinished()
 {
-	// 路径推进两端都 tick，客户端也会走到这儿：扣血只能在服务器发一次
-	if (HasAuthority())
+	// 推进只在服务器跑，这条正常只会在服务器触发；判一次 authority 只是防以后有人手动 Finish
+	if (!HasAuthority())
 	{
-		if (ATDGameStateBase* TDGameState = GetWorld() ? GetWorld()->GetGameState<ATDGameStateBase>() : nullptr)
-		{
-			TDGameState->ServerApplyBaseDamage(BaseDamage);
-		}
+		return;
+	}
+
+	if (ATDGameStateBase* TDGameState = GetWorld() ? GetWorld()->GetGameState<ATDGameStateBase>() : nullptr)
+	{
+		TDGameState->ServerApplyBaseDamage(BaseDamage);
 	}
 
 	Debug::Print(FString::Printf(TEXT("[Enemy] 到达终点，基地 -%d"), BaseDamage),

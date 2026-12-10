@@ -81,6 +81,7 @@ public:
 	float GetHealth() const;
 	float GetMaxHealth() const;
 	float GetMoveSpeed() const;
+	float GetTurnSpeed() const;
 
 	/** 赏金挂在属性集的 Gold 上：只表示「这只怪值多少钱」，玩家金币仍在 PlayerState */
 	float GetBounty() const;

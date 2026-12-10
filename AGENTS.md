@@ -157,6 +157,11 @@
   客户端要让服务器改共享状态（扣基地血、开波、买卡）一律经自己的 `PlayerController` 转一手：
   `ServerXxx()` 加在控制器上，实现里再去调 GameState / 网格 / 波次子系统。
   客户端本地 Spawn 的对象（Ghost）服务器上根本不存在，**不能挂任何 RPC**；`Client` RPC 同理只能挂在那个人拥有的 actor 上。
+- **敌人的位置不复制 Transform**：`ATDEnemyBase` 关掉 `bReplicateMovement`（`NetUpdateFrequency = 30`），
+  位置由 `UTDPathFollowComponent` 两端各自算 —— 服务器推进 `TraveledDistance`（`Replicated`）并在到点时 `Finish()`，
+  客户端把显示距离追向复制值再摆位置。以后做投射物 / 飞行敌人也照这个来：
+  **服务器算状态、客户端按状态插值**，别直接复制 Transform（30Hz 的瞬移很难看，而且会和本地逻辑抢着写位置）。
+  客户端 Spawn 的东西（Ghost、调试刷怪）服务器不知道，别人也看不见 —— 所有玩法 actor 一律服务器 Spawn。
 - 放置塔必须是「先校验 → 再扣钱 → 再落格」的顺序，任一步失败整体回滚；禁止「先生成塔再补扣钱」。
 - 金币、击杀、波次计数这类一次性事件只在**最靠近源头**的那一处结算一次（敌人自己的死亡流程里），
   塔 / 投射物 / 波次都不要再加一遍 —— 重复结算是最常见的漏洞。

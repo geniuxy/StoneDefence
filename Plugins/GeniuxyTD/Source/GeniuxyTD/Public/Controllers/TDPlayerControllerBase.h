@@ -100,6 +100,10 @@ private:
 	/** 数字键 4：在路径起点刷一个敌人。12.14 波次系统接管后可以删 */
 	void HandleDebugSpawnEnemy();
 
+	/** 刷怪只能在服务器做（客户端 Spawn 的敌人别人看不见），控制器转一手 */
+	UFUNCTION(Server, Reliable)
+	void ServerSpawnDebugEnemy();
+
 	/** 数字键 5：直接扣基地血，验判负流程（刷满 20 只怪走完太慢） */
 	void HandleDebugDamageBase();
 

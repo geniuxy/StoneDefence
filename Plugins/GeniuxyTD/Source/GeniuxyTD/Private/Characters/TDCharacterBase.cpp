@@ -135,6 +135,11 @@ float ATDCharacterBase::GetMoveSpeed() const
 	return AttributeSet ? AttributeSet->GetMoveSpeed() : 0.f;
 }
 
+float ATDCharacterBase::GetTurnSpeed() const
+{
+	return AttributeSet ? AttributeSet->GetTurnSpeed() : 0.f;
+}
+
 float ATDCharacterBase::GetBounty() const
 {
 	return AttributeSet ? AttributeSet->GetGold() : 0.f;

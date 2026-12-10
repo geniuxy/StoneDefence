@@ -1,11 +1,15 @@
 #include "Path/TDPathFollowComponent.h"
 
 #include "Characters/TDCharacterBase.h"
+#include "Net/UnrealNetwork.h"
 #include "Path/TDPathSpline.h"
 
 UTDPathFollowComponent::UTDPathFollowComponent()
 {
 	PrimaryComponentTick.bCanEverTick = true;
+
+	// 距离要靠组件自己复制出去（ActorComponent 默认不复制）
+	SetIsReplicatedByDefault(true);
 }
 
 void UTDPathFollowComponent::BeginPlay()
@@ -13,15 +17,29 @@ void UTDPathFollowComponent::BeginPlay()
 	Super::BeginPlay();
 
 	ResolvePath();
-	TraveledDistance = StartDistance;
 
 	if (const AActor* Owner = GetOwner())
 	{
 		CachedHeightOffset = HeightOffset + (bAutoHeightFromOwner ? Owner->GetSimpleCollisionHalfHeight() : 0.f);
 	}
 
+	// 只有服务器从 StartDistance 起步；客户端等复制值，晚了也无所谓，下一帧就插过去
+	if (GetOwner() && GetOwner()->HasAuthority())
+	{
+		TraveledDistance = StartDistance;
+	}
+
+	ClientDistance = TraveledDistance;
+
 	// 出生点常常只是粗略位置，第一帧就吸到路径上，免得看到怪先横着飘一下
-	ApplyTransform(0.f, true);
+	ApplyTransform(0.f, true, ClientDistance);
+}
+
+void UTDPathFollowComponent::GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME(UTDPathFollowComponent, TraveledDistance);
 }
 
 void UTDPathFollowComponent::TickComponent(
@@ -29,27 +47,20 @@ void UTDPathFollowComponent::TickComponent(
 {
 	Super::TickComponent(DeltaTime, TickType, ThisTickFunction);
 
-	if (bFinished || !Path)
+	if (!Path || !GetOwner())
 	{
 		return;
 	}
 
-	const float Length = Path->GetPathLength();
-	if (Length <= KINDA_SMALL_NUMBER)
+	// 推进只在服务器跑：两端各算一份的话，减速 / 掉帧都会让两台机器越走越偏
+	if (GetOwner()->HasAuthority())
 	{
-		return;
+		AdvanceOnServer(DeltaTime);
 	}
-
-	TraveledDistance += ResolveSpeed() * DeltaTime;
-	if (TraveledDistance >= Length)
+	else
 	{
-		TraveledDistance = Length;
-		ApplyTransform(DeltaTime, false);
-		Finish();
-		return;
+		InterpolateOnClient(DeltaTime);
 	}
-
-	ApplyTransform(DeltaTime, false);
 }
 
 /**********************************************************************/
@@ -79,7 +90,43 @@ void UTDPathFollowComponent::ResolvePath()
 	}
 }
 
-void UTDPathFollowComponent::ApplyTransform(float DeltaTime, bool bInstantRotation)
+void UTDPathFollowComponent::AdvanceOnServer(float DeltaTime)
+{
+	if (bFinished)
+	{
+		return;
+	}
+
+	const float TotalPathLength = Path->GetPathLength();
+	if (TotalPathLength <= KINDA_SMALL_NUMBER)
+	{
+		return;
+	}
+
+	TraveledDistance += ResolveSpeed() * DeltaTime;
+	if (TraveledDistance >= TotalPathLength)
+	{
+		TraveledDistance = TotalPathLength;
+		ApplyTransform(0.f, false, TraveledDistance);
+		Finish();
+		return;
+	}
+
+	ApplyTransform(DeltaTime, false, TraveledDistance);
+}
+
+void UTDPathFollowComponent::InterpolateOnClient(float DeltaTime)
+{
+	// 复制值是一跳一跳到的：用略高于移动速度的追赶速度把它抹平，既不瞬移也不会永远落后一截
+	const float Gap = TraveledDistance - ClientDistance;
+	const float MaxStep = FMath::Max(ResolveSpeed(), FallbackSpeed) * 1.5f * DeltaTime;
+
+	ClientDistance = FMath::Abs(Gap) <= MaxStep ? TraveledDistance : ClientDistance + FMath::Sign(Gap) * MaxStep;
+
+	ApplyTransform(DeltaTime, false, ClientDistance);
+}
+
+void UTDPathFollowComponent::ApplyTransform(float DeltaTime, bool bInstantRotation, float Distance)
 {
 	AActor* Owner = GetOwner();
 	if (!Owner || !Path)
@@ -87,15 +134,15 @@ void UTDPathFollowComponent::ApplyTransform(float DeltaTime, bool bInstantRotati
 		return;
 	}
 
-	const FVector Location = Path->GetLocationAtDistance(TraveledDistance) + FVector(0.f, 0.f, CachedHeightOffset);
+	const FVector Location = Path->GetLocationAtDistance(Distance) + FVector(0.f, 0.f, CachedHeightOffset);
 	// 不扫掠：怪之间的胶囊挡不挡都不该让它卡在半路，塔也没有碰撞
 	Owner->SetActorLocation(Location, false, nullptr, ETeleportType::TeleportPhysics);
 
 	// 只取 yaw：样条在上下坡时会带俯仰，怪不该跟着前后翻
-	const FRotator Desired(0.f, Path->GetRotationAtDistance(TraveledDistance).Yaw, 0.f);
+	const FRotator Desired(0.f, Path->GetRotationAtDistance(Distance).Yaw, 0.f);
 	const FRotator NewRotation = bInstantRotation
 		? Desired
-		: FMath::RInterpTo(Owner->GetActorRotation(), Desired, DeltaTime, TurnSpeed);
+		: FMath::RInterpTo(Owner->GetActorRotation(), Desired, DeltaTime, ResolveTurnSpeed());
 
 	Owner->SetActorRotation(NewRotation, ETeleportType::TeleportPhysics);
 }
@@ -110,6 +157,22 @@ float UTDPathFollowComponent::ResolveSpeed() const
 	}
 
 	return FallbackSpeed;
+}
+
+float UTDPathFollowComponent::ResolveTurnSpeed() const
+{
+	// 转头速度也归属性集（不同怪可以配不同转身）；0 在塔防里只会是「表没填」，
+	// 不像 MoveSpeed 那样有「被冻住停住」的含义，所以这里用兜底值，免得怪直着走过去不转身
+	if (const ATDCharacterBase* Character = Cast<ATDCharacterBase>(GetOwner()))
+	{
+		const float AttributeTurnSpeed = Character->GetTurnSpeed();
+		if (AttributeTurnSpeed > KINDA_SMALL_NUMBER)
+		{
+			return AttributeTurnSpeed;
+		}
+	}
+
+	return FallbackTurnSpeed;
 }
 
 void UTDPathFollowComponent::Finish()

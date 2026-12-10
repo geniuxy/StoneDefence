@@ -10,7 +10,8 @@ class ATDPathSpline;
 DECLARE_MULTICAST_DELEGATE(FOnTDPathFinished);
 
 /**
- * 沿 ATDPathSpline 推进：自己累计走过的距离，按距离取世界位置和朝向。
+ * 沿 ATDPathSpline 推进：累计走过的距离，按距离取世界位置和朝向。
+ * 距离只在服务器推进并复制，客户端拿它做插值自己摆位置 —— 不复制 Transform，30Hz 的瞬移没法看。
  * 速度只认属主属性集里的 MoveSpeed（减速 GE 改完下一帧就生效），不碰 CharacterMovement 的 Velocity，
  * 也不吃重力 —— 路径高度已经把地形算进去了。
  */
@@ -26,6 +27,7 @@ public:
 	virtual void TickComponent(
 		float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction
 	) override;
+	virtual void GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const override;
 
 	/**********************************************************************/
 	/*                           Path Progress                            */
@@ -47,11 +49,20 @@ protected:
 	/** 没手填就从世界里找第一条路径 */
 	void ResolvePath();
 
-	/** 按当前距离把属主摆到路径上：Z 是「路面 + 胶囊半高」 */
-	void ApplyTransform(float DeltaTime, bool bInstantRotation);
+	/** 服务器每帧推进距离，到终点广播并停 */
+	void AdvanceOnServer(float DeltaTime);
+
+	/** 客户端每帧把显示距离追向复制值，再摆位置 */
+	void InterpolateOnClient(float DeltaTime);
+
+	/** 按 Distance 把属主摆到路径上：Z 是「路面 + 胶囊半高」 */
+	void ApplyTransform(float DeltaTime, bool bInstantRotation, float Distance);
 
 	/** 属性是唯一速度来源；取不到属性时退回 FallbackSpeed */
 	float ResolveSpeed() const;
+
+	/** 转头速度也走属性集（和塔同一个来源）；表里没填就是 0，退回兜底值免得怪完全不转 */
+	float ResolveTurnSpeed() const;
 
 	void Finish();
 
@@ -79,16 +90,20 @@ protected:
 	UPROPERTY(EditAnywhere, Category = "TD|Path")
 	float HeightOffset = 0.f;
 
-	/** 转头速度（度/秒） */
+	/** 转头速度的兜底值（度/秒）：属性集的 TurnSpeed 为 0 时才用 */
 	UPROPERTY(EditAnywhere, Category = "TD|Path", meta = (ClampMin = "0.0"))
-	float TurnSpeed = 540.f;
+	float FallbackTurnSpeed = 540.f;
 
 	/**********************************************************************/
 	/*                           Runtime State                            */
 	/**********************************************************************/
 private:
-	/** 已走过的路径距离（cm） */
+	/** 已走过的路径距离（cm）：只有服务器推进它，客户端拿到的是复制值 */
+	UPROPERTY(Replicated)
 	float TraveledDistance = 0.f;
+
+	/** 客户端显示用的距离：追着 TraveledDistance 跑，两者之差就是插值余量 */
+	float ClientDistance = 0.f;
 
 	/** BeginPlay 里算好的抬高量：胶囊半高 + HeightOffset */
 	float CachedHeightOffset = 0.f;

@@ -372,7 +372,7 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
   ⚠ 由此得出一条硬约定：**塔的网格必须配在塔类（蓝图）上**，配到关卡实例上的话，联机时客户端看到的就是隐形塔。
 - 客户端格位占用没有单独复制：靠引擎「初始属性先于 BeginPlay」的保证，客户端塔自己 `RegisterOccupation()`
   + 首次 Tick `SnapToCell`。真出问题再改 `ReplicatedUsing = OnRep_PlacementCell`。
-- ✋ 第 1 步还没收尾的：敌人仍由数字键 `4` 在客户端本地 Spawn（第 3 步）、赏金归属塔的 owner（第 4 步）。
+- ✋ 第 1 步还没收尾的：赏金归属塔的 owner（第 4 步）。敌人只在服务器 Spawn 已在第 3 步做掉。
 
 ### 12.10 联机第 2 步：基地血搬 GameState（12.10 做）
 
@@ -387,6 +387,19 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 - ⚠ `HandlePathFinished` 里的早退要小心：`if (!HasAuthority()) return;` 是对的（客户端也会 tick 路径跟随、会走到终点），
   但「拿不到 GameState 就 return」会让怪**既不销毁也不通知波次** → 波次永远清不了场，还不报错。
   只让扣血那句做判空，销毁/通知照跑。
+
+### 12.10 联机第 3 步：敌人只在服务器 Spawn + 路径推进收口（12.10 做）
+
+- ✅ 调试刷怪改走 `ServerSpawnDebugEnemy`（控制器上的 Server RPC），敌人只在服务器 Spawn。
+- ✅ 推进只在服务器：`UTDPathFollowComponent` 的 `TraveledDistance` 改成 `Replicated`（组件 `SetIsReplicatedByDefault(true)`）；
+  服务器 `AdvanceOnServer()` 推进距离并在到终点时 `Finish()`，客户端 `InterpolateOnClient()` 把显示距离追向复制值
+  （追赶速度 = `max(MoveSpeed, FallbackSpeed) × 1.5`），再按这个距离摆位置。
+- ✅ 敌人 `SetReplicatingMovement(false)` + `NetUpdateFrequency = 30`：**位置只有一个来源**，
+  不让 CMC / 引擎再把 Transform 复制一遍跟你抢（`AActor::ReplicatedMovement` 受 `IsReplicatingMovement()` 控制）。
+- ✅ `HandlePathFinished` 回到「只在服务器」：客户端不再本地 `Destroy()`、也不再通知波次，基地血自然只扣一次。
+- ⚠ 客户端第一帧的位置靠 `BeginPlay` 里 `ApplyTransform(0, true, ClientDistance)` 吸到路径上，
+  **不依赖出生 Transform 复制**（`bReplicateMovement = false` 之后本来也不保证）。
+- 想调手感只有三处：`InterpolateOnClient` 的 1.5 倍追赶、`NetUpdateFrequency`、以及服务器自己的 `MoveSpeed`。
 
 ### 12.10 追加要求：要能联机（12.09 记，12.10 定口径）
 
