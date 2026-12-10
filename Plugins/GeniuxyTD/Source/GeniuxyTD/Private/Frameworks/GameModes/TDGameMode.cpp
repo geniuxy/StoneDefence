@@ -2,6 +2,7 @@
 
 #include "Camera/TDCameraPawn.h"
 #include "Controllers/TDPlayerControllerBase.h"
+#include "Frameworks/GameStates/TDGameStateBase.h"
 #include "Frameworks/PlayerStates/TDPlayerStateBase.h"
 #include "GameFramework/PlayerController.h"
 #include "Utils/GeDebugHelper.h"
@@ -10,16 +11,17 @@ ATDGameMode::ATDGameMode()
 {
 	PlayerControllerClass = ATDPlayerControllerBase::StaticClass();
 	PlayerStateClass = ATDPlayerStateBase::StaticClass();
+	GameStateClass = ATDGameStateBase::StaticClass();
 	DefaultPawnClass = ATDCameraPawn::StaticClass();
 }
 
-void ATDGameMode::PostLogin(APlayerController* NewPlayer)
+void ATDGameMode::BeginPlay()
 {
-	Super::PostLogin(NewPlayer);
+	Super::BeginPlay();
 
-	if (ATDPlayerStateBase* TDPlayerState = NewPlayer ? NewPlayer->GetPlayerState<ATDPlayerStateBase>() : nullptr)
+	if (ATDGameStateBase* TDGameState = GetGameState<ATDGameStateBase>())
 	{
-		TDPlayerState->OnBaseHealthChanged.AddUObject(this, &ATDGameMode::HandleBaseHealthChanged);
+		TDGameState->OnBaseHealthChanged.AddUObject(this, &ThisClass::HandleBaseHealthChanged);
 	}
 }
 

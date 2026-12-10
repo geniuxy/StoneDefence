@@ -103,6 +103,13 @@ private:
 	/** 数字键 5：直接扣基地血，验判负流程（刷满 20 只怪走完太慢） */
 	void HandleDebugDamageBase();
 
+	/**
+	 * 扣基地血必须由这个控制器转一手：GameState 没有 owning connection，
+	 * 客户端直接对它发 Server RPC 会被丢掉（LogNet: No owning connection）。
+	 */
+	UFUNCTION(Server, Reliable)
+	void ServerDebugDamageBase();
+
 protected:
 	/** 调试刷怪用的敌人类；留空就直接 Spawn C++ 的 ATDEnemyBase */
 	UPROPERTY(EditDefaultsOnly, Category = "TD|Debug")

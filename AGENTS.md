@@ -119,8 +119,9 @@
 单机单局里玩家就是裁判，这条**不是为了防作弊**，是为了把「加校验 / 换成 RPC」收口到一个点：
 以后加排行榜或转联机，玩法代码不用动。
 
-- 一局内的共享状态只允许有**一个**权威所有者：金币与基地血 → `ATDPlayerStateBase`，
-  格子占用与可建判定 → `ATDGridVolume`，波次推进与存活计数 → `UTDWaveSubsystem`。
+- 一局内的共享状态只允许有**一个**权威所有者：**金币 → `ATDPlayerStateBase`（每人一份自己的钱）**，
+  **基地血 → `ATDGameStateBase`（这一局共享一份）**，格子占用与可建判定 → `ATDGridVolume`，
+  波次推进与存活计数 → `UTDWaveSubsystem`。
   其他代码只经它们的方法读写，不准自己缓存副本、不准直接改字段。
 - 金币就是 `ATDPlayerStateBase` 上的普通 `int32`，**不要用 `GeAttributeSetBase::Gold`**：
   那个属性是给玩家本体带 ASC 的项目用的，塔防的玩家不挂 ASC，用属性反而要白背一整套 ActorInfo 初始化。
@@ -130,18 +131,32 @@
   加了才需要 `Category`，否则 `Category` 也是噪音。
 - **金币 / 基地血只在服务器改**：`Gold` / `BaseHealth` 是 `ReplicatedUsing`，客户端用到的是复制下来的值；
   改它们只有这几个入口，全是 `UFUNCTION(Server, Reliable)`：
-  `ServerResetGold` / `ServerAddGold` / `ServerTrySpendGold` / `ServerResetBaseHealth` / `ServerApplyBaseDamage`。
+  金币在 `ATDPlayerStateBase` 上（`ServerResetGold` / `ServerAddGold` / `ServerTrySpendGold`），
+  基地血在 `ATDGameStateBase` 上（`ServerResetBaseHealth` / `ServerApplyBaseDamage`）。
   RPC 在服务器上被调用会**直接本地执行**，所以服务器代码也直接调这几个，不需要再加同名的本地 wrapper。
   扣钱那条没有返回值（RPC 传不回来）：调用方先用 `CanAfford` 本地预判给即时反馈，**真正扣不扣由服务器再判**。
   唯一的例外是 `BeginPlay` 里的初始化：`if (HasAuthority())` 直接调，**不要靠 RPC**（客户端那份 PlayerState
   在 BeginPlay 时连接还没就绪，发 Server RPC 白发一遍）。
   `Set*` 是唯一写入口、只在服务器调用；客户端的变化由 `OnRep_*` 广播给 HUD，**不要在 OnRep 里回写**（会触发复制循环）。
 - **判负只在服务器**：`ATDGameMode` 在客户端不存在，基地血归零的判定放在 GameMode 里天然就是服务器权威。
-- 经济口径（12.10 定）：**金币是每个玩家自己的**，就留在各自 `ATDPlayerStateBase`，不搬 GameState；
-  **基地血是这一局共享的**，要挪到 **GameState**（团队一份）。在搬走之前基地血仍挂在玩家 0 那份
-  PlayerState 上，别当已有能力用。见计划表 12.10 的「联机要求」。
+  绑定放在 **`ATDGameMode::BeginPlay`**（`GetGameState<ATDGameStateBase>()` 那时一定有了），
+  **不要放 `PostLogin`** —— 那个位置的唯一理由是「PlayerState 到登录才有」，GameState 在 `InitGameState` 阶段就建好了。
+- 经济口径（12.10 定，已落地）：**金币是每个玩家自己的**，留在各自 `ATDPlayerStateBase`，不搬 GameState；
+  **基地血是这一局共享的**，在 `ATDGameStateBase`（`ATDGameMode` 构造里 `GameStateClass` 指过去）。
+  见计划表 12.10 的「联机要求」。
 - **赏金按击杀者归属**：击杀者是塔，所以塔要记住自己是谁造的（`OwnerPlayerState`），
   敌人 `OnDeath(Killer)` 顺着 Killer 找到塔再找到玩家；**不要再取 `GetPlayerState(0)`**。
+- **Server RPC 只能发给「Owner 链能走到本机自己那个 PlayerController」的 actor**：
+  `AActor::GetNetConnection()` 就是 `Owner ? Owner->GetNetConnection() : nullptr`（`APawn` 看 `Controller`），
+  链头 `APlayerController` 只有在**自己这台机器上**才有 `Player`/`NetConnection`，别人的 PC 是空的。
+  所以 `GameState`（从不 SetOwner）、`ATDGridVolume`（关卡 actor）、服务器 Spawn 的敌人（没传 Owner、也没被 possess）
+  都没法被客户端当 RPC 目标——调用会被 `UNetDriver::ProcessRemoteFunction` 丢掉并刷
+  `LogNet: No owning connection for actor ...`（不崩，但请求石沉大海）。
+  **塔是个例外**：`SpawnTowerOnServer` 把控制器当 Owner 传了，所以只有**造它的那个玩家**能对它发 Server RPC
+  （升级/出售这类接口可以直接挂在塔上，顺带就是归属校验）。
+  客户端要让服务器改共享状态（扣基地血、开波、买卡）一律经自己的 `PlayerController` 转一手：
+  `ServerXxx()` 加在控制器上，实现里再去调 GameState / 网格 / 波次子系统。
+  客户端本地 Spawn 的对象（Ghost）服务器上根本不存在，**不能挂任何 RPC**；`Client` RPC 同理只能挂在那个人拥有的 actor 上。
 - 放置塔必须是「先校验 → 再扣钱 → 再落格」的顺序，任一步失败整体回滚；禁止「先生成塔再补扣钱」。
 - 金币、击杀、波次计数这类一次性事件只在**最靠近源头**的那一处结算一次（敌人自己的死亡流程里），
   塔 / 投射物 / 波次都不要再加一遍 —— 重复结算是最常见的漏洞。

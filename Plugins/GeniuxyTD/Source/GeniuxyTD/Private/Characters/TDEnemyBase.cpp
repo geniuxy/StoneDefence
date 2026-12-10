@@ -2,6 +2,7 @@
 
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Frameworks/GameStates/TDGameStateBase.h"
 #include "Frameworks/PlayerStates/TDPlayerStateBase.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Kismet/GameplayStatics.h"
@@ -79,10 +80,13 @@ void ATDEnemyBase::NotifyWaveRemoved()
 
 void ATDEnemyBase::HandlePathFinished()
 {
-	// 基地血归 PlayerState（权威边界），怪只负责发起这一下
-	if (ATDPlayerStateBase* TDPlayerState = GetTDPlayerState())
+	// 路径推进两端都 tick，客户端也会走到这儿：扣血只能在服务器发一次
+	if (HasAuthority())
 	{
-		TDPlayerState->ServerApplyBaseDamage(BaseDamage);
+		if (ATDGameStateBase* TDGameState = GetWorld() ? GetWorld()->GetGameState<ATDGameStateBase>() : nullptr)
+		{
+			TDGameState->ServerApplyBaseDamage(BaseDamage);
+		}
 	}
 
 	Debug::Print(FString::Printf(TEXT("[Enemy] 到达终点，基地 -%d"), BaseDamage),

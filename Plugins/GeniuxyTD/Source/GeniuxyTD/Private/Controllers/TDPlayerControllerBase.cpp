@@ -9,6 +9,7 @@
 #include "EngineUtils.h"
 #include "Framework/Application/SlateApplication.h"
 #include "Frameworks/GameModes/TDGameMode.h"
+#include "Frameworks/GameStates/TDGameStateBase.h"
 #include "Frameworks/PlayerStates/TDPlayerStateBase.h"
 #include "Grid/TDGridVolume.h"
 #include "InputCoreTypes.h"
@@ -464,9 +465,14 @@ void ATDPlayerControllerBase::HandleDebugSpawnEnemy()
 
 void ATDPlayerControllerBase::HandleDebugDamageBase()
 {
-	// Server RPC：客户端按 5 也能真的扣到服务器那份，客户端本地不会先改
-	if (ATDPlayerStateBase* TDPlayerState = GetTDPlayerState())
+	// GameState 没有 owning connection，客户端不能直接对它发 Server RPC，所以让控制器转一手
+	ServerDebugDamageBase();
+}
+
+void ATDPlayerControllerBase::ServerDebugDamageBase_Implementation()
+{
+	if (ATDGameStateBase* TDGameState = GetWorld() ? GetWorld()->GetGameState<ATDGameStateBase>() : nullptr)
 	{
-		TDPlayerState->ServerApplyBaseDamage(DebugBaseDamageAmount);
+		TDGameState->ServerApplyBaseDamage(DebugBaseDamageAmount);
 	}
 }

@@ -20,7 +20,6 @@ void ATDPlayerStateBase::BeginPlay()
 	if (HasAuthority())
 	{
 		ServerResetGold();
-		ServerResetBaseHealth();
 	}
 }
 
@@ -29,7 +28,6 @@ void ATDPlayerStateBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
 	DOREPLIFETIME(ATDPlayerStateBase, Gold);
-	DOREPLIFETIME(ATDPlayerStateBase, BaseHealth);
 }
 
 /**********************************************************************/
@@ -87,43 +85,4 @@ void ATDPlayerStateBase::OnRep_Gold()
 {
 	// 客户端收到复制值：只广播给 HUD，不再回写（回写会触发复制循环）
 	OnGoldChanged.Broadcast(Gold);
-}
-
-/**********************************************************************/
-/*                            Base Health                             */
-/**********************************************************************/
-
-void ATDPlayerStateBase::ServerResetBaseHealth_Implementation()
-{
-	SetBaseHealth(MaxBaseHealth);
-}
-
-void ATDPlayerStateBase::ServerApplyBaseDamage_Implementation(int32 Amount)
-{
-	// 负数当"治疗"用会让调用方算错，直接拒
-	if (Amount <= 0)
-	{
-		return;
-	}
-
-	SetBaseHealth(BaseHealth - Amount);
-}
-
-void ATDPlayerStateBase::SetBaseHealth(int32 InBaseHealth)
-{
-	const int32 NewBaseHealth = FMath::Clamp(InBaseHealth, 0, MaxBaseHealth);
-	if (NewBaseHealth == BaseHealth)
-	{
-		return;
-	}
-
-	BaseHealth = NewBaseHealth;
-	OnBaseHealthChanged.Broadcast(BaseHealth);
-	Debug::Print(FString::Printf(TEXT("[Base] 基地血 %d / %d"), BaseHealth, MaxBaseHealth),
-		TEXT("TD.BaseHealth"), 5.f, FColor::Red);
-}
-
-void ATDPlayerStateBase::OnRep_BaseHealth()
-{
-	OnBaseHealthChanged.Broadcast(BaseHealth);
 }

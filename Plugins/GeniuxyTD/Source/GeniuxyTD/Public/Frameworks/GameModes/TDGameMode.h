@@ -19,15 +19,16 @@ class GENIUXYTD_API ATDGameMode : public AGeGameModeBase
 public:
 	ATDGameMode();
 
-	/** PlayerState 要到登录后才有，绑定基地血委托只能放这里，不能放 BeginPlay */
-	virtual void PostLogin(APlayerController* NewPlayer) override;
-
-	/** 基地被打空后为 true：调试刷怪、后续波次出兵都要先看它 */
-	bool IsGameOver() const { return bGameOver; }
+protected:
+	virtual void BeginPlay() override;
 
 	/**********************************************************************/
 	/*                            Base Health                             */
 	/**********************************************************************/
+public:
+	/** 基地被打空后为 true：调试刷怪、后续波次出兵都要先看它 */
+	bool IsGameOver() const { return bGameOver; }
+
 private:
 	void HandleBaseHealthChanged(int32 NewBaseHealth);
 

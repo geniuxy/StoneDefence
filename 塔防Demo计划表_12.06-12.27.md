@@ -372,8 +372,21 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
   ⚠ 由此得出一条硬约定：**塔的网格必须配在塔类（蓝图）上**，配到关卡实例上的话，联机时客户端看到的就是隐形塔。
 - 客户端格位占用没有单独复制：靠引擎「初始属性先于 BeginPlay」的保证，客户端塔自己 `RegisterOccupation()`
   + 首次 Tick `SnapToCell`。真出问题再改 `ReplicatedUsing = OnRep_PlacementCell`。
-- ✋ 第 1 步还没收尾的：敌人仍由数字键 `4` 在客户端本地 Spawn（第 3 步）、基地血搬 GameState（第 2 步）、
-  赏金归属塔的 owner（第 4 步）。
+- ✋ 第 1 步还没收尾的：敌人仍由数字键 `4` 在客户端本地 Spawn（第 3 步）、赏金归属塔的 owner（第 4 步）。
+
+### 12.10 联机第 2 步：基地血搬 GameState（12.10 做）
+
+- ✅ 新建 `AGeGameStateBase : AGameState`（GeniuxyCommon，公共根）+ `ATDGameStateBase`（带基地血）；
+  `ATDGameMode` 构造里 `GameStateClass = ATDGameStateBase::StaticClass()`。
+  ⚠ 必须派生 `AGameState`：`AGeGameModeBase` 是 `AGameMode`，和 `AGameStateBase` 混用引擎会直接报不兼容。
+- ✅ 基地血搬到 `ATDGameStateBase`（`ServerResetBaseHealth` / `ServerApplyBaseDamage` / `OnBaseHealthChanged`），
+  `ATDPlayerStateBase` 只留金币。
+- ✅ 判负的委托改到 `ATDGameMode::BeginPlay` 里绑 `GetGameState<ATDGameStateBase>()->OnBaseHealthChanged`，
+  `PostLogin` 覆盖删掉 —— GameState 在 `InitGameState` 阶段就建好了，比任何登录都早。
+- ✅ 调用点已全部改到 GameState：`ATDEnemyBase::HandlePathFinished`、原来的调试键 `5`（已整段删除）。
+- ⚠ `HandlePathFinished` 里的早退要小心：`if (!HasAuthority()) return;` 是对的（客户端也会 tick 路径跟随、会走到终点），
+  但「拿不到 GameState 就 return」会让怪**既不销毁也不通知波次** → 波次永远清不了场，还不报错。
+  只让扣血那句做判空，销毁/通知照跑。
 
 ### 12.10 追加要求：要能联机（12.09 记，12.10 定口径）
 
