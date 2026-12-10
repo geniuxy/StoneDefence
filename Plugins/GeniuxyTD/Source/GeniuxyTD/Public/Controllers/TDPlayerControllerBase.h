@@ -34,16 +34,24 @@ public:
 	/*                           Placement Flow                           */
 	/**********************************************************************/
 public:
-	/**
-	 * 进放置模式：光标跟到哪一格，Ghost 就跟到哪，绿 = 可建、红 = 不可建。
-	 * VisualTemplate 用来把装配抄给 Ghost —— 塔的网格配在关卡实例上（类默认值是空的）时必须给，
-	 * 否则 Ghost 是隐形的。
-	 */
-	bool StartTowerPlacement(TSubclassOf<ATDTowerBase> TowerClass, const ATDTowerBase* VisualTemplate = nullptr);
+	/** 进放置模式：光标跟到哪一格，Ghost 就跟到哪，绿 = 可建、红 = 不可建 */
+	bool StartTowerPlacement(TSubclassOf<ATDTowerBase> TowerClass);
 
 	void CancelTowerPlacement();
 
 	bool IsPlacingTower() const { return GhostTower != nullptr; }
+
+protected:
+	/**
+	 * 客户端点确认后唯一要做的事：把「塔类 + 格子」交给服务器。
+	 * 校验 / 扣钱 / 生成全在服务器，客户端等塔复制回来；服务器上调用会直接本地执行。
+	 */
+	UFUNCTION(Server, Reliable)
+	void ServerRequestPlaceTower(TSubclassOf<ATDTowerBase> TowerClass, FIntPoint Cell);
+
+private:
+	/** 服务器侧真正落塔：生成 → 落格 → 占格；失败返回 nullptr，调用方别扣钱 */
+	ATDTowerBase* SpawnTowerOnServer(TSubclassOf<ATDTowerBase> TowerClass, const FIntPoint& Cell);
 
 	/**********************************************************************/
 	/*                            Input & Tick                            */
@@ -68,9 +76,6 @@ private:
 private:
 	ATDGridVolume* ResolveGrid();
 	ATDPlayerStateBase* GetTDPlayerState() const;
-
-	/** 关卡里已经摆好的一座真塔（拿来当调试放置的类和装配模板） */
-	ATDTowerBase* FindPlacedTower() const;
 
 	/**********************************************************************/
 	/*                          Placement Rules                           */

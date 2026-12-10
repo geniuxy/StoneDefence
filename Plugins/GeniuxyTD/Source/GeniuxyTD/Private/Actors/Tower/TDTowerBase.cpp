@@ -8,10 +8,12 @@
 #include "Components/StaticMeshComponent.h"
 #include "Data/PA_AbilitySystemGenerics_TD_Tower.h"
 #include "DrawDebugHelpers.h"
+#include "Engine/DataTable.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Grid/TDGridVolume.h"
 #include "Materials/MaterialInterface.h"
+#include "Net/UnrealNetwork.h"
 #include "Tags/TDTags.h"
 #include "Utils/GeDamageHelper.h"
 #include "Utils/GeDebugHelper.h"
@@ -62,6 +64,7 @@ namespace
 ATDTowerBase::ATDTowerBase()
 {
 	PrimaryActorTick.bCanEverTick = true;
+	bReplicates = true;
 
 	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
 	SetRootComponent(Root);
@@ -110,9 +113,10 @@ void ATDTowerBase::BeginPlay()
 		}
 	}
 
+	// 网格 / 待机动画都不在复制范围内，靠的是塔类默认值（蓝图里配好的），客户端也在类上拿得到
 	StartIdleAnimation();
 
-	// 手工摆进关卡的塔也要占格；Ghost 不占，等确认落塔时控制器再调 RegisterOccupation
+	// 手工摆进关卡的塔也要占格。客户端靠这条从「复制来的格位」自己重建占用，所以别加 HasAuthority 判断
 	RegisterOccupation();
 
 	// 高台要在自己的 BeginPlay 里才登记进网格，此刻 GetSurfaceZ 还拿不到台面高度，第一次 Tick 再吸一次
@@ -165,6 +169,13 @@ void ATDTowerBase::Tick(float DeltaSeconds)
 
 	FaceTarget(DeltaSeconds);
 	TryFire(DeltaSeconds);
+}
+
+void ATDTowerBase::GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME(ATDTowerBase, PlacementCell);
 }
 
 /**********************************************************************/
@@ -254,30 +265,6 @@ void ATDTowerBase::SetGhostMaterial(UMaterialInterface* InMaterial)
 {
 	ApplyToMesh(BodyMesh, SavedBodyMaterials, InMaterial);
 	ApplyToMesh(WeaponMesh, SavedWeaponMaterials, InMaterial);
-}
-
-void ATDTowerBase::CopyVisualAssemblyFrom(const ATDTowerBase* Source)
-{
-	if (!Source)
-	{
-		return;
-	}
-
-	if (BodyMesh && Source->BodyMesh)
-	{
-		BodyMesh->SetSkeletalMeshAsset(Source->BodyMesh->GetSkeletalMeshAsset());
-		// 网格朝向（Mannequin 的 -90）可能被实例改过，连相对变换一起抄
-		BodyMesh->SetRelativeTransform(Source->BodyMesh->GetRelativeTransform());
-	}
-
-	if (WeaponMesh && Source->WeaponMesh)
-	{
-		WeaponMesh->SetStaticMesh(Source->WeaponMesh->GetStaticMesh());
-	}
-
-	IdleAnimation = Source->IdleAnimation;
-
-	// 这里不播动画：BeginPlay 里会播，现在还在 FinishSpawning 之前，组件没注册
 }
 
 /**********************************************************************/
@@ -406,10 +393,30 @@ void ATDTowerBase::TryFire(float DeltaSeconds)
 /*                            Data Access                             */
 /**********************************************************************/
 
-int32 ATDTowerBase::GetCost() const
+int32 ATDTowerBase::GetCostOfClass() const
 {
-	// 造价暂时借属性集里的 Gold：塔不产出金币，这一项就是纯造价
-	return AttributeSet ? FMath::RoundToInt(AttributeSet->GetGold()) : 0;
+	// 读表而不是读 ASC：客户端的属性要等 ServerSideInit 在服务器跑完再复制过来，之前读恒为 0
+	const UPA_AbilitySystemGenerics_TD_Tower* Generics = GetDefault<UPA_AbilitySystemGenerics_TD_Tower>();
+	const UDataTable* Table = Generics ? Generics->GetBaseStatDataTable() : nullptr;
+	if (!Table)
+	{
+		return 0;
+	}
+
+	// 按 GetClass() 而不是 StaticClass()：表里的行填的是蓝图类，拿父类去比永远是 0
+	const UClass* TowerClass = GetClass();
+
+	for (const TPair<FName, uint8*>& DataPair : Table->GetRowMap())
+	{
+		// 暴力cast，不做检查，「我知道这段内存是什么，别拦我」
+		const FBaseStats* Row = reinterpret_cast<const FBaseStats*>(DataPair.Value);
+		if (Row && Row->ActorClass == TowerClass)
+		{
+			return FMath::RoundToInt(Row->BaseGold);
+		}
+	}
+
+	return 0;
 }
 
 float ATDTowerBase::GetAttackRange() const

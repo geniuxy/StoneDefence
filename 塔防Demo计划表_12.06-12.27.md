@@ -195,7 +195,7 @@
 | `ATDPathDebugWalker` | 调试靶子（`Actors/Debug/`）：60cm 方块沿样条匀速走，`bLoop` 用取余回起点（不清零，避免高速时往回跳）；自带一个只装 loose tag 的 ASC，`BeginPlay` 打 `TD.Enemy`；`Path` 留空自动找关卡第一条样条 |
 | `TDTags` / `TDTagHelper` | 塔防独有 Tag（根 `TD.*`，现在只有 `TD_Enemy`）+ 读 Tag 收口 `HasTag` / `AddLooseTag`，取 ASC 走 `UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent` |
 | `ATDPlayerStateBase` 的金币 | 一局内金币的权威所有者：`StartingGold` / `AddGold` / `TrySpendGold` / `CanAfford` + `OnGoldChanged` 委托（HUD 绑它，不轮询）。**普通 `int32`，不用 `GeAttributeSetBase::Gold`**；唯一写入口 `SetGold` 夹非负、变化了才广播。12.08 的「钱不够」直接读它 |
-| `ATDPlayerControllerBase` 的放置流程 | `StartTowerPlacement()` → `SpawnActorDeferred` 生成 Ghost（`FinishSpawning` 前就 `SetGhostMode(true)`，否则落地即占格）；`PlayerTick` 跟光标格 + 红绿材质 `MI_BuildGhost_Valid/Invalid`；左键「校验 → `TrySpendGold` → `RegisterOccupation()` → Ghost 转真身」；右键/Esc 取消。数字键 `1/2/3` 是临时入口，12.15 换成卡牌 |
+| `ATDPlayerControllerBase` 的放置流程 | `StartTowerPlacement()` → `SpawnActorDeferred` 生成 Ghost（`FinishSpawning` 前就 `SetGhostMode(true)`，否则落地即占格）；`PlayerTick` 跟光标格 + 红绿材质 `MI_BuildGhost_Valid/Invalid`；左键「校验 → `TrySpendGold` → `RegisterOccupation()` → Ghost 转真身」；右键/Esc 取消。数字键 `1/2/3` 是临时入口，12.15 换成卡牌。**12.10 联机化后改成服务器 Spawn，见下面的「联机第 1 步」** |
 | TDMap 灰盒 | 模板地板 + 27 块路砖（`Graybox/Road`）+ 4 个台子（`Graybox/Platforms`，200×200×60） |
 | `ATDCharacterBase` 的 GAS | 挂 `UGeAbilitySystemComponent` + `UGeAttributeSetBase`；`BeginPlay` 里 `InitAbilityActorInfo(this, this)` 后调虚函数 `InitializeAttributes()`。取 ASC 统一走 `UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent`（内部先 Cast `IAbilitySystemInterface`，拿不到再 `FindComponentByClass` 兜底），所以**不实现 `IAbilitySystemInterface`**。**不走 `ServerSideInit`**：那条要配 PA 数据资产 |
 | `UTDPathFollowComponent` | 自己累计走过的距离，按距离取 `ATDPathSpline` 的位置/朝向摆属主；速度只读属主的 `MoveSpeed` 属性（减速 GE 下一帧就生效）；Z 自动抬半个胶囊高；到终点广播 `OnPathFinished` |
@@ -342,32 +342,64 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 - `TrySpendGold` 没有返回值可用（RPC 传不回来）：放置流程先用 `CanAfford` 本地预判，**真正扣不扣由服务器再判**。
 - `BeginPlay` 里 `if (HasAuthority())` 直接调 `ServerReset*`，不走 RPC（客户端那份此时连接还没就绪）。
 
-⚠ 还没解决：金币 / 基地血仍挂在**每个 PlayerState** 上（两人各一份），现在实际生效的是玩家 0（主机）那份。
-两人合作要挪到 **GameState**（团队钱包），就是下面「联机要求」里标出来的那个架构点。
+⚠ 口径已定（12.10）：**金币不搬**，就留在各自的 PlayerState（每人一份自己的钱）；
+**只有基地血搬 GameState**（这一局共享）。见下面「联机要求」。
 
-### 12.10 待办（12.09 记）
+### 12.10 进度（12.10 做）：射程 / 攻速搬进属性集
 
-- **`Range` / `FireInterval` 搬进属性集**（和 `AttackDamage` 一样从基础属性表来，改表就能调手感）。
-  现在这两项还是 `ATDTowerBase` 上的 `EditAnywhere` 字段：数值散在「表 + 类字段」两处，
-  改表改不到射程和攻速，等于表只覆盖了一半。
-- **顺便理清 `Cost`**：它已经从类字段搬走了，但暂时借的是属性集里的 `Gold`
-  （`ATDTowerBase::GetCost()` 读 `Gold`，表里 `BaseGold` 就是造价）。问题是同一个 `BaseGold` 列
-  在敌人行是**赏金**、在塔行是**造价**，两种含义混在一列。搬 `Range` / `FireInterval` 时一并决定：
-  给 `FBaseStats` 加 `BaseCost`，还是给塔单开一个 TD 属性集/表。
-  ⚠ 眼下最直接的坑：塔那行 `BaseGold` 忘了填 = 造价 0 = **免费建塔**。
+- ✅ `FBaseStats` 加 `BaseAttackRange` / `BaseAttackInterval` / `BaseTurnSpeed`，属性集加三个属性
+  （含复制 + OnRep），`InitializeBaseAttributes` 里赋值；塔侧删掉那三个 `EditAnywhere` 字段，
+  改读 `GetAttackRange()` / `GetAttackInterval()` / `GetTurnSpeed()`。
+  ⚠ `DT_TowerBaseStats` 是在加列之前存的，这三列现在全是 **0**，而三种 0 的表现完全不同：
+  射程 0 = 永不索敌、转头 0 = 永不转头、间隔 0 会被 `Max(..., 0.01)` 夹成每秒 100 发。
+  必须打开表给塔行填上（600 / 1.0 / 360）。
+- ✅ `Cost` 定案：**继续借属性集里的 `Gold`**，不加 `BaseCost`、不单开 TD 属性集。
+  同一列 `BaseGold` 在敌人行是赏金、在塔行是造价，这个欠账先记着。
+  ⚠ 塔那行 `BaseGold` 忘了填 = 造价 0 = **免费建塔**。
 
-### 12.10 追加要求：要能联机（12.09 记）
+### 12.10 联机第 1 步：塔改服务器 Spawn（12.10 做）
 
-**目标：一个人能跑通，两个人（房主 Listen Server + 1 个客户端）也要能一起玩。** 不追求完整联机功能，
-但代码不能继续写死在「只有一个本地玩家」上。之后把 12.05 – 12.10 的旧内容改成这个前提时，按这几条自查：
+- ✅ 塔 `bReplicates = true` + `PlacementCell` 走 `DOREPLIFETIME` 复制。
+- ✅ 放置收口成 `ServerRequestPlaceTower(TowerClass, Cell)`：服务器 `CanBuildAt` → `CanAfford` → 扣钱 →
+  `SpawnTowerOnServer()`（生成失败把钱退回去）。客户端只剩 Ghost，点确认后销毁，塔靠复制回来。
+- ✅ 造价改成 `ATDTowerBase::GetCostOfClass()`（实例方法）：读 `DT_TowerBaseStats` 里 `GetClass()` 匹配那行的 `BaseGold`，
+  **不再读 ASC**（客户端的属性要等服务器 `ServerSideInit` 之后再复制，之前读恒 0，等于客户端永远"钱够"）。
+  实塔还没生成时（放置预判、服务端 RPC）用 CDO 问造价：`TowerClass->GetDefaultObject<ATDTowerBase>()->GetCostOfClass()`。
+  ⚠ 判等要用 `GetClass()` 不是 `StaticClass()`：表里的行填的是蓝图类，拿父类去比永远是 0。
+- ✅ **网格 / 待机动画靠塔类默认值**：它们本身不在复制范围内，但**蓝图类的默认值两边都有**，
+  所以服务器 Spawn 的塔复制到客户端自然带网格。为「装配配在关卡实例上」写的
+  `CopyVisualAssemblyFrom` / `AdoptVisualFromPlacedTower` / `FindPlacedTower` 已全删（12.10 关卡里那座参照塔也删了）。
+  ⚠ 由此得出一条硬约定：**塔的网格必须配在塔类（蓝图）上**，配到关卡实例上的话，联机时客户端看到的就是隐形塔。
+- 客户端格位占用没有单独复制：靠引擎「初始属性先于 BeginPlay」的保证，客户端塔自己 `RegisterOccupation()`
+  + 首次 Tick `SnapToCell`。真出问题再改 `ReplicatedUsing = OnRep_PlacementCell`。
+- ✋ 第 1 步还没收尾的：敌人仍由数字键 `4` 在客户端本地 Spawn（第 3 步）、基地血搬 GameState（第 2 步）、
+  赏金归属塔的 owner（第 4 步）。
+
+### 12.10 追加要求：要能联机（12.09 记，12.10 定口径）
+
+**目标：一个人能跑通，两个人（房主 Listen Server + 1 个客户端）也要能一起玩。**
+12.10 定的经济口径：**金币是每个人自己的钱**（留在各自 PlayerState，不搬），
+**基地血是这一局共享的**（搬 GameState）。今天要的验收很低也很硬：
+**一台机器造出来的塔、服务器打的怪，另一方都得看得见、还能接着玩**（不要求两人同时造塔不冲突）。
 
 - **权威在服务器**：金币 / 基地血 / 格子占用 / 波次推进 / 击杀结算都只在服务器改，客户端只读。
   现有结构已经是这个形状（`ATDPlayerStateBase` / `ATDGridVolume` / `UTDWaveSubsystem`），改造时别往客户端加写入。
 - **伤害与死亡只在服务器**：`GeDamage::Apply` 的调用点必须在服务器（塔开火、投射物命中都判在服务器）。
-- **塔放置走 Server RPC**：客户端只画 Ghost，校验 → 扣钱 → 落格在服务器执行完再复制给客户端。
-- **共享经济（本次要动的主要架构点）**：两人一局是团队金币 + 团队基地血。现在挂在 `ATDPlayerStateBase` 上，
-  联机时每人一份 PlayerState 就会分裂，需要挪到 **GameState**（或服务器上单一团队钱包），PlayerState 只留「这个玩家怎么操作」。
+- **塔放置走 Server RPC**：客户端只画 Ghost，校验 → 扣钱 → Spawn 真塔全在服务器，客户端靠复制看见。
+  现在是「Ghost 直接转真身」，联机下要改成服务器 Spawn + 客户端销毁 Ghost。
+- **金币每人一份（不搬）**：扣的是**发起请求那个玩家**的 PlayerState；
+  赏金归**击杀者的塔的归属玩家**，所以塔在服务器 Spawn 时要记住 `OwnerPlayerState`，
+  `ATDEnemyBase::OnDeath(Killer)` 顺着 Killer 找到塔再找到玩家。
+- **基地血搬 GameState**：新建 `ATDGameState`（`AGameStateBase` 派生，它自带复制），
+  `BaseHealth` / `MaxBaseHealth` + 两个 Server RPC；敌人到终点扣它，`ATDGameMode` 绑它判负。
+- **塔要复制**：`ATDTowerBase` 是 AActor（`bReplicates` 默认 **false**），必须自己开；
+  `PlacementCell` 一起复制（`OnRep_` 里吸附），`RegisterOccupation` 只在服务器执行。
+- **格子占用要复制**：客户端 Ghost 的红绿读的是同一个 `ATDGridVolume`，
+  所以格子状态要复制（`TArray<uint8>` + `OnRep` 重建），否则客户端看到的永远是空地。
+- **敌人已经在复制，但推进逻辑要收口**：`ACharacter`（`APawn`）默认 `bReplicates = true`，问题在两处：
+  ①调试键 `4` 是**客户端本地 Spawn**，得改成服务器；②`UTDPathFollowComponent` 两端都 tick，
+  客户端的 `Finish()` 也会发一次扣血 → **基地血扣两次**。做法：路径推进只在服务器跑、客户端不 Finish，
+  位置靠复制；嫌 30Hz 瞬移难看就把「已走距离」当复制值、客户端自己插值摆位置，别直接复制 Transform。
 - **别用 `UGameplayStatics::GetPlayerState(this, 0)`**：目前 3 处（敌人到终点、敌人死亡掉钱、调试键）。
-  共享经济挪走之后，这些地方改成向团队权威结算；按击杀者归属时再用 `Killer->GetInstigatorController()->GetPlayerState()`。
-- **复制**：敌人 / 塔 / 投射物 `bReplicates = true` + 服务器 Spawn；相机 Pawn、PlayerController 每人一份（各自操作互不干扰）。
+  基地血改 GameState、赏金改击杀者归属之后，这几处都能消掉。
 - 调试键只在服务器生效，不算联机路径。

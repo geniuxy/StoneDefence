@@ -86,7 +86,7 @@ void ATDPlayerControllerBase::PlayerTick(float DeltaTime)
 /*                           Placement Flow                           */
 /**********************************************************************/
 
-bool ATDPlayerControllerBase::StartTowerPlacement(TSubclassOf<ATDTowerBase> TowerClass, const ATDTowerBase* VisualTemplate)
+bool ATDPlayerControllerBase::StartTowerPlacement(TSubclassOf<ATDTowerBase> TowerClass)
 {
 	if (!TowerClass)
 	{
@@ -117,12 +117,11 @@ bool ATDPlayerControllerBase::StartTowerPlacement(TSubclassOf<ATDTowerBase> Towe
 		return false;
 	}
 
-	// 顺序要紧：先抄装配，后套幽灵材质 —— 换网格会把材质刷回网格自带的默认值
-	NewGhost->CopyVisualAssemblyFrom(VisualTemplate);
-
 	// 必须在 BeginPlay 之前标成 Ghost：不然它一落地就把格子占了
 	NewGhost->SetGhostMode(true);
 	NewGhost->SetGhostMaterial(GhostMaterialInvalid);
+	// Ghost 只是本地预览，关掉复制；真塔由服务器 Spawn（塔类本身是 bReplicates = true）
+	NewGhost->SetReplicates(false);
 	NewGhost->FinishSpawning(SpawnTransform);
 
 	GhostTower = NewGhost;
@@ -146,6 +145,76 @@ void ATDPlayerControllerBase::CancelTowerPlacement()
 
 	DestroyGhost();
 	Debug::Print(TEXT("[Build] 已取消放置"), TEXT("TD.Place.Result"), 3.f, FColor::Orange);
+}
+
+void ATDPlayerControllerBase::ServerRequestPlaceTower_Implementation(
+	TSubclassOf<ATDTowerBase> TowerClass, FIntPoint Cell)
+{
+	if (!TowerClass || !TowerClass->IsChildOf(ATDTowerBase::StaticClass()) || Cell == FIntPoint::NoneValue)
+	{
+		return;
+	}
+
+	ATDGridVolume* GridVolume = ResolveGrid();
+	if (!GridVolume)
+	{
+		Debug::Print(TEXT("[Build] 服务器没有建造网格，请求作废"), TEXT("TD.Place.Server"), 3.f, FColor::Red);
+		return;
+	}
+
+	FString Reason;
+	if (!GridVolume->CanBuildAt(Cell, &Reason))
+	{
+		Debug::Print(FString::Printf(TEXT("[Build] 服务器拒绝：%s"), *Reason),
+			TEXT("TD.Place.Server"), 3.f, FColor::Red);
+		return;
+	}
+
+	// 先校验 → 再扣钱 → 再落格。客户端的预判只给即时反馈，刀口在这里
+	// 实塔还没生成，造价问 CDO：这一项只跟类有关，不看实例状态
+	const int32 Cost = TowerClass->GetDefaultObject<ATDTowerBase>()->GetCostOfClass();
+	ATDPlayerStateBase* TDPlayerState = GetTDPlayerState();
+	if (!TDPlayerState || !TDPlayerState->CanAfford(Cost))
+	{
+		Debug::Print(TEXT("[Build] 服务器判定金币不够，塔没放下"), TEXT("TD.Place.Server"), 3.f, FColor::Red);
+		return;
+	}
+
+	if (SpawnTowerOnServer(TowerClass, Cell))
+	{
+		TDPlayerState->ServerTrySpendGold(Cost);
+		Debug::Print(FString::Printf(TEXT("[Build] 落塔成功 · 格 (%d,%d) · 花费 %d"), Cell.X, Cell.Y, Cost),
+			TEXT("TD.Place.Server"), 3.f, FColor::Green);
+		return;
+	}
+
+	Debug::Print(TEXT("[Build] 生成塔失败，金币已退回"), TEXT("TD.Place.Server"), 3.f, FColor::Red);
+}
+
+ATDTowerBase* ATDPlayerControllerBase::SpawnTowerOnServer(TSubclassOf<ATDTowerBase> TowerClass, const FIntPoint& Cell)
+{
+	UWorld* World = GetWorld();
+	ATDGridVolume* GridVolume = ResolveGrid();
+	if (!World || !GridVolume)
+	{
+		return nullptr;
+	}
+
+	const FTransform SpawnTransform(FRotator::ZeroRotator, GridVolume->GetCellBuildLocation(Cell));
+	ATDTowerBase* NewTower = World->SpawnActorDeferred<ATDTowerBase>(
+		TowerClass, SpawnTransform, this, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
+	if (!NewTower)
+	{
+		return nullptr;
+	}
+
+	// 网格和待机动画靠塔类默认值（蓝图里配好），不用另抄；它们本身不在复制范围内
+	NewTower->FinishSpawning(SpawnTransform);
+
+	// BeginPlay 时格位还是 NoneValue（所以不会自己占格），落格和占格在这里补
+	NewTower->SnapToCell(Cell);
+	NewTower->RegisterOccupation();
+	return NewTower;
 }
 
 /**********************************************************************/
@@ -193,50 +262,39 @@ void ATDPlayerControllerBase::HandleConfirmClicked()
 	}
 
 	ATDPlayerStateBase* TDPlayerState = GetTDPlayerState();
-	const int32 Cost = GhostTower->GetCost();
+	const TSubclassOf<ATDTowerBase> TowerClass = GhostTower->GetClass();
+	const FIntPoint Cell = GhostCell;
+	// 用 Ghost 自己的造价：它和真塔同一个类，也省得再问一次 CDO
+	const int32 Cost = GhostTower->GetCostOfClass();
 
-	// 顺序照「权威边界」：先校验 → 再扣钱 → 再落格，绝不先放塔再补钱。
-	// 扣钱是 Server RPC（没有返回值），所以这里先本地预判一次余额给即时反馈，服务器那边会再判
+	// 客户端只做本地预判拿即时反馈；真正的校验 → 扣钱 → 落格全在服务器，塔靠复制回来
 	if (!TDPlayerState || !TDPlayerState->CanAfford(Cost))
 	{
 		Debug::Print(TEXT("[Build] 金币不够，塔没放下"), TEXT("TD.Place.Result"), 3.f, FColor::Red);
 		return;
 	}
 
-	TDPlayerState->ServerTrySpendGold(Cost);
-
-	// Ghost 直接转真身，省一次 Spawn，视觉上也不会闪一下；占格交给塔自己，EndPlay 会释放
-	GhostTower->SetGhostMode(false);
-	GhostTower->RegisterOccupation();
-
-	// 余额不在这里打：客户端还没收到复制值，打了是旧数字，[Economy] 那条才是服务器的真值
-	Debug::Print(FString::Printf(TEXT("[Build] 放置成功 · 花费 %d"), Cost),
+	Debug::Print(FString::Printf(TEXT("[Build] 已请求建造 · 花费 %d"), Cost),
 		TEXT("TD.Place.Result"), 3.f, FColor::Green);
 
-	GhostTower = nullptr;
-	EndPlacementSession();
+	ServerRequestPlaceTower(TowerClass, Cell);
+
+
+	// Ghost 只是预览：真塔由服务器生成，这里必须销毁。原地转真身只有本机看得见
+	DestroyGhost();
 }
 
 void ATDPlayerControllerBase::HandleDebugPlaceKey(int32 Index)
 {
 	const TSubclassOf<ATDTowerBase> ConfiguredClass = DebugTowerClasses.IsValidIndex(Index) ? DebugTowerClasses[Index] : nullptr;
-	if (ConfiguredClass)
+	if (!ConfiguredClass)
 	{
-		StartTowerPlacement(ConfiguredClass);
+		Debug::Print(FString::Printf(TEXT("[Build] 数字键 %d 放不了：DebugTowerClasses 里没配第 %d 个塔类"),
+			Index + 1, Index + 1), TEXT("TD.Place.Result"), 4.f, FColor::Red);
 		return;
 	}
 
-	// 没配塔类就退回「关卡里已经摆好的那种塔」：类 + 装配都从那个实例拿。
-	// 12.13 之后塔类会进数据表，这条只是 12.08 不做卡牌时的临时入口。
-	if (const ATDTowerBase* PlacedTower = FindPlacedTower())
-	{
-		StartTowerPlacement(PlacedTower->GetClass(), PlacedTower);
-		return;
-	}
-
-	Debug::Print(
-		FString::Printf(TEXT("[Build] 数字键 %d 放不了：DebugTowerClasses 没配，关卡里也没有可参照的塔"), Index + 1),
-		TEXT("TD.Place.Result"), 4.f, FColor::Red);
+	StartTowerPlacement(ConfiguredClass);
 }
 
 void ATDPlayerControllerBase::SetGhostPlaceable(bool bPlaceable, const FString& Message)
@@ -292,27 +350,6 @@ ATDPlayerStateBase* ATDPlayerControllerBase::GetTDPlayerState() const
 	return GetPlayerState<ATDPlayerStateBase>();
 }
 
-ATDTowerBase* ATDPlayerControllerBase::FindPlacedTower() const
-{
-	UWorld* World = GetWorld();
-	if (!World)
-	{
-		return nullptr;
-	}
-
-	for (TActorIterator<ATDTowerBase> It(World); It; ++It)
-	{
-		ATDTowerBase* Candidate = *It;
-		// Ghost 也是塔，别把它当成参照物
-		if (IsValid(Candidate) && !Candidate->IsGhost() && Candidate != GhostTower)
-		{
-			return Candidate;
-		}
-	}
-
-	return nullptr;
-}
-
 /**********************************************************************/
 /*                          Placement Rules                           */
 /**********************************************************************/
@@ -333,7 +370,7 @@ bool ATDPlayerControllerBase::EvaluatePlacement(const FIntPoint& Cell, FString& 
 
 	// 金币归 PlayerState，网格不该知道钱，所以这一条留在这儿
 	const ATDPlayerStateBase* TDPlayerState = GetTDPlayerState();
-	const int32 Cost = GhostTower ? GhostTower->GetCost() : 0;
+	const int32 Cost = GhostTower ? GhostTower->GetCostOfClass() : 0;
 	if (!TDPlayerState || !TDPlayerState->CanAfford(Cost))
 	{
 		OutReason = FString::Printf(TEXT("金币不够（需要 %d，现有 %d）"), Cost,

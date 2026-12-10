@@ -64,8 +64,8 @@
   所以出生必须有人把当前值填满：C++ 的 `UGE_FullStats`（Health/Energy 用 Override 覆盖成 Max*）
   塞在 PA 的 `InitialGameplayEffects` 里，走 `ServerSideInit()` → `InitializeBaseGameplayEffects()` 就顺手做了。
   PA 上**没有** `FullStatsEffect` 字段了；`ApplyFullStatsEffect()` 写死用 `UGE_FullStats`，留给复活/治疗手动拉满。
-- **塔的造价暂时借属性集的 `Gold`**：`ATDTowerBase::GetCost()` 读它，表里 `BaseGold` 就是造价、**不填 = 免费**；
-  敌人的 `Gold` 是赏金 —— 同一列两种含义是欠账，等 `Range` / `FireInterval` 一起搬进属性集时再理（见计划表 12.10 待办）。
+- **塔的造价借属性集的 `Gold`**（12.10 定案，不另开 `BaseCost`）：`ATDTowerBase::GetCost()` 读它，
+  表里 `BaseGold` 就是造价、**不填 = 免费**；敌人的 `Gold` 是赏金 —— 同一列两种含义是要记着的欠账。
 - **委托默认用原生多播，不要 Dynamic**：逻辑全在 C++ 里，用
   `DECLARE_MULTICAST_DELEGATE[_XParam]` + `AddUObject`，成员别加 `UPROPERTY(BlueprintAssignable)`。
   Dynamic 委托要求目标是 `UFUNCTION`，绑定时要 `FindFunction` 查反射 —— Live Coding 改过反射后会直接
@@ -137,8 +137,11 @@
   在 BeginPlay 时连接还没就绪，发 Server RPC 白发一遍）。
   `Set*` 是唯一写入口、只在服务器调用；客户端的变化由 `OnRep_*` 广播给 HUD，**不要在 OnRep 里回写**（会触发复制循环）。
 - **判负只在服务器**：`ATDGameMode` 在客户端不存在，基地血归零的判定放在 GameMode 里天然就是服务器权威。
-- ⚠ 已知架构债：金币 / 基地血现在挂在**每个 PlayerState** 上（两人各一份），实际生效的是玩家 0（主机）那份。
-  做真正的两人合作要挪到 **GameState**（团队钱包），见计划表 12.10 的「联机要求」。
+- 经济口径（12.10 定）：**金币是每个玩家自己的**，就留在各自 `ATDPlayerStateBase`，不搬 GameState；
+  **基地血是这一局共享的**，要挪到 **GameState**（团队一份）。在搬走之前基地血仍挂在玩家 0 那份
+  PlayerState 上，别当已有能力用。见计划表 12.10 的「联机要求」。
+- **赏金按击杀者归属**：击杀者是塔，所以塔要记住自己是谁造的（`OwnerPlayerState`），
+  敌人 `OnDeath(Killer)` 顺着 Killer 找到塔再找到玩家；**不要再取 `GetPlayerState(0)`**。
 - 放置塔必须是「先校验 → 再扣钱 → 再落格」的顺序，任一步失败整体回滚；禁止「先生成塔再补扣钱」。
 - 金币、击杀、波次计数这类一次性事件只在**最靠近源头**的那一处结算一次（敌人自己的死亡流程里），
   塔 / 投射物 / 波次都不要再加一遍 —— 重复结算是最常见的漏洞。

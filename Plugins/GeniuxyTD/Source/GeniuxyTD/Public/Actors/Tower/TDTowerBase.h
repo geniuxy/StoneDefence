@@ -32,6 +32,8 @@ public:
 	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void Tick(float DeltaSeconds) override;
 
+	virtual void GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const override;
+
 	/**********************************************************************/
 	/*                             Placement                              */
 	/**********************************************************************/
@@ -52,18 +54,12 @@ public:
 public:
 	/**
 	 * Ghost 预览：关碰撞、停索敌与转头、换成幽灵材质。
-	 * 放置确认时切回 false 就是真塔，不用销毁重 Spawn，视觉上也不会闪一下。
+	 * 真塔由服务器 Spawn，Ghost 用完就销毁；切回 false 只留给需要就地转正身的场合。
 	 */
 	void SetGhostMode(bool bInGhost);
 
 	/** 换幽灵材质（可建 / 不可建两个实例由控制器切）；传 nullptr 就是还原真身 */
 	void SetGhostMaterial(UMaterialInterface* InMaterial);
-
-	/**
-	 * 从另一座塔抄视觉装配（塔身 / 武器 / 待机动画）。
-	 * Ghost 要用：手工摆进关卡的塔是把网格配在实例上的，光靠类默认值复现不出来。
-	 */
-	void CopyVisualAssemblyFrom(const ATDTowerBase* Source);
 
 	/**********************************************************************/
 	/*                             Targeting                              */
@@ -96,7 +92,8 @@ public:
 	FORCEINLINE AActor* GetCurrentTarget() const { return CurrentTarget.Get(); }
 	FORCEINLINE FIntPoint GetPlacementCell() const { return PlacementCell; }
 
-	int32 GetCost() const;
+	/** 造价读基础属性表的 `BaseGold`（按类精确匹配）：客户端也能算，不依赖 ASC 初始化。实塔还没生成时问 CDO */
+	int32 GetCostOfClass() const;
 	float GetAttackRange() const;
 	float GetAttackInterval() const;
 	float GetTurnSpeed() const;
@@ -148,7 +145,7 @@ protected:
 	TObjectPtr<ATDGridVolume> Grid;
 
 	/** 占的格子；NoneValue 表示还没落位，不吸附也不画射程 */
-	UPROPERTY(EditAnywhere, Category = "TD|Tower")
+	UPROPERTY(Replicated, EditAnywhere, Category = "TD|Tower")
 	FIntPoint PlacementCell = FIntPoint::NoneValue;
 
 	/** 没有目标时的索敌间隔（秒）：每帧全量扫 Actor 太浪费 */
