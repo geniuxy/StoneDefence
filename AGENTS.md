@@ -144,8 +144,10 @@
 - 经济口径（12.10 定，已落地）：**金币是每个玩家自己的**，留在各自 `ATDPlayerStateBase`，不搬 GameState；
   **基地血是这一局共享的**，在 `ATDGameStateBase`（`ATDGameMode` 构造里 `GameStateClass` 指过去）。
   见计划表 12.10 的「联机要求」。
-- **赏金按击杀者归属**：击杀者是塔，所以塔要记住自己是谁造的（`OwnerPlayerState`），
-  敌人 `OnDeath(Killer)` 顺着 Killer 找到塔再找到玩家；**不要再取 `GetPlayerState(0)`**。
+- **赏金按击杀者归属**：击杀者是塔，归属顺塔的 `Owner`（造它的控制器）→ `ATDTowerBase::GetOwnerPlayerState()`，
+  敌人 `OnDeath(Killer)` 用它结算；**不要再取 `GetPlayerState(0)`**。没归属就不结算（打一条橙色日志），
+  别把钱塞给玩家 0。`OnDeath` 第一行必须判 `HasAuthority()`：客户端属性复制到 0 也会走一遍死亡事件，
+  不挡就是重复加钱 + 本地 Destroy。
 - **Server RPC 只能发给「Owner 链能走到本机自己那个 PlayerController」的 actor**：
   `AActor::GetNetConnection()` 就是 `Owner ? Owner->GetNetConnection() : nullptr`（`APawn` 看 `Controller`），
   链头 `APlayerController` 只有在**自己这台机器上**才有 `Player`/`NetConnection`，别人的 PC 是空的。

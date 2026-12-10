@@ -1,11 +1,13 @@
 #include "Characters/TDEnemyBase.h"
 
+#include "Actors/Tower/TDTowerBase.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Frameworks/GameStates/TDGameStateBase.h"
 #include "Frameworks/PlayerStates/TDPlayerStateBase.h"
 #include "GameFramework/CharacterMovementComponent.h"
-#include "Kismet/GameplayStatics.h"
+#include "GameFramework/Controller.h"
+#include "GameFramework/Pawn.h"
 #include "Path/TDPathFollowComponent.h"
 #include "Tags/TDTags.h"
 #include "Utils/GeDebugHelper.h"
@@ -67,9 +69,24 @@ void ATDEnemyBase::BeginPlay()
 /*                             Settlement                             */
 /**********************************************************************/
 
-ATDPlayerStateBase* ATDEnemyBase::GetTDPlayerState() const
+ATDPlayerStateBase* ATDEnemyBase::ResolveKillerPlayerState(const AActor* Killer) const
 {
-	return Cast<ATDPlayerStateBase>(UGameplayStatics::GetPlayerState(this, 0));
+	// 金币是每人一份，所以赏金必须归「谁打死的」：击杀者是塔，塔记着造它的控制器
+	if (const ATDTowerBase* KillerTower = Cast<ATDTowerBase>(Killer))
+	{
+		return KillerTower->GetOwnerPlayerState();
+	}
+
+	// 以后若有别的伤害来源（玩家本体、召唤物），也顺着「谁的家伙 → 它的控制器」往上找
+	if (const APawn* KillerPawn = Cast<APawn>(Killer))
+	{
+		if (const AController* KillerController = KillerPawn->GetController())
+		{
+			return KillerController->GetPlayerState<ATDPlayerStateBase>();
+		}
+	}
+
+	return nullptr;
 }
 
 void ATDEnemyBase::NotifyWaveRemoved()
@@ -110,19 +127,28 @@ void ATDEnemyBase::HandlePathFinished()
 
 void ATDEnemyBase::OnDeath(AActor* Killer)
 {
+	// 死亡结算只在服务器做：客户端的属性复制到 0 也会走一遍死亡事件，不挡会重复加钱 / 本地销毁
+	if (!HasAuthority())
+	{
+		return;
+	}
+
 	// 金币只在敌人自己的死亡流程里加一次，塔和投射物都不准加
 	const int32 Reward = FMath::RoundToInt(GetBounty());
-	if (ATDPlayerStateBase* TDPlayerState = GetTDPlayerState())
+	ATDPlayerStateBase* OwnerPlayerState = ResolveKillerPlayerState(Killer);
+	if (OwnerPlayerState)
 	{
-		TDPlayerState->ServerAddGold(Reward);
+		OwnerPlayerState->ServerAddGold(Reward);
 	}
 
 	NotifyWaveRemoved();
 
+	// 没归属（自爆、环境伤害、击杀者已退出）就不结算，但要把话说明白，别以为是赏金掉了
 	Debug::Print(
-		FString::Printf(TEXT("[Enemy] %s 被 %s 击杀，赏金 +%d"), *GetName(),
-			Killer ? *Killer->GetName() : TEXT("未知"), Reward),
-		TEXT("TD.Enemy.Death"), 3.f, FColor::Green);
+		FString::Printf(TEXT("[Enemy] %s 被 %s 击杀，赏金 +%d → %s"), *GetName(),
+			Killer ? *Killer->GetName() : TEXT("未知"), Reward,
+			OwnerPlayerState ? *OwnerPlayerState->GetPlayerName() : TEXT("无归属，未结算")),
+		TEXT("TD.Enemy.Death"), 3.f, OwnerPlayerState ? FColor::Green : FColor::Orange);
 
 	Destroy();
 }

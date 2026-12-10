@@ -7,6 +7,7 @@
 #include "TDTowerBase.generated.h"
 
 class ATDGridVolume;
+class ATDPlayerStateBase;
 class UAnimationAsset;
 class UGeAbilitySystemComponent;
 class UGeAttributeSetBase;
@@ -92,8 +93,12 @@ public:
 	FORCEINLINE AActor* GetCurrentTarget() const { return CurrentTarget.Get(); }
 	FORCEINLINE FIntPoint GetPlacementCell() const { return PlacementCell; }
 
+	/** 造这座塔的玩家：赏金按击杀者归属，以后升级/出售鉴权也能用（塔的 Owner 就是造它的控制器） */
+	ATDPlayerStateBase* GetOwnerPlayerState() const;
+
 	/** 造价读基础属性表的 `BaseGold`（按类精确匹配）：客户端也能算，不依赖 ASC 初始化。实塔还没生成时问 CDO */
 	int32 GetCostOfClass() const;
+
 	float GetAttackRange() const;
 	float GetAttackInterval() const;
 	float GetTurnSpeed() const;

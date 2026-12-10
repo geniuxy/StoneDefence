@@ -11,6 +11,8 @@
 #include "Engine/DataTable.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Frameworks/PlayerStates/TDPlayerStateBase.h"
+#include "GameFramework/Controller.h"
 #include "Grid/TDGridVolume.h"
 #include "Materials/MaterialInterface.h"
 #include "Net/UnrealNetwork.h"
@@ -417,6 +419,13 @@ int32 ATDTowerBase::GetCostOfClass() const
 	}
 
 	return 0;
+}
+
+ATDPlayerStateBase* ATDTowerBase::GetOwnerPlayerState() const
+{
+	// 塔的 Owner 是造它的控制器（SpawnTowerOnServer 里设的），归属顺着这条链取，不用另存一份会漂的副本
+	const AController* OwningController = Cast<AController>(GetOwner());
+	return OwningController ? OwningController->GetPlayerState<ATDPlayerStateBase>() : nullptr;
 }
 
 float ATDTowerBase::GetAttackRange() const

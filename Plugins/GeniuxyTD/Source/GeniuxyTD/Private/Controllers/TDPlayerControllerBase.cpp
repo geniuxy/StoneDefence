@@ -174,7 +174,7 @@ void ATDPlayerControllerBase::ServerRequestPlaceTower_Implementation(
 	// 先校验 → 再扣钱 → 再落格。客户端的预判只给即时反馈，刀口在这里
 	// 实塔还没生成，造价问 CDO：这一项只跟类有关，不看实例状态
 	const int32 Cost = TowerClass->GetDefaultObject<ATDTowerBase>()->GetCostOfClass();
-	ATDPlayerStateBase* TDPlayerState = GetTDPlayerState();
+	ATDPlayerStateBase* TDPlayerState = GetPlayerState<ATDPlayerStateBase>();
 	if (!TDPlayerState || !TDPlayerState->CanAfford(Cost))
 	{
 		Debug::Print(TEXT("[Build] 服务器判定金币不够，塔没放下"), TEXT("TD.Place.Server"), 3.f, FColor::Red);
@@ -262,7 +262,7 @@ void ATDPlayerControllerBase::HandleConfirmClicked()
 		return;
 	}
 
-	ATDPlayerStateBase* TDPlayerState = GetTDPlayerState();
+	ATDPlayerStateBase* TDPlayerState = GetPlayerState<ATDPlayerStateBase>();
 	const TSubclassOf<ATDTowerBase> TowerClass = GhostTower->GetClass();
 	const FIntPoint Cell = GhostCell;
 	// 用 Ghost 自己的造价：它和真塔同一个类，也省得再问一次 CDO
@@ -279,7 +279,6 @@ void ATDPlayerControllerBase::HandleConfirmClicked()
 		TEXT("TD.Place.Result"), 3.f, FColor::Green);
 
 	ServerRequestPlaceTower(TowerClass, Cell);
-
 
 	// Ghost 只是预览：真塔由服务器生成，这里必须销毁。原地转真身只有本机看得见
 	DestroyGhost();
@@ -346,11 +345,6 @@ ATDGridVolume* ATDPlayerControllerBase::ResolveGrid()
 	return CachedGrid;
 }
 
-ATDPlayerStateBase* ATDPlayerControllerBase::GetTDPlayerState() const
-{
-	return GetPlayerState<ATDPlayerStateBase>();
-}
-
 /**********************************************************************/
 /*                          Placement Rules                           */
 /**********************************************************************/
@@ -370,7 +364,7 @@ bool ATDPlayerControllerBase::EvaluatePlacement(const FIntPoint& Cell, FString& 
 	}
 
 	// 金币归 PlayerState，网格不该知道钱，所以这一条留在这儿
-	const ATDPlayerStateBase* TDPlayerState = GetTDPlayerState();
+	const ATDPlayerStateBase* TDPlayerState = GetPlayerState<ATDPlayerStateBase>();
 	const int32 Cost = GhostTower ? GhostTower->GetCostOfClass() : 0;
 	if (!TDPlayerState || !TDPlayerState->CanAfford(Cost))
 	{

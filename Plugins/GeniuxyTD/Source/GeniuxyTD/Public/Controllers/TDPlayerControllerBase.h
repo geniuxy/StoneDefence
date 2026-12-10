@@ -75,7 +75,6 @@ private:
 	/**********************************************************************/
 private:
 	ATDGridVolume* ResolveGrid();
-	ATDPlayerStateBase* GetTDPlayerState() const;
 
 	/**********************************************************************/
 	/*                          Placement Rules                           */

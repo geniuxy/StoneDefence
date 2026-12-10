@@ -38,8 +38,8 @@ protected:
 	/*                             Settlement                             */
 	/**********************************************************************/
 protected:
-	/** 金币 / 基地血的权威对象（玩家 0）；单机就是唯一那个 */
-	ATDPlayerStateBase* GetTDPlayerState() const;
+	/** 赏金归谁：顺击杀者找到「谁的家伙」→ 它的控制器 → PlayerState；找不到就是无归属 */
+	ATDPlayerStateBase* ResolveKillerPlayerState(const AActor* Killer) const;
 
 	/** 离场通知：被打死和走到终点都要调，不然波次永远清不了场 */
 	void NotifyWaveRemoved();

@@ -401,6 +401,19 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
   **不依赖出生 Transform 复制**（`bReplicateMovement = false` 之后本来也不保证）。
 - 想调手感只有三处：`InterpolateOnClient` 的 1.5 倍追赶、`NetUpdateFrequency`、以及服务器自己的 `MoveSpeed`。
 
+### 12.10 联机第 4 步：赏金按击杀者归属（12.10 做）
+
+- ✅ 塔的归属**不另存字段**，顺 `Owner` 取：`SpawnTowerOnServer` 里把控制器当 Owner 传了，
+  `ATDTowerBase::GetOwnerPlayerState()` = `Cast<AController>(GetOwner())->GetPlayerState<ATDPlayerStateBase>()`。
+  少一份会漂的副本，控制器换了归属也自动跟着变。
+- ✅ `ATDEnemyBase::ResolveKillerPlayerState(Killer)`：击杀者是塔 → 塔的归属玩家；是 Pawn → 它的 Controller；
+  都不匹配（自爆 / 环境伤害 / 击杀者已退出）→ 返回 null。
+- ✅ `OnDeath` 第一行补 `if (!HasAuthority()) return;`：客户端的属性复制到 0 也会走一遍死亡事件，
+  不挡就是**重复加钱 + 本地 Destroy**（以前没暴露是因为服务器先 Destroy、客户端常常收不到 0 血）。
+- ✅ 无归属时打一条橙色日志「无归属，未结算」，不再把钱塞给玩家 0。
+- ✅ 顺带删掉 `ATDEnemyBase::GetTDPlayerState()` —— 塔防里最后一处 `GetPlayerState(this, 0)` 没了。
+- 下一步想接的话：塔的升级 / 出售接口可以直接挂在塔上，`Owner` 链天然只让主人调（见 AGENTS 的 Server RPC 那节）。
+
 ### 12.10 追加要求：要能联机（12.09 记，12.10 定口径）
 
 **目标：一个人能跑通，两个人（房主 Listen Server + 1 个客户端）也要能一起玩。**
