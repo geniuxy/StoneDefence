@@ -15,6 +15,9 @@ void UGeAttributeSetBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& 
 	DOREPLIFETIME_CONDITION_NOTIFY(UGeAttributeSetBase, Energy, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(UGeAttributeSetBase, MaxEnergy, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(UGeAttributeSetBase, AttackDamage, COND_None, REPNOTIFY_Always);
+	DOREPLIFETIME_CONDITION_NOTIFY(UGeAttributeSetBase, AttackRange, COND_None, REPNOTIFY_Always);
+	DOREPLIFETIME_CONDITION_NOTIFY(UGeAttributeSetBase, AttackInterval, COND_None, REPNOTIFY_Always);
+	DOREPLIFETIME_CONDITION_NOTIFY(UGeAttributeSetBase, TurnSpeed, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(UGeAttributeSetBase, Armor, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(UGeAttributeSetBase, MoveSpeed, COND_None, REPNOTIFY_Always);
 	DOREPLIFETIME_CONDITION_NOTIFY(UGeAttributeSetBase, FlySpeed, COND_None, REPNOTIFY_Always);
@@ -100,6 +103,21 @@ void UGeAttributeSetBase::OnRep_MaxEnergy(const FGameplayAttributeData& OldValue
 void UGeAttributeSetBase::OnRep_AttackDamage(const FGameplayAttributeData& OldValue)
 {
 	GAMEPLAYATTRIBUTE_REPNOTIFY(UGeAttributeSetBase, AttackDamage, OldValue);
+}
+
+void UGeAttributeSetBase::OnRep_AttackRange(const FGameplayAttributeData& OldValue)
+{
+	GAMEPLAYATTRIBUTE_REPNOTIFY(UGeAttributeSetBase, AttackRange, OldValue);
+}
+
+void UGeAttributeSetBase::OnRep_AttackInterval(const FGameplayAttributeData& OldValue)
+{
+	GAMEPLAYATTRIBUTE_REPNOTIFY(UGeAttributeSetBase, AttackInterval, OldValue);
+}
+
+void UGeAttributeSetBase::OnRep_TurnSpeed(const FGameplayAttributeData& OldValue)
+{
+	GAMEPLAYATTRIBUTE_REPNOTIFY(UGeAttributeSetBase, TurnSpeed, OldValue);
 }
 
 void UGeAttributeSetBase::OnRep_Armor(const FGameplayAttributeData& OldValue)

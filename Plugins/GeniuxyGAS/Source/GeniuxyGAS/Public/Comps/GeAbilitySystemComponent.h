@@ -30,9 +30,6 @@ public:
 	void ApplyFullStatsEffect();
 	void ApplyDialogStatsEffect();
 
-	/** 属性回读打屏（同 key 原地刷新）：全 0 说明 PA 或基础属性表没配对 */
-	void DebugPrintAttributes(const FString& Label) const;
-
 	void AuthApplyGameplayEffect(TSubclassOf<UGameplayEffect> GameplayEffect, int Level = 1);
 
 	UInputMappingContext* GetInputMappingContext() const;

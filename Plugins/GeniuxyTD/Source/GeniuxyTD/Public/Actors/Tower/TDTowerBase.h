@@ -96,10 +96,10 @@ public:
 	FORCEINLINE AActor* GetCurrentTarget() const { return CurrentTarget.Get(); }
 	FORCEINLINE FIntPoint GetPlacementCell() const { return PlacementCell; }
 
-	/** 造价存在属性集的 Gold 上（建塔时由 PlayerState 扣同额金币），表里 BaseGold 不填就是 0 = 免费 */
 	int32 GetCost() const;
-
-	FORCEINLINE float GetRange() const { return Range; }
+	float GetAttackRange() const;
+	float GetAttackInterval() const;
+	float GetTurnSpeed() const;
 
 	/**********************************************************************/
 	/*                            Presentation                            */
@@ -150,17 +150,6 @@ protected:
 	/** 占的格子；NoneValue 表示还没落位，不吸附也不画射程 */
 	UPROPERTY(EditAnywhere, Category = "TD|Tower")
 	FIntPoint PlacementCell = FIntPoint::NoneValue;
-
-	// TODO(12.10)：Range / FireInterval 也写进属性集，和 AttackDamage 一样从基础属性表来，改表就能调手感
-	UPROPERTY(EditAnywhere, Category = "TD|Tower", meta = (ClampMin = "0.0"))
-	float Range = 600.f;
-
-	UPROPERTY(EditAnywhere, Category = "TD|Tower", meta = (ClampMin = "0.01"))
-	float FireInterval = 1.f;
-
-	/** 转头速度（度/秒） */
-	UPROPERTY(EditAnywhere, Category = "TD|Tower", meta = (ClampMin = "0.0"))
-	float TurnSpeed = 360.f;
 
 	/** 没有目标时的索敌间隔（秒）：每帧全量扫 Actor 太浪费 */
 	UPROPERTY(EditAnywhere, Category = "TD|Tower", meta = (ClampMin = "0.01"))

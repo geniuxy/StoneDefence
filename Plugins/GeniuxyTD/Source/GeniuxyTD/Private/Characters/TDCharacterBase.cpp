@@ -34,7 +34,6 @@ void ATDCharacterBase::BeginPlay()
 		if (HasAuthority())
 		{
 			AbilitySystemComp->ServerSideInit();
-			AbilitySystemComp->DebugPrintAttributes(GetName());
 		}
 	}
 }

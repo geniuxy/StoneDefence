@@ -144,6 +144,15 @@ struct FBaseStats : public FTableRowBase
 	float BaseAttackDamage = 0.f;
 
 	UPROPERTY(EditAnywhere)
+	float BaseAttackRange = 0.f;
+
+	UPROPERTY(EditAnywhere)
+	float BaseAttackInterval = 0.f;
+
+	UPROPERTY(EditAnywhere)
+	float BaseTurnSpeed = 0.f;
+
+	UPROPERTY(EditAnywhere)
 	float BaseArmor = 0.f;
 
 	UPROPERTY(EditAnywhere)

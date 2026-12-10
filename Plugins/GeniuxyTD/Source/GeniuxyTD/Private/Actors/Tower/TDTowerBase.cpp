@@ -107,7 +107,6 @@ void ATDTowerBase::BeginPlay()
 		if (HasAuthority())
 		{
 			AbilitySystemComp->ServerSideInit();
-			AbilitySystemComp->DebugPrintAttributes(GetName());
 		}
 	}
 
@@ -294,7 +293,7 @@ void ATDTowerBase::FindTarget()
 	}
 
 	const FVector Origin = GetActorLocation();
-	const float RangeSq = FMath::Square(Range);
+	const float RangeSq = FMath::Square(GetAttackRange());
 	float BestDistSq = TNumericLimits<float>::Max();
 	AActor* BestTarget = nullptr;
 
@@ -350,7 +349,7 @@ void ATDTowerBase::ValidateCurrentTarget()
 
 bool ATDTowerBase::IsWithinRange(const AActor* Target) const
 {
-	return Target && FVector::DistSquared(GetActorLocation(), Target->GetActorLocation()) <= FMath::Square(Range);
+	return Target && FVector::DistSquared(GetActorLocation(), Target->GetActorLocation()) <= FMath::Square(GetAttackRange());
 }
 
 void ATDTowerBase::FaceTarget(float DeltaSeconds)
@@ -369,7 +368,7 @@ void ATDTowerBase::FaceTarget(float DeltaSeconds)
 	}
 
 	const FRotator Desired(0.f, ToTarget.Rotation().Yaw, 0.f);
-	SetActorRotation(FMath::RInterpTo(GetActorRotation(), Desired, DeltaSeconds, TurnSpeed));
+	SetActorRotation(FMath::RInterpTo(GetActorRotation(), Desired, DeltaSeconds, GetTurnSpeed()));
 }
 
 /**********************************************************************/
@@ -392,7 +391,7 @@ void ATDTowerBase::TryFire(float DeltaSeconds)
 		return;
 	}
 
-	FireCooldown = FMath::Max(FireInterval, 0.01f);
+	FireCooldown = FMath::Max(GetAttackInterval(), 0.01f);
 
 	// 临时直伤：塔还不会发射投射物（12.11），先把「伤害 → 死亡 → 掉钱」这条链跑通。
 	// 由塔的 ASC 造 spec 打到敌人身上，MMC 才能同时读到塔的 AttackDamage 和敌人的 Armor
@@ -411,6 +410,21 @@ int32 ATDTowerBase::GetCost() const
 {
 	// 造价暂时借属性集里的 Gold：塔不产出金币，这一项就是纯造价
 	return AttributeSet ? FMath::RoundToInt(AttributeSet->GetGold()) : 0;
+}
+
+float ATDTowerBase::GetAttackRange() const
+{
+	return AttributeSet ? AttributeSet->GetAttackRange() : 0;
+}
+
+float ATDTowerBase::GetAttackInterval() const
+{
+	return AttributeSet ? AttributeSet->GetAttackInterval() : 0;
+}
+
+float ATDTowerBase::GetTurnSpeed() const
+{
+	return AttributeSet ? AttributeSet->GetTurnSpeed() : 0;
 }
 
 /**********************************************************************/
@@ -437,6 +451,6 @@ void ATDTowerBase::DrawDebugRange() const
 
 	// 抬 5cm 免得和地面 z-fighting；Y/Z 轴给成 XY 平面，圈才躺在地上
 	const FVector Center = GetActorLocation() + FVector(0.f, 0.f, 5.f);
-	DrawDebugCircle(World, Center, Range, 64, FColor(0, 180, 255), false, 0.f, 0, 2.f,
+	DrawDebugCircle(World, Center, GetAttackRange(), 64, FColor(0, 180, 255), false, 0.f, 0, 2.f,
 		FVector(1.f, 0.f, 0.f), FVector(0.f, 1.f, 0.f), false);
 }

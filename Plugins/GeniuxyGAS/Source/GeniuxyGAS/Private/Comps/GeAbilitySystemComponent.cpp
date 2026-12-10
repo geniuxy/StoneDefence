@@ -48,25 +48,6 @@ void UGeAbilitySystemComponent::ApplyFullStatsEffect()
 	AuthApplyGameplayEffect(UGE_FullStats::StaticClass());
 }
 
-void UGeAbilitySystemComponent::DebugPrintAttributes(const FString& Label) const
-{
-	if (!GetOwner())
-	{
-		return;
-	}
-
-	// 同 key 原地刷新；数值全 0 就说明 PA 或基础属性表没配对
-	Debug::Print(
-		FString::Printf(TEXT("[GAS] %s 血 %.0f/%.0f · 蓝 %.0f/%.0f · 移速 %.0f · 攻击 %.0f"), *Label,
-			GetNumericAttribute(UGeAttributeSetBase::GetHealthAttribute()),
-			GetNumericAttribute(UGeAttributeSetBase::GetMaxHealthAttribute()),
-			GetNumericAttribute(UGeAttributeSetBase::GetEnergyAttribute()),
-			GetNumericAttribute(UGeAttributeSetBase::GetMaxEnergyAttribute()),
-			GetNumericAttribute(UGeAttributeSetBase::GetMoveSpeedAttribute()),
-			GetNumericAttribute(UGeAttributeSetBase::GetAttackDamageAttribute())),
-		TEXT("GAS.Attrs"), 5.f, FColor::Cyan);
-}
-
 void UGeAbilitySystemComponent::ApplyDialogStatsEffect()
 {
 	if (AbilitySystemGenerics && AbilitySystemGenerics->GetDialogStatsEffect())
@@ -186,6 +167,9 @@ void UGeAbilitySystemComponent::InitializeBaseAttributes()
 	SetNumericAttributeBase(UGeAttributeSetBase::GetMaxHealthAttribute(), BaseStats->BaseMaxHealth);
 	SetNumericAttributeBase(UGeAttributeSetBase::GetMaxEnergyAttribute(), BaseStats->BaseMaxEnergy);
 	SetNumericAttributeBase(UGeAttributeSetBase::GetAttackDamageAttribute(), BaseStats->BaseAttackDamage);
+	SetNumericAttributeBase(UGeAttributeSetBase::GetAttackRangeAttribute(), BaseStats->BaseAttackRange);
+	SetNumericAttributeBase(UGeAttributeSetBase::GetAttackIntervalAttribute(), BaseStats->BaseAttackInterval);
+	SetNumericAttributeBase(UGeAttributeSetBase::GetTurnSpeedAttribute(), BaseStats->BaseTurnSpeed);
 	SetNumericAttributeBase(UGeAttributeSetBase::GetArmorAttribute(), BaseStats->BaseArmor);
 	SetNumericAttributeBase(UGeAttributeSetBase::GetMoveSpeedAttribute(), BaseStats->BaseMoveSpeed);
 	SetNumericAttributeBase(UGeAttributeSetBase::GetFlySpeedAttribute(), BaseStats->BaseFlySpeed);

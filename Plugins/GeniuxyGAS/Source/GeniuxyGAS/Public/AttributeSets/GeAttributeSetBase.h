@@ -24,6 +24,9 @@ public:
 	ATTRIBUTE_ACCESSORS(UGeAttributeSetBase, MaxEnergy);
 	ATTRIBUTE_ACCESSORS(UGeAttributeSetBase, CachedEnergyPercent)
 	ATTRIBUTE_ACCESSORS(UGeAttributeSetBase, AttackDamage);
+	ATTRIBUTE_ACCESSORS(UGeAttributeSetBase, AttackRange);
+	ATTRIBUTE_ACCESSORS(UGeAttributeSetBase, AttackInterval);
+	ATTRIBUTE_ACCESSORS(UGeAttributeSetBase, TurnSpeed);
 	ATTRIBUTE_ACCESSORS(UGeAttributeSetBase, Armor);
 	ATTRIBUTE_ACCESSORS(UGeAttributeSetBase, MoveSpeed);
 	ATTRIBUTE_ACCESSORS(UGeAttributeSetBase, FlySpeed);
@@ -54,6 +57,12 @@ protected:
 	FGameplayAttributeData MaxEnergy;
 	UPROPERTY(ReplicatedUsing = OnRep_AttackDamage)
 	FGameplayAttributeData AttackDamage;
+	UPROPERTY(ReplicatedUsing = OnRep_AttackRange)
+	FGameplayAttributeData AttackRange;
+	UPROPERTY(ReplicatedUsing = OnRep_AttackInterval)
+	FGameplayAttributeData AttackInterval;
+	UPROPERTY(ReplicatedUsing = OnRep_TurnSpeed)
+	FGameplayAttributeData TurnSpeed;
 	UPROPERTY(ReplicatedUsing = OnRep_Armor)
 	FGameplayAttributeData Armor;
 	UPROPERTY(ReplicatedUsing = OnRep_MoveSpeed)
@@ -90,6 +99,15 @@ protected:
 
 	UFUNCTION()
 	void OnRep_AttackDamage(const FGameplayAttributeData& OldValue);
+
+	UFUNCTION()
+	void OnRep_AttackRange(const FGameplayAttributeData& OldValue);
+
+	UFUNCTION()
+	void OnRep_AttackInterval(const FGameplayAttributeData& OldValue);
+
+	UFUNCTION()
+	void OnRep_TurnSpeed(const FGameplayAttributeData& OldValue);
 
 	UFUNCTION()
 	void OnRep_Armor(const FGameplayAttributeData& OldValue);
