@@ -136,23 +136,14 @@ const FGameplayTagContainer* UGeGameplayAbilityBase::GetCooldownTags() const
 
 	CachedCooldownTags.Reset();
 
-	// 1) 表里配的标签：一个冷却 GE 类服务所有能力，标签靠数据区分
+	// 表里配的标签：一个冷却 GE 类服务所有能力，标签靠数据区分；
+	// 表里没配就兜底一个通用标签，免得「冷却 GE 挂上了却拦不住」这种静默失效
 	if (const FGeAbilityDef* AbilityDef = FindAbilityDef())
 	{
-		if (!AbilityDef->CooldownTags.IsEmpty())
-		{
-			CachedCooldownTags.AppendTags(AbilityDef->CooldownTags);
-			return &CachedCooldownTags;
-		}
+		CachedCooldownTags.AppendTags(AbilityDef->CooldownTags);
 	}
 
-	// 2) GE 资产上授予的标签（老写法 / 特殊 GE）；3) 都没有就兜底一个通用标签，别让冷却静默失效
-	const FGameplayTagContainer* AssetTags = Super::GetCooldownTags();
-	if (AssetTags && !AssetTags->IsEmpty())
-	{
-		CachedCooldownTags.AppendTags(*AssetTags);
-	}
-	else
+	if (CachedCooldownTags.IsEmpty())
 	{
 		CachedCooldownTags.AddTag(CooldownTags::Ge_Cooldown);
 	}
@@ -178,14 +169,10 @@ float UGeGameplayAbilityBase::GetCooldownSeconds() const
 	// 2) 「攻速即冷却」：塔的 AttackInterval 在基础属性表里，改表冷却就跟着变
 	if (const UGeAttributeSetBase* Attributes = GetOwnerAttributeSet())
 	{
-		const float FromAttribute = Attributes->GetAttackInterval();
-		if (FromAttribute > 0.f)
-		{
-			return FromAttribute;
-		}
+		return Attributes->GetAttackInterval();
 	}
 
-	return DefaultCooldownSeconds;
+	return 0.f;
 }
 
 float UGeGameplayAbilityBase::GetCostValue() const

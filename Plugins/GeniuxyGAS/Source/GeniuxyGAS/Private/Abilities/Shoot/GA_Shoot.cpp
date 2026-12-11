@@ -47,6 +47,7 @@ void UGA_Shoot::OnActivateAbility(
 	}
 
 	// 投射物只在服务器生成：客户端本地生成的东西别人看不见，伤害也不算数
+	// 设了 NetExecutionPolicy = ServerOnly 之后它恒为真
 	if (!HasAuthorityOrPredictionKey(ActorInfo, &ActivationInfo))
 	{
 		K2_EndAbility();

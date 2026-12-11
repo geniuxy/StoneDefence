@@ -115,7 +115,7 @@ protected:
 	/** 冷却标签：表里配的 > GE 资产授予的 > 兜底 `Ge.Cooldown`；返回本能力的缓存容器 */
 	virtual const FGameplayTagContainer* GetCooldownTags() const override;
 
-	/** 本次冷却几秒：表里的 CooldownTime 优先，其次属主 AttackInterval，最后 DefaultCooldownSeconds */
+	/** 本次冷却几秒：表里的 CooldownTime 优先，其次属主 AttackInterval；都没有就返回 0（ApplyCooldown 会夹下限并报警） */
 	virtual float GetCooldownSeconds() const;
 
 	/** 本次消耗多少：表里的 CostValue（按等级）；没配 = 0 = 不消耗 */
@@ -150,12 +150,4 @@ protected:
 
 	/** GetCooldownTags() 要返回指针，这里存一份；每次调用重建（就几个 tag，不提前优化） */
 	mutable FGameplayTagContainer CachedCooldownTags;
-
-	/**********************************************************************/
-	/*                              Tuning                                */
-	/**********************************************************************/
-protected:
-	/** 表和属性都读不到冷却时的兜底值（秒）；0 = 没冷却（配了 CooldownGameplayEffectClass 才需要它） */
-	UPROPERTY(EditDefaultsOnly, Category = "Cooldown")
-	float DefaultCooldownSeconds = 0.f;
 };

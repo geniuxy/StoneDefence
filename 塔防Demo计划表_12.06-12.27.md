@@ -89,8 +89,8 @@
 | --- | --- | --- | --- | --- | --- |
 | 12.09 | 三 | 2h | ①`ATDEnemyBase`（继承 TD 的 `ATDCharacterBase`）+ `UTDPathFollowComponent` 沿样条推进，血量/移速/赏金走 `GeAttributeSetBase` ②到终点触发基地扣血 | 生成一个敌人，自己走完全程并扣基地血 | [✓] 12-08（提前，已实测） |
 | 12.10 | 四 | 2h | ①伤害统一通道（GE 或直接扣 Health，选一个写死）②死亡：掉金币、销毁、回调波次 | 塔打死敌人 → 金币增加，基地归零能判定失败 | [✓] 12-09（提前，已实测） |
-| 12.11 | 五 | 2h | ①塔 A 单体：投掷物类 + 命中结算 ②索敌策略枚举（先只用"最前"） | 单体塔能稳定打死 5 个敌人 | [ ] ______________ |
-| 12.12 | 六 | 3h | ①塔 B 溅射：球形范围伤害 + 长冷却 ②塔 C 减速：GE 改 MoveSpeed 或挂 `State.Slowed`，2s 衰减 ③炮口闪光、命中特效占位 | 三塔同场，被减速的敌人明显变慢 | [ ] ______________ |
+| 12.11 | 五 | 2h | ①塔 A 单体：投掷物类 + 命中结算 ✅ ②索敌策略枚举（先只用"最前"）→ **挪到 12.12** | 单体塔能稳定打死 5 个敌人（已实测） | [✓] 12-11 |
+| 12.12 | 六 | 3h | ①塔 B 溅射：球形范围伤害 + 长冷却 ②塔 C 减速：GE 改 MoveSpeed 或挂 `State.Slowed`，2s 衰减 ③炮口闪光、命中特效占位 ④索敌策略枚举：先打"最前"（从 12.11 挪来，`UTDPathFollowComponent::GetProgress()` 已就绪） | 三塔同场，被减速的敌人明显变慢 | [ ] ______________ |
 | 12.13 | 日 | 3h | ①数值第一轮：塔伤/敌血/金币/波间隔拉到手感能接受 ②`FTDEnemyDef` / `FTDWaveDef` 数据结构 ③填 3 种敌人 + 10 波 | 改表就能改数值，三塔能扛住前 3 波（手动生成） | [ ] ______________ |
 
 ### P2 波次与卡牌（12.14 – 12.18，10h）
@@ -224,6 +224,16 @@
    写 `ATDEnemyBase()` 会报 `C2512: no appropriate default constructor available`，得写成
    `ATDEnemyBase(const FObjectInitializer& ObjectInitializer) : Super(ObjectInitializer)`。
 9. 控制器里别用 `SpawnLocation` 当局部变量名：`APlayerController` 自己有这个成员，MSVC 按 `/W4 + 警告当错误` 直接拦（C4458）。
+10. **塔 / NPC 的能力必须是 `NetExecutionPolicy = ServerOnly`**。没有 PlayerController 的宿主，`AbilityActorInfo->IsLocallyControlled()`
+   会落到 `IsNetAuthority()`（看 `ActorInfo->OwnerActor` 的 role）；而引擎默认的 `LocalPredicted` 在
+   `HasNetworkAuthorityToActivateTriggeredAbility` 里只看「本地控制」，判假就**静默丢掉事件触发**
+   （`HandleGameplayEvent` 返回 0、没有任何日志，`CanActivateAbility` 根本不会被调用）。12.11 的「塔打不出子弹」就是这个。
+11. 能力统一用 `InstancedPerActor`（已写进 `UGeGameplayAbilityBase` 构造）：非实例化时 `bIsActive` 挂在 **CDO** 上，
+    只要有一次激活漏调 `EndAbility`，同类能力在所有宿主上一起变哑，而且没有任何日志。
+12. `UDataTable` **没有** `IsDataValid`（不像 `UPrimaryDataAsset`），行结构只有 `OnPostDataImport` / `OnDataTableChanged`
+    两个回调、而且拿到的是 const 表——改不了行名。所以 GA 配置表的校验只能做成：`InitializeAbilityData` 里一次性审计
+    （缺表 / 行名不对 / 没填 AbilityClass）+ 控制台 `Ge.NormalizeAbilityDefRows` 一键把行名改成能力类名。
+    行名 = 能力类名是 `FindAbilityDef` 走 O(1) 的前提，写错只会退回扫表，不会查不到。
 
 ### 12.08 进度（12.07 提前做掉大半）
 
@@ -459,3 +469,51 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 - **别用 `UGameplayStatics::GetPlayerState(this, 0)`**：目前 3 处（敌人到终点、敌人死亡掉钱、调试键）。
   基地血改 GameState、赏金改击杀者归属之后，这几处都能消掉。
 - 调试键只在服务器生效，不算联机路径。
+
+### 12.11 进度（单体子弹 + GA 冷却数据驱动，已实测通过）
+
+**做完**
+
+- ✅ **子弹分两层**：Common `AGeProjectileBase` 只管「飞 + 撞 + 生命周期」——方向/速度复制、服务器每帧沿位移扫一个球
+  （`SweepMultiByObjectType(ECC_Pawn)`，比 Overlap 稳）、`HitActors` 去重、四个虚钩子
+  `CanHit` / `ShouldStopOnHit` / `UpdateDirection` / `HandleHit`；TD `ATDProjectileBase` 只加「只打 `TD.Enemy`」、
+  「追指定目标」、「`bHitOthersOnTheWay` 途中也打路人」。**三种子弹 = 三种配置**（带目标只打目标 / 带目标也打路人 / 不带目标直线飞）。
+  完全穿透弹（目标也穿）按计划留到以后。
+- ✅ **`GA_Shoot`**：`Ge.Event.Shoot` 触发 → `MakeOutgoingGameplayEffectSpec(UGE_Damage)`（spec 必须由**射手自己的 ASC** 造）
+  → `SpawnActorDeferred` 出膛点生成 → `InitProjectile` → `FinishSpawning`。子弹类优先取 GA 配置表的
+  `FGeAbilityDef::ProjectileClass`（塔填 `ATDProjectileBase`），没配就用 GA 上的默认值。
+- ✅ **冷却 / 消耗数据驱动**：`DT_AbilityDefs`（行结构 `FGeAbilityDef`：`AbilityClass` / `CooldownTags` / `CooldownTime` /
+  `CostValue` / `ProjectileClass`）+ `UGeGasSubsystem`（`UEngineSubsystem`，在 `ATDGameStateBase::BeginPlay` 里显式
+  `InitializeAbilityData()`，两端都调）+ `UGeGasDeveloperSettings`（Project Settings → Game → Ge Data）。
+  **一个 `UGE_Cooldown_Base` 服务所有能力**：时长走 `SetByCaller(Ge.Data.SetByCaller.Cooldown)`，
+  冷却标签在 `ApplyCooldown` 里作为 `DynamicGrantedTags` 打上去（GE 类上不挂标签，否则能力之间互相拦）。
+  冷却数值优先级：表 `CooldownTime` → 属主 `AttackInterval`（塔的攻速）→ 0（夹 1s 下限并报警）。
+- ✅ **`GA_Shoot` 的实例化/网络策略**：`InstancedPerActor`（已上提到 `UGeGameplayAbilityBase` 构造）+
+  **`NetExecutionPolicy = ServerOnly`**（本次的真因，见坑 #10）。
+- ✅ 消耗 GE 拆成 `UGE_Cost_Base`（抽象，只负责「瞬时 + 修饰器怎么配」）+ `UGE_Cost_Energy`（扣 Energy）。
+  **目前未接线**：塔开火不花资源，第一个要花蓝的能力在构造函数里设 `CostGameplayEffectClass` 即可，
+  数值仍从配置表 `CostValue` 来，扣哪个属性由 CostGE 的 Additive 修饰器决定。
+- ✅ 新增标签：`Ge.Data.SetByCaller.Cooldown` / `.Cost`、`Ge.Cooldown`（兜底）+ `Ge.Cooldown.Shoot`（表里用）。
+
+**试过并回退的（别再往回加）**
+
+- 塔上加 `AttackAbilityClass`、每帧问 ASC「冷却还剩几秒」来减少无效事件：省下的只是事件派发，多了一个状态面，
+  而且「每秒问一次 ASC」和原来的问题一样。**开火间隔只存在 CooldownGE 一处**，塔里不存副本。
+- `GE_Cooldown_Shoot`（一个能力一个冷却 GE）：被「一个 GE 类 + 动态授予标签」取代，删了。
+
+**现状与欠账**
+
+- 塔的伤害走「GA 造 spec → 子弹带着 spec → 命中 `ApplyGameplayEffectSpecToTarget`」，
+  `GeDamage::Apply` 目前**没有调用点**，留给非 GA 来源（环境 / 自爆 / 调试）用。
+- 子弹占位是引擎球（`/Engine/BasicShapes/Sphere`）+ 红色调试球（`bDrawDebugShot`，换真美术时关掉）；
+  出膛点走法杖网格的炮口插槽（`ATDTowerBase::MuzzleSocket`，默认 `Muzzle`，找不到就退回法杖网格位置）。
+  真子弹和炮口特效都在 12.12 / 12.24 一起处理。
+- 索敌仍是「射程内最近」，**「先打最前」挪到 12.12**。
+
+**怎么验**（下次回归照这个来）：进 `TDMap` → `1` 放塔 → `4` 刷怪 → 屏幕出现 `[Tower] 锁定 TDEnemyBase_0（567 cm）`
+→ 塔每 1 秒打一发（15cm 占位小球飞向目标）→ `[Enemy] … 被 BP_Tower_Mage_C_0 击杀，赏金 +50` + `[Economy] 金币 +…`
+→ 敌人走不到终点。把 `DT_TowerBaseStats` 塔行的 `BaseAttackInterval` 改成 `0.3`，出弹频率立刻变快（不用改代码），
+这就是「表 → 冷却」的验收。
+⚠ 12.11 收尾时调试日志清掉了：想看逐发伤害 / 冷却就在
+`UGeAttributeSetBase::PostGameplayEffectExecute`（扣血）和 `UGeGameplayAbilityBase::ApplyCooldown`（冷却秒数）
+各临时加一条 `Debug::Print`，看完删掉。

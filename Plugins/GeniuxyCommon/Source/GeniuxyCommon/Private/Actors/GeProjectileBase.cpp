@@ -6,6 +6,7 @@
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "DrawDebugHelpers.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Net/UnrealNetwork.h"
@@ -61,31 +62,50 @@ void AGeProjectileBase::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
-	// 客户端只按复制来的方向飞：不判命中、不改任何状态
-	if (!HasAuthority())
-	{
-		SetActorLocation(GetActorLocation() + MoveDir * ProjectileSpeed * DeltaSeconds);
-		return;
-	}
-
-	LifeSeconds += DeltaSeconds;
-	if (LifeSeconds > MaxLifeSeconds)
-	{
-		Destroy();
-		return;
-	}
-
-	// 追踪弹在这里把方向掰向目标；直线弹什么都不做
-	UpdateDirection(DeltaSeconds);
-
 	const FVector From = GetActorLocation();
+
+	// 服务器才推进状态、判命中；客户端只按复制来的方向飞
+	if (HasAuthority())
+	{
+		LifeSeconds += DeltaSeconds;
+		if (LifeSeconds > MaxLifeSeconds)
+		{
+			Destroy();
+			return;
+		}
+
+		// 追踪弹在这里把方向掰向目标；直线弹什么都不做
+		UpdateDirection(DeltaSeconds);
+	}
+
 	const FVector To = From + MoveDir * ProjectileSpeed * DeltaSeconds;
 	SetActorLocation(To);
+	DrawDebugShot(From, To);
 
-	if (SweepAndHandleHits(From, To))
+	if (HasAuthority() && SweepAndHandleHits(From, To))
 	{
 		Destroy();
 	}
+}
+
+void AGeProjectileBase::DrawDebugShot(const FVector& From, const FVector& To) const
+{
+#if ENABLE_DRAW_DEBUG
+	if (!bDrawDebugShot)
+	{
+		return;
+	}
+
+	// 占位球只有 15cm、飞得又快，看不清；红色描出这一帧的位移和命中球（半径就是判命中的那个球）
+	const UWorld* World = GetWorld();
+	if (!World)
+	{
+		return;
+	}
+
+	DrawDebugLine(World, From, To, FColor::Red, false, 0.f, 0, 2.f);
+	DrawDebugSphere(World, To, HitRadius, 12, FColor::Red, false, 0.f, 0, 1.5f);
+#endif
 }
 
 bool AGeProjectileBase::SweepAndHandleHits(const FVector& From, const FVector& To)

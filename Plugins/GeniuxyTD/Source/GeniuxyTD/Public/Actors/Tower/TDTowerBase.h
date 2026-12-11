@@ -86,12 +86,17 @@ public:
 	/*                               Firing                               */
 	/**********************************************************************/
 public:
-	/** 出膛点：法杖末端（有 Muzzle 插槽就用插槽），GA 生投射物时用 */
+	/** 出膛点：法杖网格上的 `MuzzleSocket`（留空 / 找不到就退回法杖网格位置），GA 生投射物时用 */
 	virtual FVector GetProjectileSpawnLocation() const override;
 
 private:
 	/** 发一次「该打了」：能不能真打出去交给 GA 的冷却，这里不判间隔 */
 	void TryFire();
+
+protected:
+	/** 炮口插槽名：三种塔的法杖可能不一样，所以做成可配的；留空 = 用网格中心 */
+	UPROPERTY(EditDefaultsOnly, Category = "TD|Firing")
+	FName MuzzleSocket = TEXT("Muzzle");
 
 	/**********************************************************************/
 	/*                            Data Access                             */

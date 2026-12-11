@@ -342,10 +342,13 @@ FVector ATDTowerBase::GetProjectileSpawnLocation() const
 		return GetActorLocation();
 	}
 
-	// 美术后面在法杖上加个 Muzzle 插槽就行；没加就用武器中心，别让子弹从脚底飞出来
-	return WeaponMesh->DoesSocketExist(TEXT("Muzzle"))
-		? WeaponMesh->GetSocketLocation(TEXT("Muzzle"))
-		: WeaponMesh->GetComponentLocation();
+	// 法杖上的炮口插槽；没配插槽名 / 插槽不存在就退回法杖网格的位置，别让子弹从脚底飞出来
+	if (!MuzzleSocket.IsNone() && WeaponMesh->DoesSocketExist(MuzzleSocket))
+	{
+		return WeaponMesh->GetSocketLocation(MuzzleSocket);
+	}
+
+	return WeaponMesh->GetComponentLocation();
 }
 
 void ATDTowerBase::TryFire()

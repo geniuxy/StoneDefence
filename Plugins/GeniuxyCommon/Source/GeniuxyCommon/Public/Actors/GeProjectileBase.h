@@ -93,12 +93,19 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Projectile")
 	float MaxLifeSeconds = 3.f;
 
+	/** 调试用：每帧把这一帧的位移和命中球画成红色（占位球太小太快看不清）；换真美术后关掉 */
+	UPROPERTY(EditDefaultsOnly, Category = "Projectile|Debug")
+	bool bDrawDebugShot = true;
+
 	/**********************************************************************/
 	/*                           Runtime State                            */
 	/**********************************************************************/
 private:
 	/** 沿这一帧的位移扫一次，命中就交给 HandleHit；返回 true 表示该停了（命中即停的弹） */
 	bool SweepAndHandleHits(const FVector& From, const FVector& To);
+
+	/** 红色调试线 + 命中球；只在带调试绘制的构建里有效 */
+	void DrawDebugShot(const FVector& From, const FVector& To) const;
 
 	UPROPERTY(Transient)
 	TWeakObjectPtr<AActor> Causer;
