@@ -366,7 +366,9 @@ void ATDTowerBase::TryFire()
 	Payload.EventTag = EventTags::Ge_Event_Shoot;
 	Payload.Instigator = this;
 	Payload.Target = Target;
-	UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(this, EventTags::Ge_Event_Shoot, Payload);
+
+	// 直接走 ASC 的事件入口（SendGameplayEventToActor 内部就是这一句），少一层蓝图库跳转
+	AbilitySystemComp->HandleGameplayEvent(EventTags::Ge_Event_Shoot, &Payload);
 }
 
 /**********************************************************************/

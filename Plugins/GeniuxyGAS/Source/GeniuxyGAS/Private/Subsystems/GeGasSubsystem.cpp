@@ -52,11 +52,6 @@ void UGeGasSubsystem::InitializeAbilityData()
 		}
 	}
 
-	Debug::Print(
-		FString::Printf(TEXT("[GA Data] %s 载入 %d 行能力配置"), *AbilityDefTable->GetName(),
-			AbilityDefTable->GetRowMap().Num()),
-		TEXT("GA.Data.Loaded"), 6.f, FColor::Cyan);
-
 	if (EmptyClassRows > 0)
 	{
 		Debug::Print(

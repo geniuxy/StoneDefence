@@ -11,10 +11,13 @@
 #include "Tags/AbilityTags.h"
 #include "Tags/EventTags.h"
 #include "Types/GeAbilityDef.h"
-#include "Utils/GeDebugHelper.h"
 
 UGA_Shoot::UGA_Shoot()
 {
+	// 只在服务器跑。塔这种没有 PlayerController 的宿主，ActorInfo 不算「本地控制」，
+	// 而引擎默认的 LocalPredicted 要求 IsLocallyControlled()，结果事件触发会被静默拒掉（0 个触发）
+	NetExecutionPolicy = EGameplayAbilityNetExecutionPolicy::ServerOnly;
+
 	AbilityTags.AddTag(AbilityTags::Ge_Ability_Shoot);
 
 	// 默认值全指向 C++ 类：Content/ 不进版本库，配在蓝图资产上换机器就丢
@@ -39,7 +42,6 @@ void UGA_Shoot::OnActivateAbility(
 	AActor* Target = TriggerEventData ? const_cast<AActor*>(TriggerEventData->Target.Get()) : nullptr;
 	if (!IsValid(Target))
 	{
-		Debug::Print(TEXT("[GA_Shoot] 事件里没带目标，这次不开火"), TEXT("GA.Shoot.NoTarget"), 2.f, FColor::Yellow);
 		K2_EndAbility();
 		return;
 	}
@@ -77,7 +79,6 @@ void UGA_Shoot::OnActivateAbility(
 
 	if (!EffectiveProjectileClass)
 	{
-		Debug::Print(TEXT("[GA_Shoot] 没配 ProjectileClass，这次不开火"), TEXT("GA.Shoot.NoProjectile"), 3.f, FColor::Orange);
 		K2_EndAbility();
 		return;
 	}

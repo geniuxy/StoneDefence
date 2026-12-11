@@ -5,7 +5,6 @@
 
 #include "GameplayEffectExtension.h"
 #include "Net/UnrealNetwork.h"
-#include "Utils/GeDebugHelper.h"
 
 void UGeAttributeSetBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
 {
@@ -48,15 +47,8 @@ void UGeAttributeSetBase::PostGameplayEffectExecute(const FGameplayEffectModCall
 
 	if (Data.EvaluatedData.Attribute == GetHealthAttribute())
 	{
-		// 血量变化统一在这里上屏：伤害来源可能是塔的投射物、自爆、环境，源头各自打一条迟早写漏
-		const float OldHealth = GetHealth() - Data.EvaluatedData.Magnitude;
 		SetHealth(FMath::Clamp(GetHealth(), 0, GetMaxHealth()));
 		SetCachedHealthPercent(GetHealth() / GetMaxHealth());
-
-		Debug::Print(
-			FString::Printf(TEXT("[Damage] %s 血量 %.0f → %.0f（来源 %s）"), *GetNameSafe(GetOwningActor()), OldHealth,
-				GetHealth(), *GetNameSafe(EffectCauser)),
-			TEXT("TD.Damage"), 3.f, FColor::Yellow);
 	}
 	if (Data.EvaluatedData.Attribute == GetEnergyAttribute())
 	{

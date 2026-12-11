@@ -4,7 +4,6 @@
 #include "Actors/Projectile/TDProjectileBase.h"
 
 #include "Tags/TDTags.h"
-#include "Utils/GeDebugHelper.h"
 #include "Utils/TDTagHelper.h"
 
 ATDProjectileBase::ATDProjectileBase()
@@ -64,14 +63,4 @@ void ATDProjectileBase::UpdateDirection(float DeltaSeconds)
 	{
 		MoveDir = ToTarget.GetSafeNormal();
 	}
-}
-
-void ATDProjectileBase::HandleHit(AActor* HitActor)
-{
-	// 伤害/减速都在 spec 里，父类负责把 spec 打到对方 ASC 上
-	Super::HandleHit(HitActor);
-
-	Debug::Print(
-		FString::Printf(TEXT("[TD.Projectile] %s 命中 %s"), *GetName(), *GetNameSafe(HitActor)),
-		TEXT("TD.Projectile.Hit"), 2.f, FColor::Green);
 }

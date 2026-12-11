@@ -19,6 +19,13 @@ namespace
 	constexpr float MinCooldownSeconds = 1.f;
 }
 
+UGeGameplayAbilityBase::UGeGameplayAbilityBase()
+{
+	// 每次激活一个实例：非实例化时 bIsActive 挂在 CDO 上，只要有一次激活漏调 EndAbility，
+	// 同类的所有宿主就一起变哑（而且没有日志）。实例化后各宿主互不影响
+	InstancingPolicy = EGameplayAbilityInstancingPolicy::InstancedPerActor;
+}
+
 /**********************************************************************/
 /*                          Activation Flow                           */
 /**********************************************************************/

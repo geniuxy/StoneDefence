@@ -34,8 +34,6 @@ protected:
 	/** 有目标就每帧把方向追过去 */
 	virtual void UpdateDirection(float DeltaSeconds) override;
 
-	virtual void HandleHit(AActor* HitActor) override;
-
 	/**********************************************************************/
 	/*                              Tuning                                */
 	/**********************************************************************/

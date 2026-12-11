@@ -10,8 +10,7 @@
 
 UGA_SwitchCharacter::UGA_SwitchCharacter()
 {
-	// 换人是服务端权威行为，客户端只负责把输入传上去
-	InstancingPolicy = EGameplayAbilityInstancingPolicy::InstancedPerActor;
+	// 换人是服务端权威行为，客户端只负责把输入传上去（实例化策略由基类定：InstancedPerActor）
 	NetExecutionPolicy = EGameplayAbilityNetExecutionPolicy::ServerOnly;
 
 	SwitchCharacterEventTag = EventTags::Ge_Event_SwitchCharacter;

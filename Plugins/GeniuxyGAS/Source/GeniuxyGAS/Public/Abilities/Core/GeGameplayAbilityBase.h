@@ -23,6 +23,9 @@ class GENIUXYGAS_API UGeGameplayAbilityBase : public UGameplayAbility
 {
 	GENERATED_BODY()
 
+public:
+	UGeGameplayAbilityBase();
+
 	/**********************************************************************/
 	/*                          Activation Flow                           */
 	/**********************************************************************/

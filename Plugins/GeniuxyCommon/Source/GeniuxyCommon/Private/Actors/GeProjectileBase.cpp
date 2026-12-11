@@ -11,7 +11,6 @@
 #include "Net/UnrealNetwork.h"
 #include "Tags/StatsTags.h"
 #include "UObject/ConstructorHelpers.h"
-#include "Utils/GeDebugHelper.h"
 
 AGeProjectileBase::AGeProjectileBase()
 {
@@ -135,9 +134,6 @@ void AGeProjectileBase::HandleHit(AActor* HitActor)
 
 	if (!HitEffectSpecHandle.IsValid() || !TargetASC || !SourceASC)
 	{
-		Debug::Print(
-			FString::Printf(TEXT("[Projectile] 命中 %s 但结算不了（没 spec / 没 ASC）"), *GetNameSafe(HitActor)),
-			TEXT("Ge.Projectile.HitFailed"), 3.f, FColor::Yellow);
 		return;
 	}
 
