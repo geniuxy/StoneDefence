@@ -1,9 +1,10 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
+// Fill out your copyright notice in the Description page of Project Settings.
 
 
 #include "Frameworks/GameStates/TDGameStateBase.h"
 
 #include "Net/UnrealNetwork.h"
+#include "Subsystems/GeGasSubsystem.h"
 #include "Utils/GeDebugHelper.h"
 
 ATDGameStateBase::ATDGameStateBase()
@@ -14,6 +15,12 @@ ATDGameStateBase::ATDGameStateBase()
 void ATDGameStateBase::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// GA 配置表在这里显式加载：客户端也要（冷却判定 / HUD 都在客户端查），所以不放 HasAuthority 里面
+	if (UGeGasSubsystem* GasSubsystem = UGeGasSubsystem::Get())
+	{
+		GasSubsystem->InitializeAbilityData();
+	}
 
 	if (HasAuthority())
 	{

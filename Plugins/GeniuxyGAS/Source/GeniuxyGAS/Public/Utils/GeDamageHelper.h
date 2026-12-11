@@ -10,6 +10,10 @@ class AActor;
  * 伤害的统一入口。
  * 放 Utils 而不是 UGE_Damage 上：GE 只描述「伤害怎么算」（UMMC_Damage 那套），
  * 谁打、打谁、什么时候打是玩法层的事，别混进 GE 类。
+ *
+ * 有 GA 的伤害（塔 → GA_Shoot → 投射物）在 GA 里 MakeOutgoingGameplayEffectSpec 造 spec、
+ * 投射物只负责 Apply：spec 同样是攻击方 ASC 造的，UMMC_Damage 的 Source 捕获一样对得上。
+ * 没有 GA 的伤害（环境、自爆、调试）才走这里的 Apply。
  */
 namespace GeDamage
 {

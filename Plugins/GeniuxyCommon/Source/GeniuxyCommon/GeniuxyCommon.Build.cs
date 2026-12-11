@@ -31,7 +31,10 @@ public class GeniuxyCommon : ModuleRules
 				// 所以 Engine 必须是 public —— 不然就成了「靠调用方自己碰巧有 Engine」
 				"Engine",
 				"UMG",
-				"CommonUI"
+				"CommonUI",
+				// 公共头 Actors/GeProjectileBase.h 里带着 FGameplayEffectSpecHandle，
+				// 引用它的模块必须有 GameplayAbilities 的 include path，所以放 public
+				"GameplayAbilities",
 				// ... add other public dependencies that you statically link with here ...
 			}
 		);
@@ -44,7 +47,7 @@ public class GeniuxyCommon : ModuleRules
 				"Engine",
 				"Slate",
 				"SlateCore",
-				"GameplayTags"
+				"GameplayTags",
 				// ... add private dependencies that you statically link with here ...	
 			}
 		);

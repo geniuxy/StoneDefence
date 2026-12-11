@@ -1,5 +1,7 @@
 #include "Actors/Tower/TDTowerBase.h"
 
+#include "Abilities/GameplayAbilityTypes.h"
+#include "AbilitySystemBlueprintLibrary.h"
 #include "AttributeSets/GeAttributeSetBase.h"
 #include "Comps/GeAbilitySystemComponent.h"
 #include "Components/MeshComponent.h"
@@ -16,8 +18,8 @@
 #include "Grid/TDGridVolume.h"
 #include "Materials/MaterialInterface.h"
 #include "Net/UnrealNetwork.h"
+#include "Tags/EventTags.h"
 #include "Tags/TDTags.h"
-#include "Utils/GeDamageHelper.h"
 #include "Utils/GeDebugHelper.h"
 #include "Utils/TDTagHelper.h"
 #include "UObject/UObjectGlobals.h"
@@ -146,7 +148,7 @@ void ATDTowerBase::Tick(float DeltaSeconds)
 	}
 
 	FaceTarget(DeltaSeconds);
-	TryFire(DeltaSeconds);
+	TryFire();
 }
 
 void ATDTowerBase::GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const
@@ -333,31 +335,38 @@ void ATDTowerBase::FaceTarget(float DeltaSeconds)
 /*                               Firing                               */
 /**********************************************************************/
 
-void ATDTowerBase::TryFire(float DeltaSeconds)
+FVector ATDTowerBase::GetProjectileSpawnLocation() const
 {
-	FireCooldown -= DeltaSeconds;
+	if (!WeaponMesh)
+	{
+		return GetActorLocation();
+	}
 
+	// 美术后面在法杖上加个 Muzzle 插槽就行；没加就用武器中心，别让子弹从脚底飞出来
+	return WeaponMesh->DoesSocketExist(TEXT("Muzzle"))
+		? WeaponMesh->GetSocketLocation(TEXT("Muzzle"))
+		: WeaponMesh->GetComponentLocation();
+}
+
+void ATDTowerBase::TryFire()
+{
 	AActor* Target = CurrentTarget.Get();
-	if (!Target || FireCooldown > 0.f)
+	if (!IsValid(Target))
 	{
 		return;
 	}
 
-	// 伤害只在服务器落地：客户端也算一遍的话会把本地那份敌人打死、再被复制拉回来
-	if (!HasAuthority())
+	// 伤害只在服务器落地；事件发在客户端也只会去激活自己那份没有能力的 ASC
+	if (!HasAuthority() || !AbilitySystemComp)
 	{
 		return;
 	}
 
-	FireCooldown = FMath::Max(GetAttackInterval(), 0.01f);
-
-	// 临时直伤：塔还不会发射投射物（12.11），先把「伤害 → 死亡 → 掉钱」这条链跑通。
-	// 由塔的 ASC 造 spec 打到敌人身上，MMC 才能同时读到塔的 AttackDamage 和敌人的 Armor
-	if (!GeDamage::Apply(Target, this))
-	{
-		Debug::Print(FString::Printf(TEXT("[Tower] %s 打不动（没 ASC / 没属性集 / 已死）"), *Target->GetName()),
-			TEXT("Tower.Fire"), 2.f, FColor::Yellow);
-	}
+	FGameplayEventData Payload;
+	Payload.EventTag = EventTags::Ge_Event_Shoot;
+	Payload.Instigator = this;
+	Payload.Target = Target;
+	UAbilitySystemBlueprintLibrary::SendGameplayEventToActor(this, EventTags::Ge_Event_Shoot, Payload);
 }
 
 /**********************************************************************/

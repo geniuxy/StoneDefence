@@ -12,4 +12,10 @@ namespace DataTags
 {
 	/** 伤害：传负数（伤害 GE 对 Health 做加法，见 UGE_Damage） */
 	GENIUXYCOMMON_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ge_Data_SetByCaller_Damage);
+
+	/** 冷却时长（秒）：GA 的 ApplyCooldown 按这个键把本次冷却塞进 GE_Cooldown_Base */
+	GENIUXYCOMMON_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ge_Data_SetByCaller_Cooldown);
+
+	/** 消耗数值：GA 的 ApplyCost 按这个键塞进 GE_Cost_Base（传正数，GE 里取负再扣） */
+	GENIUXYCOMMON_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ge_Data_SetByCaller_Cost);
 }

@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Actors/TDActorBase.h"
+#include "Interfaces/GeProjectileSource.h"
 #include "TDTowerBase.generated.h"
 
 class ATDGridVolume;
@@ -19,9 +20,12 @@ class UStaticMeshComponent;
 /**
  * 塔的公共根：塔身与武器装配、格子落位、索敌、转头、调试射程圈。
  * 哪种塔靠子类和蓝图数据区分（法师塔只是把武器换成握在手里）。
+ *
+ * 开火是「发事件，让 GAS 判」：塔只发 `Ge.Event.Shoot`，冷却由 GA 的 CooldownGE 管
+ * （时长 = 属性集的 AttackInterval）。塔里不另存一份开火计时器，两份必然对不上。
  */
 UCLASS(Abstract)
-class GENIUXYTD_API ATDTowerBase : public ATDActorBase
+class GENIUXYTD_API ATDTowerBase : public ATDActorBase, public IGeProjectileSource
 {
 	GENERATED_BODY()
 
@@ -81,9 +85,13 @@ public:
 	/**********************************************************************/
 	/*                               Firing                               */
 	/**********************************************************************/
+public:
+	/** 出膛点：法杖末端（有 Muzzle 插槽就用插槽），GA 生投射物时用 */
+	virtual FVector GetProjectileSpawnLocation() const override;
+
 private:
-	/** 临时直伤：冷却到了直接扣目标血。12.11 换成生成投射物时整段删掉 */
-	void TryFire(float DeltaSeconds);
+	/** 发一次「该打了」：能不能真打出去交给 GA 的冷却，这里不判间隔 */
+	void TryFire();
 
 	/**********************************************************************/
 	/*                            Data Access                             */
@@ -175,9 +183,6 @@ private:
 
 	/** 距下次索敌还剩多久 */
 	float ScanCooldown = 0.f;
-
-	/** 距下次开火还剩多久（12.11 接投射物后跟着投掷物走） */
-	float FireCooldown = 0.f;
 
 	/** 高台在各自的 BeginPlay 里登记，第一次 Tick 时台面高度才齐 */
 	bool bPendingSnap = false;

@@ -4,13 +4,14 @@
 #include "AbilitySystemComponent.h"
 #include "GameFramework/Actor.h"
 
-UAbilitySystemComponent* TDTagHelper::FindAbilitySystem(AActor* Actor)
+UAbilitySystemComponent* TDTagHelper::FindAbilitySystem(const AActor* Actor)
 {
-	// 引擎这个函数已经覆盖了 IAbilitySystemInterface 和「身上找组件」两种情况，别再自己写一遍
-	return UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(Actor);
+	// 引擎这个函数已经覆盖了 IAbilitySystemInterface 和「身上找组件」两种情况，别再自己写一遍。
+	// 它自己要的是非 const（虽然只读）：读标签不该改 Actor，这里把 const 还回去
+	return UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(const_cast<AActor*>(Actor));
 }
 
-bool TDTagHelper::HasTag(AActor* Actor, const FGameplayTag& Tag)
+bool TDTagHelper::HasTag(const AActor* Actor, const FGameplayTag& Tag)
 {
 	if (!Tag.IsValid())
 	{

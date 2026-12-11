@@ -38,6 +38,8 @@ public class GeniuxyGAS : ModuleRules
 				"Engine",
 				"Slate",
 				"SlateCore",
+				// UGeDataDeveloperSettings 继承 UDeveloperSettings（Project Settings 里能配表路径）
+				"DeveloperSettings",
 				"EnhancedInput",
 				"GameplayAbilities",
 				"GameplayTags",

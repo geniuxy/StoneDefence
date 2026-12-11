@@ -4,17 +4,28 @@
 
 #include "CoreMinimal.h"
 #include "Abilities/GameplayAbility.h"
+#include "AttributeSet.h"
 #include "GeGameplayAbilityBase.generated.h"
 
 class UGeAbilitySystemComponent;
+class UGeAttributeSetBase;
+struct FGeAbilityDef;
+
 /**
- * 
+ * 能力公共根：统一激活流程 + 冷却 / 消耗的数值与标签收口。
+ *
+ * 冷却 / 消耗的「数值和标签」都来自 GA 配置表（`FGeAbilityDef`，由 `UGeGasSubsystem` 提供），
+ * 所以**一个 CooldownGE 类就能服务所有能力**，不用一个能力建一个 GE。GE 资产上不挂冷却标签，
+ * 标签是在 ApplyCooldown 时按数据打到 spec 上的（动态授予）。
  */
 UCLASS()
 class GENIUXYGAS_API UGeGameplayAbilityBase : public UGameplayAbility
 {
 	GENERATED_BODY()
 
+	/**********************************************************************/
+	/*                          Activation Flow                           */
+	/**********************************************************************/
 protected:
 	/**
 	 * 统一激活流程，**子类不要再覆盖这个函数**（已加 final）：
@@ -33,6 +44,19 @@ protected:
 	) override final;
 
 	/**
+	 * 前置准备：在 PreLoadMontage() 之前执行。
+	 *
+	 * 给「蒙太奇依赖前面算出来的状态」的能力用（例如闪避要先算方向，蒙太奇是按方向取的）。
+	 * 返回 false 表示这次不激活，基类会结束能力。
+	 */
+	virtual bool PrepareActivation()
+	{
+		return true;
+	}
+
+	virtual bool PreLoadMontage() { return true; }
+
+	/**
 	 * 子类真正的激活逻辑：只有 PrepareActivation() 和 PreLoadMontage() 都成功才会被调到，
 	 * 所以进来时能力一定是激活状态。
 	 */
@@ -44,23 +68,25 @@ protected:
 	{
 	}
 
-	/**
-	 * 前置准备：在 PreLoadMontage() 之前执行。
-	 *
-	 * 给「蒙太奇依赖前面算出来的状态」的能力用（例如闪避要先算方向，蒙太奇是按方向取的）。
-	 * 返回 false 表示这次不激活，基类会结束能力。
-	 */
-	virtual bool PrepareActivation()
-	{
-		return true;
-	}
-
+	/**********************************************************************/
+	/*                              Data Access                           */
+	/**********************************************************************/
 protected:
 	UGeAbilitySystemComponent* GetOwnerASC();
+
+	/** 属主的属性集（塔和敌人都挂在 ASC 上）；没初始化好返回 nullptr */
+	const UGeAttributeSetBase* GetOwnerAttributeSet() const;
+
+	/** 本能力在 GA 配置表里的行；没配表 / 表里没这行返回 nullptr */
+	const FGeAbilityDef* FindAbilityDef() const;
 
 	UPROPERTY()
 	UGeAbilitySystemComponent* OwnerASC;
 
+	/**********************************************************************/
+	/*                              Animation                             */
+	/**********************************************************************/
+protected:
 	TSoftObjectPtr<UAnimMontage> GetMontageByTag(FGameplayTag InTag);
 
 	/**
@@ -73,5 +99,60 @@ protected:
 	 */
 	UAnimMontage* LoadMontageByTag(FGameplayTag InTag);
 
-	virtual bool PreLoadMontage() { return true; }
+	/**********************************************************************/
+	/*                          Cooldown & Cost                           */
+	/**********************************************************************/
+	/**
+	 * 引擎默认的 ApplyCooldown / ApplyCost 走 ApplyGameplayEffectToOwner，塞不进 SetByCaller，
+	 * 而且标签只能来自 GE 资产 —— 想让「一个 GE 类服务所有能力」就必须自己造 spec，所以这组全重写。
+	 *
+	 * 数据来源：GA 配置表（`FGeAbilityDef`）> 属主属性（AttackInterval）> 类上的兜底值。
+	 */
+protected:
+	/** 冷却标签：表里配的 > GE 资产授予的 > 兜底 `Ge.Cooldown`；返回本能力的缓存容器 */
+	virtual const FGameplayTagContainer* GetCooldownTags() const override;
+
+	/** 本次冷却几秒：表里的 CooldownTime 优先，其次属主 AttackInterval，最后 DefaultCooldownSeconds */
+	virtual float GetCooldownSeconds() const;
+
+	/** 本次消耗多少：表里的 CostValue（按等级）；没配 = 0 = 不消耗 */
+	virtual float GetCostValue() const;
+
+	virtual bool CheckCooldown(
+		const FGameplayAbilitySpecHandle Handle,
+		const FGameplayAbilityActorInfo* ActorInfo,
+		FGameplayTagContainer* OptionalRelevantTags = nullptr
+	) const override;
+
+	virtual void ApplyCooldown(
+		const FGameplayAbilitySpecHandle Handle,
+		const FGameplayAbilityActorInfo* ActorInfo,
+		const FGameplayAbilityActivationInfo ActivationInfo
+	) const override;
+
+	virtual bool CheckCost(
+		const FGameplayAbilitySpecHandle Handle,
+		const FGameplayAbilityActorInfo* ActorInfo,
+		FGameplayTagContainer* OptionalRelevantTags = nullptr
+	) const override;
+
+	virtual void ApplyCost(
+		const FGameplayAbilitySpecHandle Handle,
+		const FGameplayAbilityActorInfo* ActorInfo,
+		const FGameplayAbilityActivationInfo ActivationInfo
+	) const override;
+
+	/** 消耗扣哪个属性：由 CostGE 的 Additive 修饰器决定（表里只给数值，避免两边各配一份） */
+	FGameplayAttribute GetCostAttributeFromClass() const;
+
+	/** GetCooldownTags() 要返回指针，这里存一份；每次调用重建（就几个 tag，不提前优化） */
+	mutable FGameplayTagContainer CachedCooldownTags;
+
+	/**********************************************************************/
+	/*                              Tuning                                */
+	/**********************************************************************/
+protected:
+	/** 表和属性都读不到冷却时的兜底值（秒）；0 = 没冷却（配了 CooldownGameplayEffectClass 才需要它） */
+	UPROPERTY(EditDefaultsOnly, Category = "Cooldown")
+	float DefaultCooldownSeconds = 0.f;
 };
