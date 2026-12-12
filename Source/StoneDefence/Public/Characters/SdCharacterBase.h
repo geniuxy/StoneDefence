@@ -47,13 +47,7 @@ protected:
 	
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
-	UPROPERTY(EditDefaultsOnly, meta=(Categories="Sd.Character"))
-	FGameplayTag CharacterTag;
-
 	void InitCharacterDef();
-
-public:
-	DATA_ACCESSOR(FGameplayTag, CharacterTag)
 
 	/**********************************************************************/
     /*                               GAS                                  */

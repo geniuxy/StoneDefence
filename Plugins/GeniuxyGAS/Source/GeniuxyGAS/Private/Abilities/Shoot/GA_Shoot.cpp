@@ -19,12 +19,6 @@ UGA_Shoot::UGA_Shoot()
 	// 而引擎默认的 LocalPredicted 要求 IsLocallyControlled()，结果事件触发会被静默拒掉（0 个触发）
 	NetExecutionPolicy = EGameplayAbilityNetExecutionPolicy::ServerOnly;
 
-	// 能力身份 = GA 配置表的行键（表里只有冷却 / 消耗这类数值）
-	AbilityDefTag = AbilityTags::Ge_Ability_Shoot;
-
-	// 事件触发由基类按这个属性接线（PostInitProperties / PostLoad），子类改属性即可覆盖
-	TriggerEventTag = EventTags::Ge_Event_Shoot;
-
 	// 父类只认 Common 的通用子弹：具体玩法（例如塔）在自己的子类里换成自己的子弹类
 	ProjectileClass = AGeProjectileBase::StaticClass();
 

@@ -8,6 +8,7 @@
 #include "Types/GeEnums.h"
 #include "TDPlayerControllerBase.generated.h"
 
+struct FGameplayTag;
 class ATDGridVolume;
 class ATDEnemyBase;
 class ATDPlayerStateBase;
@@ -35,7 +36,7 @@ public:
 	/**********************************************************************/
 public:
 	/** 进放置模式：光标跟到哪一格，Ghost 就跟到哪，绿 = 可建、红 = 不可建 */
-	bool StartTowerPlacement(TSubclassOf<ATDTowerBase> TowerClass);
+	bool StartTowerPlacement(FGameplayTag TowerTag);
 
 	void CancelTowerPlacement();
 
@@ -47,11 +48,11 @@ protected:
 	 * 校验 / 扣钱 / 生成全在服务器，客户端等塔复制回来；服务器上调用会直接本地执行。
 	 */
 	UFUNCTION(Server, Reliable)
-	void ServerRequestPlaceTower(TSubclassOf<ATDTowerBase> TowerClass, FIntPoint Cell);
+	void ServerRequestPlaceTower(FGameplayTag TowerTag, FIntPoint Cell);
 
 private:
 	/** 服务器侧真正落塔：生成 → 落格 → 占格；失败返回 nullptr，调用方别扣钱 */
-	ATDTowerBase* SpawnTowerOnServer(TSubclassOf<ATDTowerBase> TowerClass, const FIntPoint& Cell);
+	ATDTowerBase* SpawnTowerOnServer(FGameplayTag TowerTag, const FIntPoint& Cell);
 
 	/**********************************************************************/
 	/*                            Input & Tick                            */
@@ -129,9 +130,9 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "TD|Input")
 	ESdInputMode DefaultInputMode = ESdInputMode::GameAndUI;
 
-	/** 调试用塔类，对应数字键 1/2/3 */
+	/** 调试用塔 tag（`DT_Actor_Tower` 的行键，类从表里查），对应数字键 1/2/3 */
 	UPROPERTY(EditDefaultsOnly, Category = "TD|Build")
-	TArray<TSubclassOf<ATDTowerBase>> DebugTowerClasses;
+	TArray<FGameplayTag> DebugTowerTags;
 
 	/** Ghost 预览材质：可建 / 不可建。默认指向项目里的 MI_BuildGhost_*（插件引用了项目资产，换项目要改） */
 	UPROPERTY(EditDefaultsOnly, Category = "TD|Build")

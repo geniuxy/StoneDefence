@@ -3,6 +3,9 @@
 namespace TDTags
 {
 	UE_DEFINE_GAMEPLAY_TAG(TD_Enemy, "TD.Enemy");
+	UE_DEFINE_GAMEPLAY_TAG(TD_Enemy_Minion, "TD.Enemy.Minion");
+	UE_DEFINE_GAMEPLAY_TAG(TD_Enemy_Fast, "TD.Enemy.Fast");
+	UE_DEFINE_GAMEPLAY_TAG(TD_Enemy_Flying, "TD.Enemy.Flying");
 
 	UE_DEFINE_GAMEPLAY_TAG(TD_Tower_Mage_Single, "TD.Tower.Mage.Single");
 	UE_DEFINE_GAMEPLAY_TAG(TD_Tower_Mage_Splash, "TD.Tower.Mage.Splash");

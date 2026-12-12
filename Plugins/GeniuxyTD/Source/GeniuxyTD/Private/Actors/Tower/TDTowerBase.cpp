@@ -5,11 +5,16 @@
 #include "AttributeSets/GeAttributeSetBase.h"
 #include "Comps/GeAbilitySystemComponent.h"
 #include "Components/MeshComponent.h"
+#include "Components/BoxComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Data/GeDataTableSubsystem.h"
+#include "Animation/AnimationAsset.h"
 #include "Data/PA_AbilitySystemGenerics_TD_Tower.h"
+#include "Engine/SkeletalMesh.h"
+#include "Engine/StaticMesh.h"
+#include "Types/GeAbilityDef.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/DataTable.h"
 #include "Engine/World.h"
@@ -63,6 +68,14 @@ ATDTowerBase::ATDTowerBase()
 	WeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	WeaponMesh->SetGenerateOverlapEvents(false);
 
+	// 只为 GetActorBounds 服务（引擎的 Attribute 调试 HUD 靠它定位文字），不挡任何东西
+	BoundsBox = CreateDefaultSubobject<UBoxComponent>(TEXT("BoundsBox"));
+	BoundsBox->SetupAttachment(Root);
+	BoundsBox->SetCollisionEnabled(ECollisionEnabled::QueryOnly);
+	BoundsBox->SetCollisionResponseToAllChannels(ECR_Ignore);
+	BoundsBox->SetGenerateOverlapEvents(false);
+	BoundsBox->SetBoxExtent(FVector(60.f, 60.f, 110.f));
+
 	AbilitySystemComp = CreateDefaultSubobject<UGeAbilitySystemComponent>(TEXT("AbilitySystemComponent"));
 	AttributeSet = CreateDefaultSubobject<UGeAttributeSetBase>(TEXT("AttributeSet"));
 
@@ -85,8 +98,16 @@ void ATDTowerBase::BeginPlay()
 {
 	Super::BeginPlay();
 
+	// 生成阶段套过就不再套；没套过的是客户端复制来的塔和关卡里手摆的塔，这里补一次
+	// 顺序不能动：能力要先进 BasicAbilities，ServerSideInit 才授予
+	if (!bTowerDefApplied)
+	{
+		ApplyTowerDef();
+	}
+
 	if (AbilitySystemComp)
 	{
+		// 属性表按 tag 认人（三座塔共用一个类）
 		AbilitySystemComp->InitAbilityActorInfo(this, this);
 
 		// 属性只在服务器初始化：客户端等复制
@@ -96,17 +117,7 @@ void ATDTowerBase::BeginPlay()
 		}
 	}
 
-	// 网格 / 待机动画都不在复制范围内，靠的是塔类默认值（蓝图里配好的），客户端也在类上拿得到。
-	// 表驱动的那几项要在播待机动画之前套好（表里没行就保留 C++ 默认值）
-	ApplyTowerDef();
-
 	StartIdleAnimation();
-
-	// 开火事件配漏了就是「塔站着不动」，而且没日志，所以开场报一次
-	if (HasAuthority() && !AttackEventTag.IsValid())
-	{
-		Debug::Print(TEXT("[Tower] AttackEventTag 没配，这塔不会开火"), TEXT("Tower.FireTag"), 6.f, FColor::Red);
-	}
 
 	// 手工摆进关卡的塔也要占格。客户端靠这条从「复制来的格位」自己重建占用，所以别加 HasAuthority 判断
 	RegisterOccupation();
@@ -335,34 +346,6 @@ void ATDTowerBase::FindTarget()
 	}
 }
 
-float ATDTowerBase::GetRemainingPathDistance(const AActor* Candidate) const
-{
-	// 有路径组件就信它的进度（服务器推进、客户端拿复制值）：单位统一成 cm，才能和下一条估算比大小
-	if (const UTDPathFollowComponent* PathFollow = Candidate->FindComponentByClass<UTDPathFollowComponent>())
-	{
-		return PathFollow->GetRemainingDistance();
-	}
-
-	// 没挂路径组件的目标（调试假人、以后的飞行怪）按到终点的直线距离估，够用且不用做样条投影
-	const ATDPathSpline* PathSpline = ResolveTargetingPath();
-	if (!PathSpline)
-	{
-		return 0.f;
-	}
-
-	return FVector::Dist(Candidate->GetActorLocation(), PathSpline->GetLocationAtDistance(PathSpline->GetPathLength()));
-}
-
-ATDPathSpline* ATDTowerBase::ResolveTargetingPath() const
-{
-	if (!TargetingPath.IsValid())
-	{
-		TargetingPath = ATDPathSpline::FindFirstInWorld(this);
-	}
-
-	return TargetingPath.Get();
-}
-
 void ATDTowerBase::ValidateCurrentTarget()
 {
 	if (!IsWithinRange(CurrentTarget.Get()))
@@ -397,6 +380,34 @@ void ATDTowerBase::FaceTarget(float DeltaSeconds)
 	SetActorRotation(FMath::RInterpTo(GetActorRotation(), Desired, DeltaSeconds, GetTurnSpeed()));
 }
 
+float ATDTowerBase::GetRemainingPathDistance(const AActor* Candidate) const
+{
+	// 有路径组件就信它的进度（服务器推进、客户端拿复制值）：单位统一成 cm，才能和下一条估算比大小
+	if (const UTDPathFollowComponent* PathFollow = Candidate->FindComponentByClass<UTDPathFollowComponent>())
+	{
+		return PathFollow->GetRemainingDistance();
+	}
+
+	// 没挂路径组件的目标（调试假人、以后的飞行怪）按到终点的直线距离估，够用且不用做样条投影
+	const ATDPathSpline* PathSpline = ResolveTargetingPath();
+	if (!PathSpline)
+	{
+		return 0.f;
+	}
+
+	return FVector::Dist(Candidate->GetActorLocation(), PathSpline->GetLocationAtDistance(PathSpline->GetPathLength()));
+}
+
+ATDPathSpline* ATDTowerBase::ResolveTargetingPath() const
+{
+	if (!TargetingPath.IsValid())
+	{
+		TargetingPath = ATDPathSpline::FindFirstInWorld(this);
+	}
+
+	return TargetingPath.Get();
+}
+
 /**********************************************************************/
 /*                               Firing                               */
 /**********************************************************************/
@@ -410,31 +421,98 @@ void ATDTowerBase::TryFire()
 	}
 
 	// 伤害只在服务器落地；事件发在客户端也只会去激活自己那份没有能力的 ASC
-	if (!HasAuthority() || !AbilitySystemComp || !AttackEventTag.IsValid())
+	if (!HasAuthority() || !AbilitySystemComp || TriggerFireEventTags.IsEmpty())
 	{
 		return;
 	}
 
 	FGameplayEventData Payload;
-	Payload.EventTag = AttackEventTag;
+
 	Payload.Instigator = this;
 	Payload.Target = Target;
 
 	// 直接走 ASC 的事件入口（SendGameplayEventToActor 内部就是这一句），少一层蓝图库跳转
-	AbilitySystemComp->HandleGameplayEvent(AttackEventTag, &Payload);
+	// 一个塔可以挂好几个能力，逐个事件发；每个能力自己判冷却
+	for (const FGameplayTag& EventTag : TriggerFireEventTags)
+	{
+		Payload.EventTag = EventTag;
+		AbilitySystemComp->HandleGameplayEvent(EventTag, &Payload);
+	}
 }
 
 /**********************************************************************/
 /*                              Tower Def                             */
 /**********************************************************************/
 
+void ATDTowerBase::SetupFromTowerDef(FGameplayTag InTowerTag)
+{
+	SetActorTag(InTowerTag);
+	ApplyTowerDef();
+}
+
+void ATDTowerBase::ApplyTowerDefValues(const FTDTowerDef& TowerDef)
+{
+	// 基类没有独有字段；投射物塔在这里补炮口插槽
+}
+
+void ATDTowerBase::ApplyTowerAppearance(const FTDTowerDef& TowerDef)
+{
+	if (USkeletalMesh* Mesh = TowerDef.BodyMesh.LoadSynchronous())
+	{
+		BodyMesh->SetSkeletalMesh(Mesh);
+	}
+
+	if (UStaticMesh* Mesh = TowerDef.WeaponMesh.LoadSynchronous())
+	{
+		WeaponMesh->SetStaticMesh(Mesh);
+	}
+
+	if (UMaterialInterface* Material = TowerDef.BodyMaterial.LoadSynchronous())
+	{
+		BodyMesh->SetMaterial(0, Material);
+	}
+
+	if (UAnimationAsset* Animation = TowerDef.IdleAnimation.LoadSynchronous())
+	{
+		IdleAnimation = Animation;
+	}
+}
+
+void ATDTowerBase::GrantTowerAbilities(const FTDTowerDef& TowerDef)
+{
+	if (!AbilitySystemComp)
+	{
+		return;
+	}
+
+	// 塔不认识 GA 类：按 tag 查能力表拿到实现类，再让 ASC 现在授予
+	for (const FGameplayTag& AbilityTag : TowerDef.BasicGATags)
+	{
+		const FGeAbilityDef* AbilityDef = GeAbilityDefs::Find(AbilityTag);
+		if (!AbilityDef || !AbilityDef->AbilityClass)
+		{
+			Debug::Print(
+				FString::Printf(TEXT("[Tower] 能力「%s」在 DT_AbilityDefs 里没有行（或没填 AbilityClass）"), *AbilityTag.ToString()),
+				TEXT("TD.TowerData.MissingAbility"),
+				6.f,
+				FColor::Orange);
+			continue;
+		}
+
+		// 只往 BasicAbilities 里排，真正的授予由随后的 ServerSideInit → GiveInitialAbilities 做
+		AbilitySystemComp->AddBasicAbility(AbilityDef->AbilityClass);
+	}
+}
+
 void ATDTowerBase::ApplyTowerDef()
 {
-	const UGeDataTableSubsystem* DataTables = UGeDataTableSubsystem::Get();
-	const FTDTowerDef* TowerDef = (DataTables && TowerTag.IsValid())
-		? DataTables->FindRow<FTDTowerDef>(FName(TDTowerDefs::TableId), TowerTag.GetTagName())
-		: nullptr;
+	// 生成阶段和 BeginPlay 都会走到这里，能力重复排进 BasicAbilities 会被 GiveAbility 授予两次
+	if (bTowerDefApplied)
+	{
+		return;
+	}
 
+	const FTDTowerDef* TowerDef = TDTowerDefs::Find(ActorTag);
 	if (!TowerDef)
 	{
 		// 同一个塔类只报一次：一波塔都是同一种，别逐座刷屏。表还没建也能进 PIE 先看别的
@@ -445,9 +523,9 @@ void ATDTowerBase::ApplyTowerDef()
 			WarnedClasses.Add(ClassName);
 			Debug::Print(
 				FString::Printf(
-					TEXT("[Tower] %s 的 TowerTag「%s」在 DT_Actor_Tower 里没有行，用 C++ 默认值"),
+					TEXT("[Tower] %s 的 ActorTag「%s」在 DT_Actor_Tower 里没有行，用 C++ 默认值"),
 					*ClassName.ToString(),
-					*TowerTag.ToString()),
+					*ActorTag.ToString()),
 				TEXT("TD.TowerData.MissingRow"),
 				8.f,
 				FColor::Orange);
@@ -458,51 +536,58 @@ void ATDTowerBase::ApplyTowerDef()
 
 	TargetingStrategy = TowerDef->TargetingStrategy;
 	TargetScanInterval = FMath::Max(TowerDef->TargetScanInterval, 0.01f);
-	AttackEventTag = TowerDef->AttackEventTag;
+	// 表里没配事件就保留 C++ 默认（单个 Ge.Event.Shoot）
+	if (!TowerDef->AttackAbilitiesEventTags.IsEmpty())
+	{
+		TriggerFireEventTags = TowerDef->AttackAbilitiesEventTags;
+	}
+
+	ApplyTowerAppearance(*TowerDef);
+
+	// 授权能力：塔只认 tag（表里 BasicGATags → DT_AbilityDefs 的 AbilityClass）；Ghost 服务器上不存在，不授予
+	if (HasAuthority() && !bGhost)
+	{
+		GrantTowerAbilities(*TowerDef);
+	}
 
 	ApplyTowerDefValues(*TowerDef);
-}
 
-void ATDTowerBase::ApplyTowerDefValues(const FTDTowerDef& TowerDef)
-{
-	// 基类没有独有字段；投射物塔在这里补炮口插槽
+	bTowerDefApplied = true;
 }
 
 /**********************************************************************/
 /*                            Data Access                             */
 /**********************************************************************/
 
-int32 ATDTowerBase::GetCostOfClass() const
+ATDPlayerStateBase* ATDTowerBase::GetOwnerPlayerState() const
+{
+	// 塔的 Owner 是造它的控制器（SpawnTowerOnServer 里设的），归属顺着这条链取，不用另存一份会漂的副本
+	const AController* OwningController = Cast<AController>(GetOwner());
+	return OwningController ? OwningController->GetPlayerState<ATDPlayerStateBase>() : nullptr;
+}
+
+int32 ATDTowerBase::GetCost(FGameplayTag InTowerTag) const
 {
 	// 读表而不是读 ASC：客户端的属性要等 ServerSideInit 在服务器跑完再复制过来，之前读恒为 0
 	const UPA_AbilitySystemGenerics_TD_Tower* Generics = GetDefault<UPA_AbilitySystemGenerics_TD_Tower>();
 	const UDataTable* Table = Generics ? Generics->GetBaseStatDataTable() : nullptr;
-	if (!Table)
+	if (!Table || !InTowerTag.IsValid())
 	{
 		return 0;
 	}
 
-	// 按 GetClass() 而不是 StaticClass()：表里的行填的是蓝图类，拿父类去比永远是 0
-	const UClass* TowerClass = GetClass();
-
+	// 行键只有身份 tag（三座塔共用一个类，造价靠它区分）；没这行就是 0 = 免费，调用方自己会打屏
 	for (const TPair<FName, uint8*>& DataPair : Table->GetRowMap())
 	{
 		// 暴力cast，不做检查，「我知道这段内存是什么，别拦我」
 		const FBaseStats* Row = reinterpret_cast<const FBaseStats*>(DataPair.Value);
-		if (Row && Row->ActorClass == TowerClass)
+		if (Row && Row->ActorTag == InTowerTag)
 		{
 			return FMath::RoundToInt(Row->BaseGold);
 		}
 	}
 
 	return 0;
-}
-
-ATDPlayerStateBase* ATDTowerBase::GetOwnerPlayerState() const
-{
-	// 塔的 Owner 是造它的控制器（SpawnTowerOnServer 里设的），归属顺着这条链取，不用另存一份会漂的副本
-	const AController* OwningController = Cast<AController>(GetOwner());
-	return OwningController ? OwningController->GetPlayerState<ATDPlayerStateBase>() : nullptr;
 }
 
 float ATDTowerBase::GetAttackRange() const

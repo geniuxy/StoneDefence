@@ -12,6 +12,7 @@ class ATDGridVolume;
 class ATDPathSpline;
 class ATDPlayerStateBase;
 class UAnimationAsset;
+class UBoxComponent;
 class UGeAbilitySystemComponent;
 class UGeAttributeSetBase;
 class UMaterialInterface;
@@ -23,10 +24,11 @@ class UStaticMeshComponent;
  * 塔的公共根：塔身与武器装配、格子落位、索敌、转头、调试射程圈。
  * 会射投射物的塔从 `ATDProjectileTower` 派生（它多一个出膛点）；不打飞行物的塔（地刺 / 光环 / 瞬时射线 / 近战）直接挂这一层。
  *
- * 打法（索敌策略 / 开火事件 / 炮口插槽）不写在类里：塔只配一个 `TowerTag`，BeginPlay 时去
- * `DT_Actor_Tower` 里按 tag 取行套用（见 `ApplyTowerDef`），改数值不用编译、不用改蓝图。
+ * 装配与打法（外观 / 开火事件 / 能力 / 索敌策略 / 炮口插槽）不写在类里：塔只认一个 `ActorTag`（基类上的身份 tag），
+ * 生成方在 `FinishSpawning` 之前调 `SetupFromTowerDef` 去 `DT_Actor_Tower` 取行套用；客户端复制来的塔在 `BeginPlay` 补套一次。
+ * 改表就能换外观和能力，不用编译、不用改蓝图。
  *
- * 开火是「发事件，让 GAS 判」：塔只发自己的 `AttackEventTag`（默认 `Ge.Event.Shoot`），冷却由 GA 的 CooldownGE 管
+ * 开火是「发事件，让 GAS 判」：塔按表里的 `AttackEventTags` 逐个发（一塔可多能力），冷却由各 GA 的 CooldownGE 管
  * （时长 = 属性集的 AttackInterval）。塔里不另存一份开火计时器，两份必然对不上。
  */
 UCLASS(Abstract)
@@ -101,15 +103,32 @@ private:
 	/** 发一次「该打了」：能不能真打出去交给 GA 的冷却，这里不判间隔 */
 	void TryFire();
 
+protected:
+	/** 每次攻击发的事件（可多个 = 一塔多能力）：表里覆盖, 没配就不触发Fire */
+	FGameplayTagContainer TriggerFireEventTags;
+
 	/**********************************************************************/
 	/*                              Tower Def                             */
 	/**********************************************************************/
+public:
+	/**
+	 * 生成方在 `FinishSpawning` 之前调：先认领身份 tag，再按 tag 把外观 / 开火事件 / 能力一次套好。
+	 * 放生成阶段而不是 BeginPlay：套表要早于 GAS 初始化（属性表按 tag 认行），也要早于 Ghost 材质的覆盖。
+	 */
+	void SetupFromTowerDef(FGameplayTag InTowerTag);
+
 protected:
 	/** 子类接这一条来套用自己独有的字段（投射物塔才有的炮口插槽） */
 	virtual void ApplyTowerDefValues(const FTDTowerDef& TowerDef);
 
+	/** 表里的外观：网格 / 材质 / 待机动画（软引用，套用时同步加载，塔生成不频繁） */
+	void ApplyTowerAppearance(const FTDTowerDef& TowerDef);
+
+	/** 表里的 BasicGATags → 能力表的 AbilityClass → 现在就授予（只在服务器、非 Ghost） */
+	void GrantTowerAbilities(const FTDTowerDef& TowerDef);
+
 private:
-	/** BeginPlay 里按 TowerTag 取表并套用；取不到就保留下面的 C++ 默认值（表还没建也能进 PIE） */
+	/** 按当前 ActorTag 取表并套用，只生效一次；取不到就保留下面的 C++ 默认值（表还没建也能进 PIE） */
 	void ApplyTowerDef();
 
 	/** 索敌策略：表里覆盖，默认「最前」 */
@@ -117,9 +136,6 @@ private:
 
 	/** 没有目标时的索敌间隔（秒）：表里覆盖；每帧全量扫 Actor 太浪费 */
 	float TargetScanInterval = 0.2f;
-
-	/** 开火事件：表里覆盖，默认射击；「谁接」由 PA 授予的能力定，塔不认识 GA 类 */
-	FGameplayTag AttackEventTag = EventTags::Ge_Event_Shoot;
 
 	/**********************************************************************/
 	/*                            Data Access                             */
@@ -132,8 +148,8 @@ public:
 	/** 造这座塔的玩家：赏金按击杀者归属，以后升级/出售鉴权也能用（塔的 Owner 就是造它的控制器） */
 	ATDPlayerStateBase* GetOwnerPlayerState() const;
 
-	/** 造价读基础属性表的 `BaseGold`（按类精确匹配）：客户端也能算，不依赖 ASC 初始化。实塔还没生成时问 CDO */
-	int32 GetCostOfClass() const;
+	/** 造价读基础属性表的 `BaseGold`（先按身份 tag、再退回按类）：客户端也能算，不依赖 ASC 初始化。实塔还没生成时问 CDO */
+	int32 GetCost(FGameplayTag InTowerTag) const;
 
 	float GetAttackRange() const;
 	float GetAttackInterval() const;
@@ -178,6 +194,14 @@ protected:
 	UPROPERTY(VisibleAnywhere, Category = "TD|Tower")
 	TObjectPtr<UStaticMeshComponent> WeaponMesh;
 
+	/**
+	 * 只提供包围盒：塔身和武器都不开碰撞，而引擎的 `AbilitySystem.DebugAttribute` 这类 HUD 用
+	 * `GetActorBounds(只算碰撞组件)` 定位，没有碰撞组件就把文字画到世界原点。
+	 * 这个盒子 QueryOnly、所有通道 Ignore，只被 GetActorBounds 看见，不挡任何东西。
+	 */
+	UPROPERTY(VisibleAnywhere, Category = "TD|Tower")
+	TObjectPtr<UBoxComponent> BoundsBox;
+
 	/** 待机动画：塔不需要 AnimBP，播这一条就站着。EditAnywhere 才能在关卡实例上直接配，省掉建蓝图才能试 */
 	UPROPERTY(EditAnywhere, Category = "TD|Tower")
 	TObjectPtr<UAnimationAsset> IdleAnimation;
@@ -188,10 +212,6 @@ protected:
 	/** 占的格子；NoneValue 表示还没落位，不吸附也不画射程 */
 	UPROPERTY(Replicated, EditAnywhere, Category = "TD|Tower")
 	FIntPoint PlacementCell = FIntPoint::NoneValue;
-
-	/** 塔的身份：`DT_Actor_Tower` 的行键。塔类只配这一个，其余打法全在表里 */
-	UPROPERTY(EditDefaultsOnly, Category = "TD|Tower", meta = (Categories = "TD.Tower"))
-	FGameplayTag TowerTag;
 
 	UPROPERTY(EditAnywhere, Category = "TD|Debug")
 	bool bDrawDebugRange = true;
@@ -208,6 +228,10 @@ private:
 
 	UPROPERTY(Transient)
 	bool bOccupationRegistered = false;
+
+	/** 表已经套过了：能力不能重复排进 BasicAbilities（GiveAbility 不去重），所以这条兼作幂等标记 */
+	UPROPERTY(Transient)
+	bool bTowerDefApplied = false;
 
 	/** 距下次索敌还剩多久 */
 	float ScanCooldown = 0.f;
