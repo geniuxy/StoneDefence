@@ -48,6 +48,8 @@ public class GeniuxyCommon : ModuleRules
 				"Slate",
 				"SlateCore",
 				"GameplayTags",
+				// UGeDataTableSettings 继承 UDeveloperSettings（Project Settings → Ge Data Tables）
+				"DeveloperSettings",
 				// ... add private dependencies that you statically link with here ...	
 			}
 		);

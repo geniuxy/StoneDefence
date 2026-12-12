@@ -11,13 +11,19 @@
 class AGeProjectileBase;
 class UGameplayAbility;
 
+/** 数据表注册 ID：Project Settings → Ge Data Tables 里那一条的 TableId */
+namespace GeAbilityDefs
+{
+	inline const TCHAR* const TableId = TEXT("AbilityDefs");
+}
+
 /**
  * GA 的一行配置：能力的冷却 / 消耗这类「数值与标签」全在这张表里，一个 CooldownGE 类服务所有能力。
  *
  * 匹配键是能力类（`GetClass()` 精确匹配，蓝图子类要填蓝图类 —— 和 `FBaseStats::ActorClass` 同一条规矩）。
- * **行名请填能力类名**（`GA_Shoot` 那行就叫 `GA_Shoot`）：`UGeGasSubsystem::FindAbilityDef` 先按行名走 O(1)，
- * 名字对不上会退回扫表（只是慢，不会查不到）。`Ge.NormalizeAbilityDefRows` 能一键把行名改成类名。
- * 表由 `UGeGasSubsystem::InitializeAbilityData()` 在 GameState BeginPlay 时加载，路径在 Project Settings → Game → Ge Data 里配。
+ * **行名请填能力类名**（`GA_Shoot` 那行就叫 `GA_Shoot`）：查表先按行名走 O(1)，对不上会退回扫键列，只是慢。
+ * 表由 GeniuxyGAS 模块启动时登记（ID = `AbilityDefs`；Project Settings 里同 ID 的项可覆盖）；行名没对齐时
+ * 控制台跑 `Ge.NormalizeDataTableRows AbilityDefs` 一键改名。
  */
 USTRUCT()
 struct FGeAbilityDef : public FTableRowBase

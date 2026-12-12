@@ -12,4 +12,9 @@ namespace TDTags
 {
 	/* 敌人：塔索敌、波次计数都认这个 Tag，不认具体类；调试假人和 ATDEnemyBase 都打它 */
 	GENIUXYTD_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(TD_Enemy);
+
+	/* 塔的身份：DT_Actor_Tower 的行键。塔类只配这一个 Tag，索敌策略 / 开火事件 / 炮口全在表里 */
+	GENIUXYTD_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(TD_Tower_Mage_Single);
+	GENIUXYTD_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(TD_Tower_Mage_Splash);
+	GENIUXYTD_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(TD_Tower_Mage_Slow);
 }

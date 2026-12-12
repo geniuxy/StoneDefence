@@ -91,6 +91,24 @@
   但没节点接 pose，权重恒为 0）；linked anim layer 里的 Slot 还需要在 layer ABP 上开
   `Use Main Instance Montage Evaluation Data`。
 
+## 插件分层：只准依赖上游，不准回头依赖下游
+
+依赖方向是单行道：**`GeniuxyCommon` ← `GeniuxyGAS` ← `GeniuxyTD` ← 主项目 `StoneDefence`**。
+目的很实在：`GeniuxyCommon` / `GeniuxyGAS` 将来要能单独拿走起新工程，所以没有 TD 插件时它们必须照编、照跑、日志干净。
+
+- **上游不写下游的具体内容**：不 include 下游头文件、不引用下游类，Settings / 构造函数 / 默认值里也不写
+  下游的资产路径、表 ID、Tag 名。判定很简单：在上游模块里 grep 下游的类名 / 路径 / `TD.` 前缀，应为零命中。
+- **下游的东西由下游自己注入**：上游只给登记 / 回调入口，下游在自己的模块 `StartupModule` 里填。
+  现成例子：`GeDataTable::RegisterTable(TableId, 路径, 键列)` —— Common 只管加载和查询，
+  表路径写在各自的模块里（`GeniuxyGAS.cpp` 登记 GA 表、`GeniuxyTD.cpp` 登记塔表）。
+  Tag / 数据键的分层同理（`Ge_*` 在 Common、`TD_*` 在 TD，见「常用结构约定」）。
+- **上游确实需要「某个玩法」的语义时，先在上游把它抽成通用能力**，别在下游打补丁再让上游回头调。
+- **验收方式**：①上游模块里 grep 下游的类名 / 路径 / `TD.` 前缀，应零命中；②`Build.cs` / `.uplugin` 的依赖里
+  不出现下游插件。想真编一次得有个只含上游模块的 target —— 在完整工程里禁用 TD 会把主项目模块一起打挂，
+  那属于下游应有表现，证明不了上游干净（要验就单独建个只依赖 Common + GAS 的空 target）。
+- 合法例外只有两种，而且要在注释里写明原因：上游硬编码的是**引擎 / 工程**路径而非玩法路径；
+  或者下游只是**可选扩展**（缺了功能降级、不报错）。
+
 ## 文件布局：.h 和 .cpp 用同一套分段
 
 - **分段横幅 `.h` 和 `.cpp` 都要加**，两边的段名、段序完全一致；段内函数也按同一顺序排，

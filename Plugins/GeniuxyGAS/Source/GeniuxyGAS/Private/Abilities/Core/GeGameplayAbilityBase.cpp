@@ -7,7 +7,7 @@
 #include "Animation/AnimMontage.h"
 #include "AttributeSets/GeAttributeSetBase.h"
 #include "Comps/GeAbilitySystemComponent.h"
-#include "Subsystems/GeGasSubsystem.h"
+#include "Data/GeDataTableSubsystem.h"
 #include "Tags/CooldownTags.h"
 #include "Tags/DataTags.h"
 #include "Types/GeAbilityDef.h"
@@ -80,8 +80,11 @@ const UGeAttributeSetBase* UGeGameplayAbilityBase::GetOwnerAttributeSet() const
 
 const FGeAbilityDef* UGeGameplayAbilityBase::FindAbilityDef() const
 {
-	const UGeGasSubsystem* GasSubsystem = UGeGasSubsystem::Get();
-	return GasSubsystem ? GasSubsystem->FindAbilityDef(GetClass()) : nullptr;
+	// 行名 = 能力类名；表由 GeniuxyGAS 模块启动时登记（ID = AbilityDefs），这里只管查
+	const UGeDataTableSubsystem* DataTables = UGeDataTableSubsystem::Get();
+	return (DataTables && GetClass())
+		? DataTables->FindRow<FGeAbilityDef>(FName(GeAbilityDefs::TableId), GetClass()->GetFName())
+		: nullptr;
 }
 
 /**********************************************************************/

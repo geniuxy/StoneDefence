@@ -1,13 +1,19 @@
-﻿// Copyright Epic Games, Inc. All Rights Reserved.
+// Copyright Epic Games, Inc. All Rights Reserved.
 
 #include "GeniuxyGAS.h"
+
+#include "Types/GeAbilityDef.h"
+#include "Utils/GeDataTableHelper.h"
 
 #define LOCTEXT_NAMESPACE "FGeniuxyGASModule"
 
 void FGeniuxyGASModule::StartupModule()
 {
-	// This code will execute after your module is loaded into memory; the exact timing is specified in the .uplugin file per-module
-	
+	// 自己这张表自己登记：GeniuxyCommon 不认识 FGeAbilityDef，也不该知道 GA 的表路径
+	GeDataTable::RegisterTable(
+		FName(GeAbilityDefs::TableId),
+		TEXT("/Game/_Blueprints/Data/GAS/DT_AbilityDefs.DT_AbilityDefs"),
+		TEXT("AbilityClass"));
 }
 
 void FGeniuxyGASModule::ShutdownModule()

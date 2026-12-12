@@ -3,8 +3,8 @@
 
 #include "Frameworks/GameStates/TDGameStateBase.h"
 
+#include "Data/GeDataTableSubsystem.h"
 #include "Net/UnrealNetwork.h"
-#include "Subsystems/GeGasSubsystem.h"
 #include "Utils/GeDebugHelper.h"
 
 ATDGameStateBase::ATDGameStateBase()
@@ -16,10 +16,11 @@ void ATDGameStateBase::BeginPlay()
 {
 	Super::BeginPlay();
 
-	// GA 配置表在这里显式加载：客户端也要（冷却判定 / HUD 都在客户端查），所以不放 HasAuthority 里面
-	if (UGeGasSubsystem* GasSubsystem = UGeGasSubsystem::Get())
+	// 配置表在这里显式加载：客户端也要（冷却判定 / 索敌策略 / HUD 都在客户端查），所以不放 HasAuthority 里面。
+	// 具体有哪些表由 Project Settings → Ge Data Tables 决定，缺表时塔和 GA 都退回 C++ 默认值
+	if (UGeDataTableSubsystem* DataTables = UGeDataTableSubsystem::Get())
 	{
-		GasSubsystem->InitializeAbilityData();
+		DataTables->InitializeTables();
 	}
 
 	if (HasAuthority())

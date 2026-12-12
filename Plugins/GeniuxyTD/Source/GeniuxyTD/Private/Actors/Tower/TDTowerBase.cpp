@@ -8,6 +8,7 @@
 #include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Data/GeDataTableSubsystem.h"
 #include "Data/PA_AbilitySystemGenerics_TD_Tower.h"
 #include "DrawDebugHelpers.h"
 #include "Engine/DataTable.h"
@@ -20,7 +21,6 @@
 #include "Net/UnrealNetwork.h"
 #include "Path/TDPathFollowComponent.h"
 #include "Path/TDPathSpline.h"
-#include "Subsystems/TDTowerSubsystem.h"
 #include "Tags/EventTags.h"
 #include "Tags/TDTags.h"
 #include "Utils/GeDebugHelper.h"
@@ -433,8 +433,10 @@ void ATDTowerBase::TryFire()
 
 void ATDTowerBase::ApplyTowerDef()
 {
-	const UTDTowerSubsystem* TowerSubsystem = UTDTowerSubsystem::Get();
-	const FTDTowerDef* TowerDef = TowerSubsystem ? TowerSubsystem->FindTowerDef(TowerTag) : nullptr;
+	const UGeDataTableSubsystem* DataTables = UGeDataTableSubsystem::Get();
+	const FTDTowerDef* TowerDef = (DataTables && TowerTag.IsValid())
+		? DataTables->FindRow<FTDTowerDef>(FName(TDTowerDefs::TableId), TowerTag.GetTagName())
+		: nullptr;
 
 	if (!TowerDef)
 	{

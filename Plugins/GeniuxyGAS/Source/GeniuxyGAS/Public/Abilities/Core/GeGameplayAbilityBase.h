@@ -14,7 +14,7 @@ struct FGeAbilityDef;
 /**
  * 能力公共根：统一激活流程 + 冷却 / 消耗的数值与标签收口。
  *
- * 冷却 / 消耗的「数值和标签」都来自 GA 配置表（`FGeAbilityDef`，由 `UGeGasSubsystem` 提供），
+ * 冷却 / 消耗的「数值和标签」都来自 GA 配置表（`FGeAbilityDef`，表由 GeniuxyGAS 模块登记，ID = `AbilityDefs`），
  * 所以**一个 CooldownGE 类就能服务所有能力**，不用一个能力建一个 GE。GE 资产上不挂冷却标签，
  * 标签是在 ApplyCooldown 时按数据打到 spec 上的（动态授予）。
  */
