@@ -45,13 +45,17 @@ namespace GeAbilityDefs
 			return nullptr;
 		}
 
-		// 能力表很小（每种能力一行），扫一遍比维护第二份 tag→类 映射省事
-		for (const TPair<FName, uint8*>& DataPair : AbilityTable->GetRowMap())
+		// 能力表很小（每种能力一行），扫一遍比维护第二份 tag→类 映射省事。
+		// 沿继承链找：蓝图子类 / 薄 C++ 子类可以直接共用父类那一行，精确类命中最先返回
+		for (const UClass* Candidate = AbilityClass; Candidate; Candidate = Candidate->GetSuperClass())
 		{
-			const FGeAbilityDef* Row = reinterpret_cast<const FGeAbilityDef*>(DataPair.Value);
-			if (Row && Row->AbilityClass.Get() == AbilityClass)
+			for (const TPair<FName, uint8*>& DataPair : AbilityTable->GetRowMap())
 			{
-				return Row;
+				const FGeAbilityDef* Row = reinterpret_cast<const FGeAbilityDef*>(DataPair.Value);
+				if (Row && Row->AbilityClass.Get() == Candidate)
+				{
+					return Row;
+				}
 			}
 		}
 

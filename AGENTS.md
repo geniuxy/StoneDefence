@@ -50,7 +50,8 @@
   所以塔也要挂 ASC（`ATDTowerBase` 已挂），**塔和敌人的属性都只在服务器初始化**：
   `if (HasAuthority()) { ASC->ServerSideInit(); ASC->DebugPrintAttributes(GetName()); }` ——
   出生满血已经包含在 `ServerSideInit()` 里（PA 的 `InitialGameplayEffects` 塞了 `UGE_FullStats`）。
-  数值来自各自 PA 里的基础属性表（`FBaseStats.ActorClass` 按**精确类**匹配，表里要有对应行），
+  数值来自各自 PA 里的基础属性表（`FBaseStats`，行键是**身份 tag** —— 由宿主实现的 `IGeActorIdentity` 报上来，
+  塔是 `ActorTag`、角色/敌人是 `CharacterTag`；行名也写成 tag 名。宿主没设 tag 就查不到行、属性全 0，会打橙色告警），
   塔/敌人不能再挂 `Damage` / `MaxHealth` 这类自带字段，否则改它们不生效。
 - **没配 PA 的 ASC 什么都不会初始化**：`HealthUpdated` / `InitializeBaseAttributes` 第一行都是
   `if (!AbilitySystemGenerics) return;`。TD 的 PA 用 **C++ 子类**定死（不用蓝图、不走资产路径）：
@@ -120,6 +121,7 @@
 - 留白按字符数算（全 ASCII，1 字符 = 1 列）；宽度是奇数时左右排不开等宽，多出的 1 格放**右边**。
 - 老代码里有中文段名、也有「左 28 / 右 32」的左偏写法，都不用专门去刷；**新写或改到的文件按上面来**。
 - 类里的横幅缩进一个 Tab；`.h` 里 `public:` / `protected:` 之间照常可以分段，不分段的属性块放最后。
+- **`.cpp` 的横幅一律顶格**（不缩进）：`.h` 里带 Tab 的横幅直接抄进 `.cpp` 会让右端参差，抄的时候要 `lstrip`。
   ```
   /**********************************************************************/
   /*                           Grid to World                            */
@@ -131,6 +133,8 @@
   只有 `Data Access`（内联 getter）和属性段是 `.h` 独有，`.cpp` 没有对应段。
 - 访问级别：运行时状态和内部辅助函数一律 `private`；组件与 `Edit*` 可配参数用 `protected`
   （C++ 子类构造要摸组件、蓝图形子类和关卡实例要配参数，压成 `private` 得逐个加 `meta=(AllowPrivateAccess="true")`）。
+- **段内函数顺序也必须一致**：`.cpp` 里定义的先后要跟 `.h` 里声明的先后对齐；新增函数插进对应段，
+  不要一律追加到文件末尾（`TDTowerBase` 就这么乱过一次）。
 
 ## 权威边界（权威收口，全期都要守）
 

@@ -1,12 +1,20 @@
 #include "Characters/GeCharacterBase.h"
 
 #include "GameFramework/PlayerState.h"
+#include "Net/UnrealNetwork.h"
 #include "Utils/GeDebugHelper.h"
 
 AGeCharacterBase::AGeCharacterBase(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 {
 	// 故意留空：不在这里创建 Movement/ASC，否则 GeniuxyCommon 会反向依赖 GeniuxyAnimation/GeniuxyGAS
+}
+
+void AGeCharacterBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME(AGeCharacterBase, CharacterTag);
 }
 
 void AGeCharacterBase::BeginPlay()

@@ -4,6 +4,8 @@
 #include "Comps/GeAbilitySystemComponent.h"
 
 #include "AbilitySystemBlueprintLibrary.h"
+#include "Interfaces/GeActorIdentity.h"
+#include "Abilities/Core/GeGameplayAbilityBase.h"
 #include "GameplayEffectExtension.h"
 #include "Utils/GeDebugHelper.h"
 #include "GeniuxyGASType.h"
@@ -41,6 +43,20 @@ void UGeAbilitySystemComponent::ServerSideInit()
 void UGeAbilitySystemComponent::SetAbilitySystemGenerics(UPA_AbilitySystemGenerics* InGenerics)
 {
 	AbilitySystemGenerics = InGenerics;
+}
+
+void UGeAbilitySystemComponent::AddBasicAbility(TSubclassOf<UGameplayAbility> AbilityClass, int32 Level)
+{
+	if (!AbilityClass)
+	{
+		return;
+	}
+
+	// 和蓝图里手填 BasicAbilities 等价：给没走资产的宿主（塔 / 敌人 C++ 类）一条指定能力的路
+	FGeAbilitySpecEntry& Entry = BasicAbilities.AddDefaulted_GetRef();
+	Entry.AbilityClass = AbilityClass;
+	Entry.Level = Level;
+	Entry.InputID = EAbilityInputID::None;
 }
 
 void UGeAbilitySystemComponent::ApplyFullStatsEffect()
@@ -149,20 +165,25 @@ void UGeAbilitySystemComponent::InitializeBaseAttributes()
 		return;
 	}
 
-	// 行是「类 → 数值」，所以要扫一遍找 ActorClass 匹配的那行；
-	// 直接读 GetRowMap 的指针就行，别再拿 Key 去 FindRow 查第二遍
+	// 行是「身份 tag → 数值」：身份问 owner（塔的 ActorTag / 角色的 CharacterTag 都由 IGeActorIdentity 暴露），
+	// ASC 不存副本；直接读 GetRowMap 的指针就行，别拿 Key 去 FindRow 查第二遍
 	UDataTable* BaseStatDataTable = AbilitySystemGenerics->GetBaseStatDataTable();
-	const FBaseStats* BaseStats = nullptr;
-	for (const TPair<FName, uint8*>& DataPair : BaseStatDataTable->GetRowMap())
+	const IGeActorIdentity* Identity = Cast<IGeActorIdentity>(GetOwner());
+	const FGameplayTag IdentityTag = Identity ? Identity->GetIdentityTag() : FGameplayTag();
+	const FBaseStats* BaseStats = FindBaseStatRow(BaseStatDataTable, IdentityTag);
+	if (!BaseStats)
 	{
-		const FBaseStats* Row = reinterpret_cast<const FBaseStats*>(DataPair.Value);
-		if (Row && Row->ActorClass == GetOwner()->GetClass())
-		{
-			BaseStats = Row;
-			break;
-		}
+		// 没行 = 全 0 属性（0 血、0 射程、免费塔），而且不会崩，所以必须打出来。
+		// 行键只有 tag：tag 没设 / 表里没这行都会走到这里
+		Debug::Print(
+			FString::Printf(TEXT("[GAS] %s 的属性行找不到（身份 tag「%s」），属性全 0"),
+				*GetOwner()->GetName(),
+				*IdentityTag.ToString()),
+			TEXT("GAS.MissingStatRow"),
+			8.f,
+			FColor::Orange);
+		return;
 	}
-	if (!BaseStats) return;
 
 	SetNumericAttributeBase(UGeAttributeSetBase::GetMaxHealthAttribute(), BaseStats->BaseMaxHealth);
 	SetNumericAttributeBase(UGeAttributeSetBase::GetMaxEnergyAttribute(), BaseStats->BaseMaxEnergy);
@@ -224,13 +245,47 @@ void UGeAbilitySystemComponent::GiveInitialAbilities()
 		if (!Entry.AbilityClass) continue;
 
 		// 注意：GiveAbility 不去重，同一条重复配置会得到两个 spec（按一次输入会跑两遍）
+		SyncAbilityTriggersBeforeGrant(Entry.AbilityClass.Get());
 		GiveAbility(FGameplayAbilitySpec(Entry.AbilityClass, Entry.Level, (int32)Entry.InputID, nullptr));
 	}
 
 	for (const TSubclassOf<UGameplayAbility>& PassiveAbility : AbilitySystemGenerics->GetPassiveAbilities())
 	{
+		SyncAbilityTriggersBeforeGrant(PassiveAbility.Get());
 		GiveAbility(FGameplayAbilitySpec(PassiveAbility, 1, -1, nullptr));
 	}
+}
+
+void UGeAbilitySystemComponent::SyncAbilityTriggersBeforeGrant(const UClass* AbilityClass)
+{
+	// CDO 是模块加载时建的，那时表还没加载（PostInitProperties 里查不到行）：
+	// 授予前现刷一次，「事件 → 能力」的映射由引擎在 GiveAbility 里按 AbilityTriggers 建，授予后就补不了了
+	if (UGeGameplayAbilityBase* AbilityCDO = Cast<UGeGameplayAbilityBase>(
+		AbilityClass ? AbilityClass->GetDefaultObject() : nullptr))
+	{
+		AbilityCDO->SyncFromAbilityDef();
+	}
+}
+
+const FBaseStats* UGeAbilitySystemComponent::FindBaseStatRow(
+	const UDataTable* Table, const FGameplayTag& InActorTag) const
+{
+	if (!Table || !InActorTag.IsValid())
+	{
+		return nullptr;
+	}
+
+	// 行键只有身份 tag 一个：「三座塔一个类」这种变体靠它区分，也就不存在「按类猜错行」的余地
+	for (const TPair<FName, uint8*>& DataPair : Table->GetRowMap())
+	{
+		const FBaseStats* Row = reinterpret_cast<const FBaseStats*>(DataPair.Value);
+		if (Row && Row->ActorTag == InActorTag)
+		{
+			return Row;
+		}
+	}
+
+	return nullptr;
 }
 
 void UGeAbilitySystemComponent::HealthUpdated(const FOnAttributeChangeData& ChangeData)
@@ -309,6 +364,10 @@ void UGeAbilitySystemComponent::EnergyUpdated(const FOnAttributeChangeData& Chan
 	}
 }
 
+/**********************************************************************/
+/*                         Ground Locomotion                          */
+/**********************************************************************/
+
 void UGeAbilitySystemComponent::HandleGroundWalkingTagChanged(const FGameplayTag Tag, int32 NewCount)
 {
 	const bool bNewInWalking = NewCount > 0;
@@ -331,6 +390,10 @@ void UGeAbilitySystemComponent::HandleGroundSprintingTagChanged(const FGameplayT
 	bGroundSprinting = bNewInSprinting;
 }
 
+/**********************************************************************/
+/*                               Combat                               */
+/**********************************************************************/
+
 void UGeAbilitySystemComponent::HandleInCombatTagChanged(const FGameplayTag Tag, int32 NewCount)
 {
 	const bool bNewInCombat = NewCount > 0;
@@ -341,6 +404,10 @@ void UGeAbilitySystemComponent::HandleInCombatTagChanged(const FGameplayTag Tag,
 
 	bInCombat = bNewInCombat;
 }
+
+/**********************************************************************/
+/*                                Swim                                */
+/**********************************************************************/
 
 void UGeAbilitySystemComponent::HandleSwimmingTagChanged(const FGameplayTag Tag, int32 NewCount)
 {
@@ -368,6 +435,10 @@ void UGeAbilitySystemComponent::HandleSwimmingTagChanged(const FGameplayTag Tag,
 	CancelAbilities(&SwimAbilityTags);
 }
 
+/**********************************************************************/
+/*                               Climb                                */
+/**********************************************************************/
+
 void UGeAbilitySystemComponent::HandleClimbingTagChanged(const FGameplayTag Tag, int32 NewCount)
 {
 	if (NewCount > 0)
@@ -378,6 +449,10 @@ void UGeAbilitySystemComponent::HandleClimbingTagChanged(const FGameplayTag Tag,
 		CancelAbilities(&CancelAbilityTags);
 	}
 }
+
+/**********************************************************************/
+/*                          Cached Animation                          */
+/**********************************************************************/
 
 void UGeAbilitySystemComponent::UpdateMontageMap(FGameplayTag InTag, const TSoftObjectPtr<UAnimMontage>& InMontage)
 {

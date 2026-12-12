@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "GameplayTagContainer.h"
 #include "GeniuxyGASType.generated.h"
 
 class UGameplayAbility;
@@ -119,8 +120,12 @@ struct FBaseStats : public FTableRowBase
 {
 	GENERATED_BODY()
 
+	/**
+	 * 行键（唯一）：宿主通过 `IGeActorIdentity::GetIdentityTag()` 报上来的身份 tag，行名建议也写成 tag 名。
+	 * 同一个类要有多套数值时只能靠它（三座法师塔一个类）；宿主没设 tag 就查不到行，属性全 0。
+	 */
 	UPROPERTY(EditAnywhere)
-	TSubclassOf<AActor> ActorClass;
+	FGameplayTag ActorTag;
 
 	UPROPERTY(EditAnywhere)
 	float Strength = 0.f;

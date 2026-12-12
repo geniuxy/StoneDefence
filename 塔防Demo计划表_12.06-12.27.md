@@ -90,7 +90,7 @@
 | 12.09 | 三 | 2h | ①`ATDEnemyBase`（继承 TD 的 `ATDCharacterBase`）+ `UTDPathFollowComponent` 沿样条推进，血量/移速/赏金走 `GeAttributeSetBase` ②到终点触发基地扣血 | 生成一个敌人，自己走完全程并扣基地血 | [✓] 12-08（提前，已实测） |
 | 12.10 | 四 | 2h | ①伤害统一通道（GE 或直接扣 Health，选一个写死）②死亡：掉金币、销毁、回调波次 | 塔打死敌人 → 金币增加，基地归零能判定失败 | [✓] 12-09（提前，已实测） |
 | 12.11 | 五 | 2h | ①塔 A 单体：投掷物类 + 命中结算 ✅ ②索敌策略枚举（先只用"最前"）→ **挪到 12.12** | 单体塔能稳定打死 5 个敌人（已实测） | [✓] 12-11 |
-| 12.12 | 六 | 3h | ①塔 B 溅射：球形范围伤害 + 长冷却 ②塔 C 减速：GE 改 MoveSpeed 或挂 `State.Slowed`，2s 衰减 ③炮口闪光、命中特效占位 ④索敌策略枚举：先打"最前"（从 12.11 挪来，`UTDPathFollowComponent::GetProgress()` 已就绪） | 三塔同场，被减速的敌人明显变慢 | [ ] ______________ |
+| 12.12 | 六 | 3h | ①塔 B 溅射：球形范围伤害 + 长冷却 ②塔 C 减速：GE 改 MoveSpeed 或挂 `State.Slowed`，2s 衰减 ③炮口闪光、命中特效占位 ④索敌策略枚举：先打"最前"（从 12.11 挪来，`UTDPathFollowComponent::GetProgress()` 已就绪） | 三塔同场，被减速的敌人明显变慢 | [ ] ①②④ 已完成（代码），③ 特效 + Content 配置未做 |
 | 12.13 | 日 | 3h | ①数值第一轮：塔伤/敌血/金币/波间隔拉到手感能接受 ②`FTDEnemyDef` / `FTDWaveDef` 数据结构 ③填 3 种敌人 + 10 波 | 改表就能改数值，三塔能扛住前 3 波（手动生成） | [ ] ______________ |
 
 ### P2 波次与卡牌（12.14 – 12.18，10h）
@@ -307,7 +307,8 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
   `InitializeBaseGameplayEffects()` 顺手执行（PA 上原来的 `FullStatsEffect` 字段已删；
   `ApplyFullStatsEffect()` 现在写死用 `UGE_FullStats`，留给以后复活/治疗手动拉满）。
   `UGE_FullStats` 放在 `GeniuxyGAS/Public/Effects/Modifier/Core/`（TD 的 PA 要 include 它，所以在 Public）。
-  两张表都用行结构 `FBaseStats`，`ActorClass` 精确匹配类（以后建 BP 子类就得填 BP 类），表里没行就是全 0。
+  两张表都用行结构 `FBaseStats`，当初按 `ActorClass` 精确匹配类，表里没行就是全 0
+  （⚠ 12.12 已改成身份 tag 匹配、`ActorClass` 列删掉了，见第十节）。
   塔和敌人自带的 `Damage` / `MaxHealth` / `MoveSpeed` / `Bounty` 字段已删，别再往回加；
   塔的 `Cost` 也删了，改成读属性集里的 `Gold`（见上面「12.10 待办」）。
 - ✅ **死亡走事件 + GE context**：血量归零 → ASC 的 `HealthUpdated` 挂 `Ge.Stats.Dead`（`UGE_Stats_Death`）
@@ -518,6 +519,46 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 `UGeAttributeSetBase::PostGameplayEffectExecute`（扣血）和 `UGeGameplayAbilityBase::ApplyCooldown`（冷却秒数）
 各临时加一条 `Debug::Print`，看完删掉。
 
+### 12.12 进度（塔表接管装配：外观 / 能力 / 开火事件都归 `DT_Actor_Tower`）
+
+**做完**
+
+- ✅ **身份 tag 上提到 Common**：`AGeActorBase::ActorTag` + `IGeActorIdentity::GetIdentityTag()`（角色侧是
+  `AGeCharacterBase::CharacterTag`）。属性表、塔表都按它认行，`ASC` 不再自己存一份 tag（`InitializeBaseAttributes`
+  直接问 owner）。`ActorTag` 是 `Replicated`：塔的 tag 由生成方在 Spawn 时按表定，客户端必须拿到同一个才能查同一行
+  （网格这类资产本来就不复制，只能两端各自套）。
+- ✅ **塔的装配从「蓝图里配」改成「表里配」**：`FTDTowerDef` 加了 `TowerClass` / `BodyMesh` / `WeaponMesh` /
+  `BodyMaterial` / `IdleAnimation` / `BasicGATags`，旧单值 `AttackEventTag` → `AttackAbilitiesEventTags`（容器，一塔可多能力）。
+  ⚠ 12.10 那条「塔的网格必须配在塔类（蓝图）上」在塔这里作废：客户端在 `BeginPlay` 按 tag 自己套表，不再依赖类默认值。
+- ✅ **`ApplyTowerDef` 从 BeginPlay 挪到生成阶段**：入口是 `SetupFromTowerDef(TowerTag)`，生成方在 `FinishSpawning` 之前调。
+  三条理由：① Ghost 的幽灵材质必须在套表**之后**盖，否则 `SetSkeletalMesh` / `SetMaterial` 会把它刷掉（原顺序下是真 bug）；
+  ② 套表要早于 GAS 初始化 —— 属性表按身份 tag 认行，tag 晚一步就是全 0 属性（0 血 / 免费塔）；
+  ③ 顺序从「靠注释提醒记得先 SetActorTag」变成结构性保证（Spawn 必然早于 BeginPlay）。
+  `BeginPlay` 只留 `if (!bTowerDefApplied) ApplyTowerDef();` 兜底：客户端复制来的塔、关卡里手摆的塔都走它；
+  `ApplyTowerDef` 自己幂等（`GiveAbility` 不去重，重复排进 `BasicAbilities` 会让同一发事件打两遍）。
+- ✅ **能力授予收口到塔表**：`BasicGATags`（`Ge.Ability.Shoot.Single` / `.Splash` / `.Slow`）→ `DT_AbilityDefs` 的
+  `AbilityClass` → `ASC->AddBasicAbility()` → `ServerSideInit` 里统一授予。**PA 不再授予任何能力，塔的 ASC 也不用再手填 `BasicAbilities`**。
+- ✅ **GA 上不再硬编码身份**：`AbilityDefTag` / `TriggerEventTag` 从 `GA_Shoot*` 构造函数里全删，`DT_AbilityDefs` 是唯一真源；
+  GA 在 `PostInitProperties` / `PostLoad` 按**类**反查自己那一行（`GeAbilityDefs::FindByClass`）；CDO 是模块加载时建的、
+  那时表还没加载，所以 ASC 在 `GiveAbility` **之前**再刷一遍（`SyncAbilityTriggersBeforeGrant`）——
+  引擎只在授予时按 `AbilityTriggers` 建「事件 → 能力」映射，授予之后再补只能去改 ASC 内部 map，没必要。
+
+**踩到的坑**
+
+- `TriggerFireEventTags` 改成容器时把默认值掏空了：表里漏配就是「站着不开火、且没有日志」。构造函数里补回
+  `Ge.Event.Shoot` 兜底（旧代码那条「AttackEventTag 没配」的告警随之删掉，靠默认值兜住）。
+- `TowerTag`（表里的行键列）和 `ActorTag`（Actor 身上的身份 tag）是两个东西：改名的旧注释误导过一轮，注释已对齐。
+
+**顺带清掉的**
+
+- `FBaseStats::ActorClass` 删了（行键只剩 `ActorTag`）：塔 / 英雄 / 敌人都走身份 tag，`Config/DefaultGame.ini` 里
+  `KeyProperty` 也改成 `ActorTag`（这样整理行名的工具能把行名刷成 tag 名）。新增敌人身份 tag
+  `TD.Enemy.Minion` / `.Fast` / `.Flying`，C++ 敌人类默认用 `.Minion`。
+- `InitializeBaseAttributes` 找不到属性行时现在会打橙色告警（以前是静默 `return`，表现为 0 血 / 免费塔还查不出原因）。
+
+**怎么验**：进 `TDMap` → `1` 放塔 → Ghost 应该是**半透明的**（不是实心塔）→ 放下后塔有网格、1 秒打一发 → `4` 刷怪能被打死。
+第二步能过，就说明「套表早于 Ghost 材质、早于 GAS 初始化」这两条都对了。
+
 ## 九、以后再做（demo 收尾后）
 
 ### 减速空间：进入区域的子弹变慢
@@ -559,13 +600,25 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 
 ## 十、12.12 收尾欠账：代码已就绪，只差配数据
 
-塔 B/C 的代码（溅射弹 / 减速 GE 组件 / 三条 `GA_Shoot_*`）都编过了，**要跑起来还差这些 Content 配置**：
+塔 B/C 的代码（溅射弹 / 减速 GE / 三条 `GA_Shoot_*`）和「塔表接管装配」都编过了，**要跑起来还差这些 Content 配置**：
 
 | 位置 | 要配什么 |
 | --- | --- |
-| `DT_Actor_Tower` | 溅射塔行 `AttackEventTag = Ge.Event.Shoot.Splash`；减速塔行 `= Ge.Event.Shoot.Slow`（其余列照单体那行） |
-| 塔蓝图（父类 `ATDMageTower`） | 两个新蓝图：`Tower Tag` 设 `TD.Tower.Mage.Splash` / `.Slow` |
-| 塔 ASC 的 `BasicAbilities` | **PA 已经不再授予任何能力**，所以每座塔（含现有单体塔）都要在这里加自己的 GA：单体 `GA_Shoot_Single`、溅射 `GA_Shoot_Splash`、减速 `GA_Shoot_Slow` |
-| `DT_TowerBaseStats` | 两个新蓝图类各一行（`BaseAttackDamage` / `BaseAttackRange` / `BaseAttackInterval` / `BaseGold`）—— 缺行 ASC 不初始化属性 |
-| `DT_AbilityDefs` | 三行（行名 = tag 名）：`Ge.Ability.Shoot` / `.Splash` / `.Slow`，填 `CooldownTags` / `CooldownTime` / `CostValue`；冷却留空就回落到塔的 `BaseAttackInterval` |
+| `DT_Actor_Tower` | 每座塔一行：`TowerTag`（行键）+ `TowerClass` + 网格 / 材质 / 待机动画 + `BasicGATags`（`Ge.Ability.Shoot.Single` / `.Splash` / `.Slow`）+ `AttackAbilitiesEventTags`（`Ge.Event.Shoot.Single` / `.Splash` / `.Slow`，要和能力表那行的 `TriggerEventTag` 一致） |
+| 塔蓝图（父类 `ATDMageTower`） | 可以三座塔共用一个蓝图（装配全在表里）；`ActorTag` 留空也行，只有要手摆进关卡时才填 |
+| `DT_TowerBaseStats` | 三行，每行 `ActorTag` = `TD.Tower.Mage.Single` / `.Splash` / `.Slow`：`BaseAttackDamage` / `BaseAttackRange` / `BaseAttackInterval` / `BaseGold` —— 缺行就是属性全 0（会打橙色 `[GAS] … 属性行找不到`） |
+| `DT_EnemyBaseStats` | 一行起：`ActorTag` = `TD.Enemy.Minion`（C++ 敌人类的默认身份 tag；12.13 的快速 / 飞行敌人用 BP 子类改 `CharacterTag` 成 `TD.Enemy.Fast` / `.Flying`，各配一行） |
+| `DT_HeroBaseStats` | 每行 `ActorTag` = 对应英雄的 `CharacterTag`（`Sd.Character.*`）；主项目的英雄 BP 本来就填了这个 tag，照抄进表即可 |
+| `DT_AbilityDefs` | 三行：`AbilityClass`（`GA_Shoot_Single` / `_Splash` / `_Slow`）+ `AbilityTag` + `TriggerEventTag` + `CooldownTags` / `CooldownTime` / `CostValue`；**触发事件以这张表为唯一真源**，漏填这个能力就不会被事件唤醒 |
+
+**行名对齐（一次性）**：三张属性表登记时 `KeyProperty="ActorTag"`（`Config/DefaultGame.ini` 里塔 / 敌人两条已改），
+所以编辑器里跑一次「行名整理」工具就能把行名刷成 tag 名（`TD.Tower.Mage.Single` …），之后 `FindRow` 是 O(1)。
+不刷也能跑（`FBaseStats` 是扫 `ActorTag` 列找行），只是慢一点。
+
+**`FBaseStats::ActorClass` 已删（12.12 定）**：行键只剩身份 tag 一个 —— 原来「tag 优先、按类兜底」会让
+「BP 子类改名 / 新建子类」必须回去改表，而且三座塔共用一个类时按类匹配会命中同一行。
+代价只有一个：**宿主没设 tag 就查不到行**（属性全 0），所以 `InitializeBaseAttributes` 找不到行时打橙色告警
+`[GAS] … 的属性行找不到（身份 tag「…」），属性全 0`。
+
+
 

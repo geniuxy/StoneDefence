@@ -3,7 +3,10 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "GameplayTagContainer.h"
 #include "GameFramework/Character.h"
+#include "Interfaces/GeActorIdentity.h"
+#include "Types/GeniuxyCommonMacro.h"
 #include "GeCharacterBase.generated.h"
 
 /**
@@ -11,12 +14,17 @@
  * 不创建任何组件——Common 不能依赖 Animation/GAS，装配留在各自宿主层。
  */
 UCLASS(Abstract)
-class GENIUXYCOMMON_API AGeCharacterBase : public ACharacter
+class GENIUXYCOMMON_API AGeCharacterBase : public ACharacter, public IGeActorIdentity
 {
 	GENERATED_BODY()
 
 public:
 	AGeCharacterBase(const FObjectInitializer& ObjectInitializer);
+
+	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
+
+	/** 身份 tag：属性表这类按 tag 认人的查询走接口拿 */
+	virtual FGameplayTag GetIdentityTag() const override { return CharacterTag; }
 
 protected:
 	virtual void BeginPlay() override;
@@ -24,6 +32,16 @@ protected:
 
 	virtual void ServerSideInit();
 	virtual void ClientSideInit();
+
+	/**
+	 * 要复制：服务器可以在 Spawn 时改它（换英雄就是这么干的），而客户端 `BeginPlay` 的
+	 * `InitCharacterDef` 也拿它查定义资源 —— 不复制的话客户端拿到的是蓝图默认值
+	 */
+	UPROPERTY(EditDefaultsOnly, Replicated)
+	FGameplayTag CharacterTag;
+
+public:
+	DATA_ACCESSOR(FGameplayTag, CharacterTag)
 	
 	/**********************************************************************/
 	/*                               GAS                                  */

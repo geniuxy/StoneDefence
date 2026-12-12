@@ -28,18 +28,33 @@ void UGeGameplayAbilityBase::PostInitProperties()
 {
 	Super::PostInitProperties();
 
-	RefreshEventTriggerFromProperty();
+	SyncFromAbilityDef();
 }
 
 void UGeGameplayAbilityBase::PostLoad()
 {
 	Super::PostLoad();
 
-	RefreshEventTriggerFromProperty();
+	SyncFromAbilityDef();
 }
 
-void UGeGameplayAbilityBase::RefreshEventTriggerFromProperty()
+void UGeGameplayAbilityBase::SyncFromAbilityDef()
 {
+	// 表是唯一真源：按类查自己那一行，拿身份 tag 和触发事件（属性只作表里没配时的兜底）
+	if (const FGeAbilityDef* AbilityDef = GeAbilityDefs::FindByClass(GetClass()))
+	{
+		if (AbilityDef->AbilityTag.IsValid())
+		{
+			// 身份 tag：标签查询 / 调试 / 将来按 tag 激活都靠它；AddTag 是幂等的
+			AbilityTags.AddTag(AbilityDef->AbilityTag);
+		}
+
+		if (AbilityDef->TriggerEventTag.IsValid())
+		{
+			TriggerEventTag = AbilityDef->TriggerEventTag;
+		}
+	}
+
 	if (TriggerEventTag.IsValid())
 	{
 		SetEventTrigger(TriggerEventTag);
@@ -119,8 +134,8 @@ const UGeAttributeSetBase* UGeGameplayAbilityBase::GetOwnerAttributeSet() const
 
 const FGeAbilityDef* UGeGameplayAbilityBase::FindAbilityDef() const
 {
-	// 行键是能力身份 tag（不是类）：换类 / 蓝图子类共用一行，表不会因为改类名而断
-	return GeAbilityDefs::Find(AbilityDefTag);
+	// 按类反查自己那一行（行里的 AbilityClass 就是我这个类；tag 只给塔表 / 卡牌做引用键）
+	return GeAbilityDefs::FindByClass(GetClass());
 }
 
 /**********************************************************************/

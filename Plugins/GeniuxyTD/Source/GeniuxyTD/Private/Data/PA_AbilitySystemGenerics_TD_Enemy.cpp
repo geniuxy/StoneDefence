@@ -9,7 +9,7 @@
 
 UPA_AbilitySystemGenerics_TD_Enemy::UPA_AbilitySystemGenerics_TD_Enemy()
 {
-	// 敌人专用表：行结构 FBaseStats，ActorClass 填敌人类（精确匹配 GetOwner()->GetClass()）
+	// 敌人专用表：行结构 FBaseStats，行键是敌人的身份 tag（敌人类上要填 CharacterTag）
 	static ConstructorHelpers::FObjectFinder<UDataTable> StatTable(
 		TEXT("/Game/_Blueprints/Data/GAS/Enemy/DT_EnemyBaseStats"));
 	if (StatTable.Succeeded())

@@ -8,7 +8,7 @@
 
 /**
  * 敌人的 PA：C++ 里定死，不需要蓝图资产，也不用去蓝图里配。
- * 只给一张基础属性表（`DT_EnemyBaseStats`，行结构 `FBaseStats`，`ActorClass` 填敌人类）
+ * 只给一张基础属性表（`DT_EnemyBaseStats`，行结构 `FBaseStats`，行键是敌人的身份 tag）
  * 和出生满血的 `UGE_FullStats`（塞在 InitialGameplayEffects 里）；能力一项都不配 —— 敌人不吃玩家那套输入能力。
  */
 UCLASS()

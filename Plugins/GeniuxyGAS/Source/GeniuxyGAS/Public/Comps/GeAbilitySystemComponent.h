@@ -9,6 +9,7 @@
 #include "Interfaces/GeStateProvider.h"
 #include "GeAbilitySystemComponent.generated.h"
 
+class UDataTable;
 class UGameplayEffect;
 class UInputAction;
 class UInputMappingContext;
@@ -26,6 +27,14 @@ public:
 
 	/** 直接指定 PA：给不走蓝图配置的宿主用（例如塔/敌人在 C++ 构造函数里塞自己那份 PA 的 CDO） */
 	void SetAbilitySystemGenerics(UPA_AbilitySystemGenerics* InGenerics);
+
+	/**
+	 * 「我是哪一行属性」不问 ASC：身份 tag 走宿主实现的 `IGeActorIdentity`（`ActorTag` / `CharacterTag`），
+	 * 所以宿主必须在 `ServerSideInit` 之前把 tag 设好（塔由生成方在 Spawn 时设）。
+	 */
+
+	/** 追加一条初始能力：C++ 塔 / 敌人类在构造函数里用它指定自己的攻击能力，不用建蓝图 */
+	void AddBasicAbility(TSubclassOf<UGameplayAbility> AbilityClass, int32 Level = 1);
 
 	void ApplyFullStatsEffect();
 	void ApplyDialogStatsEffect();
@@ -45,6 +54,15 @@ private:
 	void InitializeBaseAttributes();
 	void InitializeBaseGameplayEffects();
 	void GiveInitialAbilities();
+
+	/**
+	 * 授予前把能力 CDO 按 `DT_AbilityDefs` 刷一遍：CDO 是模块加载时建的，那时表还没加载，
+	 * 触发事件会漏接。引擎只在 `GiveAbility` 里按 `AbilityTriggers` 建「事件 → 能力」映射，授予后就补不了。
+	 */
+	void SyncAbilityTriggersBeforeGrant(const UClass* AbilityClass);
+
+	/** 找自己那一行：行键只有身份 tag（`IGeActorIdentity` 报上来的那个），没设 tag 就是找不到 */
+	const FBaseStats* FindBaseStatRow(const UDataTable* Table, const FGameplayTag& InActorTag) const;
 
 	void HealthUpdated(const FOnAttributeChangeData& ChangeData);
 	void EnergyUpdated(const FOnAttributeChangeData& ChangeData);

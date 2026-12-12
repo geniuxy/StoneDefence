@@ -8,7 +8,7 @@
 
 /**
  * 塔的 PA：C++ 里定死，不需要蓝图资产。
- * 只给一张基础属性表（`DT_TowerBaseStats`，行结构 `FBaseStats`，`ActorClass` 填塔类）、
+ * 只给一张基础属性表（`DT_TowerBaseStats`，行结构 `FBaseStats`，行键是塔的身份 tag）、
  * 出生满血的 `UGE_FullStats`（塞在 InitialGameplayEffects 里）和射击能力 `GA_Shoot`。
  * 塔的 `AttackDamage` / `Gold`（造价）/ `AttackInterval`（= 开火冷却）都从这张表来。
  */
