@@ -8,6 +8,7 @@
 #include "TDTowerBase.generated.h"
 
 class ATDGridVolume;
+class ATDPathSpline;
 class ATDPlayerStateBase;
 class UAnimationAsset;
 class UGeAbilitySystemComponent;
@@ -16,6 +17,16 @@ class UMaterialInterface;
 class USceneComponent;
 class USkeletalMeshComponent;
 class UStaticMeshComponent;
+
+/** 索敌策略：射程内挑哪个打 */
+UENUM()
+enum class ETDTargetingStrategy : uint8
+{
+	/** 最近的那个：谁贴脸打谁 */
+	Nearest UMETA(DisplayName = "最近"),
+	/** 沿路径最靠前的（离基地最近）：先把领头的清掉 */
+	FrontMost UMETA(DisplayName = "最前"),
+};
 
 /**
  * 塔的公共根：塔身与武器装配、格子落位、索敌、转头、调试射程圈。
@@ -70,7 +81,7 @@ public:
 	/*                             Targeting                              */
 	/**********************************************************************/
 public:
-	/** 扫一遍射程内最近的可索敌目标，找不到就清空；外部一般不用直接调 */
+	/** 扫一遍射程内的目标，按 TargetingStrategy 挑一个，找不到就清空；外部一般不用直接调 */
 	void FindTarget();
 
 	/** 目标被杀 / 走出射程就丢掉，并让下一次 Tick 立刻重扫 */
@@ -81,6 +92,13 @@ public:
 
 	/** 整塔转 yaw 朝向目标，塔身和武器会一起转 */
 	void FaceTarget(float DeltaSeconds);
+
+private:
+	/** 「最前」的度量：离终点还剩多少路程（cm），越小越靠前 */
+	float GetRemainingPathDistance(const AActor* Candidate) const;
+
+	/** 目标没挂路径组件（调试假人）时拿它估终点；单路径 demo 直接找关卡里那条 */
+	ATDPathSpline* ResolveTargetingPath() const;
 
 	/**********************************************************************/
 	/*                               Firing                               */
@@ -166,6 +184,10 @@ protected:
 	UPROPERTY(Replicated, EditAnywhere, Category = "TD|Tower")
 	FIntPoint PlacementCell = FIntPoint::NoneValue;
 
+	/** 索敌策略：塔防里先清领头的比先打贴脸的划算，所以默认「最前」 */
+	UPROPERTY(EditAnywhere, Category = "TD|Targeting")
+	ETDTargetingStrategy TargetingStrategy = ETDTargetingStrategy::FrontMost;
+
 	/** 没有目标时的索敌间隔（秒）：每帧全量扫 Actor 太浪费 */
 	UPROPERTY(EditAnywhere, Category = "TD|Tower", meta = (ClampMin = "0.01"))
 	float TargetScanInterval = 0.2f;
@@ -188,6 +210,9 @@ private:
 
 	/** 距下次索敌还剩多久 */
 	float ScanCooldown = 0.f;
+
+	/** 「最前」用的路径：第一次索敌时找一次，之后复用（弱引用，路径没了会自己重找） */
+	mutable TWeakObjectPtr<ATDPathSpline> TargetingPath;
 
 	/** 高台在各自的 BeginPlay 里登记，第一次 Tick 时台面高度才齐 */
 	bool bPendingSnap = false;

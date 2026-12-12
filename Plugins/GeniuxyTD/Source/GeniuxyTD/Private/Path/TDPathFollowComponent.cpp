@@ -78,6 +78,17 @@ float UTDPathFollowComponent::GetProgress() const
 	return Length > KINDA_SMALL_NUMBER ? FMath::Clamp(TraveledDistance / Length, 0.f, 1.f) : 0.f;
 }
 
+float UTDPathFollowComponent::GetRemainingDistance() const
+{
+	// 路径还没解析出来就当「还在起点」：在「最前」里排最后，但仍然是合法目标
+	if (!Path)
+	{
+		return TNumericLimits<float>::Max();
+	}
+
+	return FMath::Max(0.f, Path->GetPathLength() - TraveledDistance);
+}
+
 /**********************************************************************/
 /*                          Step & Transform                          */
 /**********************************************************************/

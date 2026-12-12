@@ -18,6 +18,8 @@
 #include "Grid/TDGridVolume.h"
 #include "Materials/MaterialInterface.h"
 #include "Net/UnrealNetwork.h"
+#include "Path/TDPathFollowComponent.h"
+#include "Path/TDPathSpline.h"
 #include "Tags/EventTags.h"
 #include "Tags/TDTags.h"
 #include "Utils/GeDebugHelper.h"
@@ -254,8 +256,11 @@ void ATDTowerBase::FindTarget()
 
 	const FVector Origin = GetActorLocation();
 	const float RangeSq = FMath::Square(GetAttackRange());
-	float BestDistSq = TNumericLimits<float>::Max();
+	const bool bPickFrontMost = TargetingStrategy == ETDTargetingStrategy::FrontMost;
+
 	AActor* BestTarget = nullptr;
+	float BestDistanceSq = TNumericLimits<float>::Max();
+	float BestRemaining = TNumericLimits<float>::Max();
 
 	// 按 Tag 找而不是按类找：调试假人和 12.09 的 ATDEnemyBase 打同一个 Tag 就能被锁定
 	for (TActorIterator<AActor> It(World); It; ++It)
@@ -267,12 +272,30 @@ void ATDTowerBase::FindTarget()
 		}
 
 		const float DistSq = FVector::DistSquared(Origin, Candidate->GetActorLocation());
-		if (DistSq > RangeSq || DistSq >= BestDistSq)
+		if (DistSq > RangeSq)
 		{
 			continue;
 		}
 
-		BestDistSq = DistSq;
+		if (bPickFrontMost)
+		{
+			const float Remaining = GetRemainingPathDistance(Candidate);
+			// 越靠前越好；剩余路程一样（两个怪叠在同一处）才按远近兜底，免得每轮扫描来回换人
+			const bool bBetter = Remaining < BestRemaining - KINDA_SMALL_NUMBER
+				|| (FMath::IsNearlyEqual(Remaining, BestRemaining) && DistSq < BestDistanceSq);
+			if (!bBetter)
+			{
+				continue;
+			}
+
+			BestRemaining = Remaining;
+		}
+		else if (DistSq >= BestDistanceSq)
+		{
+			continue;
+		}
+
+		BestDistanceSq = DistSq;
 		BestTarget = Candidate;
 	}
 
@@ -285,16 +308,49 @@ void ATDTowerBase::FindTarget()
 
 	if (BestTarget)
 	{
-		Debug::Print(
-			FString::Printf(TEXT("[Tower] 锁定 %s（%.0f cm）"), *BestTarget->GetName(), FMath::Sqrt(BestDistSq)),
-			TEXT("Tower.Target"),
-			3.f,
-			FColor::Green);
+		// 距终点一起打出来，方便确认「最前」真的选的是领头的那个
+		const FString Message = bPickFrontMost
+			? FString::Printf(
+				TEXT("[Tower] 锁定 %s（%.0f cm，距终点 %.0f cm）"),
+				*BestTarget->GetName(),
+				FMath::Sqrt(BestDistanceSq),
+				GetRemainingPathDistance(BestTarget))
+			: FString::Printf(TEXT("[Tower] 锁定 %s（%.0f cm）"), *BestTarget->GetName(), FMath::Sqrt(BestDistanceSq));
+
+		Debug::Print(Message, TEXT("Tower.Target"), 3.f, FColor::Green);
 	}
 	else
 	{
 		Debug::Print(TEXT("[Tower] 射程内无目标"), TEXT("Tower.Target"), 3.f, FColor::Cyan);
 	}
+}
+
+float ATDTowerBase::GetRemainingPathDistance(const AActor* Candidate) const
+{
+	// 有路径组件就信它的进度（服务器推进、客户端拿复制值）：单位统一成 cm，才能和下一条估算比大小
+	if (const UTDPathFollowComponent* PathFollow = Candidate->FindComponentByClass<UTDPathFollowComponent>())
+	{
+		return PathFollow->GetRemainingDistance();
+	}
+
+	// 没挂路径组件的目标（调试假人、以后的飞行怪）按到终点的直线距离估，够用且不用做样条投影
+	const ATDPathSpline* PathSpline = ResolveTargetingPath();
+	if (!PathSpline)
+	{
+		return 0.f;
+	}
+
+	return FVector::Dist(Candidate->GetActorLocation(), PathSpline->GetLocationAtDistance(PathSpline->GetPathLength()));
+}
+
+ATDPathSpline* ATDTowerBase::ResolveTargetingPath() const
+{
+	if (!TargetingPath.IsValid())
+	{
+		TargetingPath = ATDPathSpline::FindFirstInWorld(this);
+	}
+
+	return TargetingPath.Get();
 }
 
 void ATDTowerBase::ValidateCurrentTarget()
