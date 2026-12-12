@@ -3,11 +3,29 @@
 
 #include "Actors/Projectile/TDProjectileBase.h"
 
+#include "AbilitySystemBlueprintLibrary.h"
+#include "Comps/GeAbilitySystemComponent.h"
+#include "Tags/CueTags.h"
 #include "Tags/TDTags.h"
+#include "Utils/GeGameplayCueHelper.h"
 #include "Utils/TDTagHelper.h"
 
 ATDProjectileBase::ATDProjectileBase()
 {
+}
+
+void ATDProjectileBase::BeginPlay()
+{
+	Super::BeginPlay();
+
+	// 炮口闪光：子弹出生点就是炮口，两端各自播一次（表现不走复制，谁算谁画）
+	FGameplayCueParameters Parameters;
+	Parameters.Location = GetActorLocation();
+	Parameters.Normal = MoveDir;
+	Parameters.Instigator = GetCauser();
+	Parameters.EffectCauser = GetCauser();
+
+	GeGameplayCue::ExecuteLocal(this, CueTags::Ge_Cue_Debug_Shoot, Parameters);
 }
 
 void ATDProjectileBase::InitProjectile(const FGeProjectileParams& Params)
@@ -21,6 +39,13 @@ void ATDProjectileBase::InitProjectile(const FGeProjectileParams& Params)
 	{
 		UpdateDirection(0.f);
 	}
+}
+
+void ATDProjectileBase::HandleHit(AActor* HitActor)
+{
+	Super::HandleHit(HitActor);
+
+	PlayImpactCue(HitActor, 0.f);
 }
 
 bool ATDProjectileBase::CanHit(const AActor* Other) const
@@ -68,4 +93,34 @@ void ATDProjectileBase::UpdateDirection(float DeltaSeconds)
 	{
 		MoveDir = ToTarget.GetSafeNormal();
 	}
+}
+
+/**********************************************************************/
+/*                             Presentation                           */
+/**********************************************************************/
+
+void ATDProjectileBase::PlayImpactCue(AActor* HitActor, float Magnitude)
+{
+	const FVector Where = IsValid(HitActor) ? HitActor->GetActorLocation() : GetActorLocation();
+
+	// 命中只在服务器判定，所以要借目标（敌人）的 ASC 广播一次，客户端才看得到这一下
+	UGeAbilitySystemComponent* TargetASC = IsValid(HitActor)
+		? Cast<UGeAbilitySystemComponent>(UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent(HitActor))
+		: nullptr;
+
+	if (TargetASC)
+	{
+		TargetASC->NetMulticast_PlayLocalCue(CueTags::Ge_Cue_Debug_Impact, Where, Magnitude);
+		return;
+	}
+
+	// 没有 ASC 的目标（调试假人）就只在本机播，别为了表现给谁多挂一套 ASC
+	FGameplayCueParameters Parameters;
+	Parameters.Location = Where;
+	Parameters.Normal = -MoveDir;
+	Parameters.Instigator = GetCauser();
+	Parameters.EffectCauser = GetCauser();
+	Parameters.RawMagnitude = Magnitude;
+
+	GeGameplayCue::ExecuteLocal(IsValid(HitActor) ? HitActor : this, CueTags::Ge_Cue_Debug_Impact, Parameters);
 }

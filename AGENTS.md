@@ -2,6 +2,8 @@
 
 给在本仓库里工作的 AI / 人的项目级约定。更具体的约定优先于通用约定。
 
+- **进度、每日计划、踩过的坑**在 `Docs/TowerDefensePlan.md`（开工先读它，收工更新它）。
+
 ## 语言
 
 - 回复、代码注释、日志文案一律用中文。
@@ -53,6 +55,14 @@
   数值来自各自 PA 里的基础属性表（`FBaseStats`，行键是**身份 tag** —— 由宿主实现的 `IGeActorIdentity` 报上来，
   塔是 `ActorTag`、角色/敌人是 `CharacterTag`；行名也写成 tag 名。宿主没设 tag 就查不到行、属性全 0，会打橙色告警），
   塔/敌人不能再挂 `Damage` / `MaxHealth` 这类自带字段，否则改它们不生效。
+- **表现统一走 GameplayCue，别在各处直接刷特效**：玩法代码只发 cue tag（`ASC->ExecuteGameplayCue` /
+  GE 的 `GameplayCues` / 没有 ASC 的宿主用 `GeGameplayCue::ExecuteLocal`；要让所有客户端都看到，
+  借一个两端都存在的 ASC 调 `NetMulticast_PlayLocalCue`），画什么由 Notify 决定。
+  `Content/` 不进版本库，所以 Notify 写成**原生 C++ 类**（`UGeGameplayCueNotify_Static` 子类）+ 模块
+  `StartupModule` 里 `GeGameplayCue::RegisterNativeNotify(Tag, Class)` 登记进 runtime cue set
+  （cue 默认只扫 `GameplayCueNotifyPaths` 里的资产）。cue tag 的根必须是引擎约定的 `GameplayCue.*`，
+  这是「`Ge_*` 根是 `Ge.*`」的唯一例外 —— 现在通用调试 cue 是 `CueTags::Ge_Cue_Debug_Shoot/_Impact`
+  （Common），真美术的 cue tag 再由各玩法自己声明。
 - **没配 PA 的 ASC 什么都不会初始化**：`HealthUpdated` / `InitializeBaseAttributes` 第一行都是
   `if (!AbilitySystemGenerics) return;`。TD 的 PA 用 **C++ 子类**定死（不用蓝图、不走资产路径）：
   `UPA_AbilitySystemGenerics_TD_Enemy` / `_TD_Tower`（`GeniuxyTD/Public/Data/`，一类一个文件；
@@ -65,7 +75,7 @@
   所以出生必须有人把当前值填满：C++ 的 `UGE_FullStats`（Health/Energy 用 Override 覆盖成 Max*）
   塞在 PA 的 `InitialGameplayEffects` 里，走 `ServerSideInit()` → `InitializeBaseGameplayEffects()` 就顺手做了。
   PA 上**没有** `FullStatsEffect` 字段了；`ApplyFullStatsEffect()` 写死用 `UGE_FullStats`，留给复活/治疗手动拉满。
-- **塔的造价借属性集的 `Gold`**（12.10 定案，不另开 `BaseCost`）：`ATDTowerBase::GetCost()` 读它，
+- **塔的造价借属性集的 `Gold`**（12.10 定案，不另开 `BaseCost`）：`ATDTowerBase::GetCostForTag()` 读它，
   表里 `BaseGold` 就是造价、**不填 = 免费**；敌人的 `Gold` 是赏金 —— 同一列两种含义是要记着的欠账。
 - **委托默认用原生多播，不要 Dynamic**：逻辑全在 C++ 里，用
   `DECLARE_MULTICAST_DELEGATE[_XParam]` + `AddUObject`，成员别加 `UPROPERTY(BlueprintAssignable)`。

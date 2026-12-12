@@ -19,6 +19,7 @@
 #include "Tags/AbilityTags.h"
 #include "Tags/EventTags.h"
 #include "Tags/StatsTags.h"
+#include "Utils/GeGameplayCueHelper.h"
 
 UGeAbilitySystemComponent::UGeAbilitySystemComponent()
 {
@@ -499,3 +500,18 @@ void UGeAbilitySystemComponent::OnMontagesLoaded()
 	bMontagesLoaded = true;
 }
 
+/**********************************************************************/
+/*                            Presentation                            */
+/**********************************************************************/
+
+void UGeAbilitySystemComponent::NetMulticast_PlayLocalCue_Implementation(
+	FGameplayTag CueTag, FVector Location, float Magnitude)
+{
+	FGameplayCueParameters Parameters;
+	Parameters.Location = Location;
+	Parameters.RawMagnitude = Magnitude;
+	Parameters.Instigator = GetOwner();
+	Parameters.EffectCauser = GetOwner();
+
+	GeGameplayCue::ExecuteLocal(GetOwner(), CueTag, Parameters);
+}

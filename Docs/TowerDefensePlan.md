@@ -90,7 +90,7 @@
 | 12.09 | 三 | 2h | ①`ATDEnemyBase`（继承 TD 的 `ATDCharacterBase`）+ `UTDPathFollowComponent` 沿样条推进，血量/移速/赏金走 `GeAttributeSetBase` ②到终点触发基地扣血 | 生成一个敌人，自己走完全程并扣基地血 | [✓] 12-08（提前，已实测） |
 | 12.10 | 四 | 2h | ①伤害统一通道（GE 或直接扣 Health，选一个写死）②死亡：掉金币、销毁、回调波次 | 塔打死敌人 → 金币增加，基地归零能判定失败 | [✓] 12-09（提前，已实测） |
 | 12.11 | 五 | 2h | ①塔 A 单体：投掷物类 + 命中结算 ✅ ②索敌策略枚举（先只用"最前"）→ **挪到 12.12** | 单体塔能稳定打死 5 个敌人（已实测） | [✓] 12-11 |
-| 12.12 | 六 | 3h | ①塔 B 溅射：球形范围伤害 + 长冷却 ②塔 C 减速：GE 改 MoveSpeed 或挂 `State.Slowed`，2s 衰减 ③炮口闪光、命中特效占位 ④索敌策略枚举：先打"最前"（从 12.11 挪来，`UTDPathFollowComponent::GetProgress()` 已就绪） | 三塔同场，被减速的敌人明显变慢 | [ ] ①②④ 已完成（代码），③ 特效 + Content 配置未做 |
+| 12.12 | 六 | 3h | ①塔 B 溅射：球形范围伤害 + 长冷却 ②塔 C 减速：GE 改 MoveSpeed 或挂 `State.Slowed`，2s 衰减 ③炮口闪光、命中特效占位 ④索敌策略枚举：先打"最前"（从 12.11 挪来，`UTDPathFollowComponent::GetProgress()` 已就绪） | 三塔同场，被减速的敌人明显变慢 | [ ] ①②④ 已完成并实测；③ 占位已进代码（debug 画球），真特效留 12.24 |
 | 12.13 | 日 | 3h | ①数值第一轮：塔伤/敌血/金币/波间隔拉到手感能接受 ②`FTDEnemyDef` / `FTDWaveDef` 数据结构 ③填 3 种敌人 + 10 波 | 改表就能改数值，三塔能扛住前 3 波（手动生成） | [ ] ______________ |
 
 ### P2 波次与卡牌（12.14 – 12.18，10h）
@@ -234,6 +234,11 @@
     两个回调、而且拿到的是 const 表——改不了行名。所以 GA 配置表的校验只能做成：`InitializeAbilityData` 里一次性审计
     （缺表 / 行名不对 / 没填 AbilityClass）+ 控制台 `Ge.NormalizeAbilityDefRows` 一键把行名改成能力类名。
     行名 = 能力类名是 `FindAbilityDef` 走 O(1) 的前提，写错只会退回扫表，不会查不到。
+13. **非 ASCII 文件名不能放在子目录里**：在 VS 里编译会直接崩（`MSB3073`，UBT 退出码 `-532462766`）。
+    UBT 的 adaptive unity 拿 `git status` 输出来算工作集，而 git 会把中文路径写成 `"Docs/\345\241..."`（八进制转义 + 引号）；
+    `GitSourceFileWorkingSet.AddPath` 不还原转义，把 `\` 当目录分隔符，于是 `Docs/` 后面紧跟 `\345` 被当成「连续分隔符」，
+    `FileReference.Combine` 抛异常。**在仓库根目录不炸**（没有 `/`，只是记一个垃圾路径），一挪进子目录就必崩。
+    所以文档一律 ASCII 文件名（本计划表因此叫 `Docs/TowerDefensePlan.md`），中文放正文。
 
 ### 12.08 进度（12.07 提前做掉大半）
 
@@ -555,6 +560,17 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
   `KeyProperty` 也改成 `ActorTag`（这样整理行名的工具能把行名刷成 tag 名）。新增敌人身份 tag
   `TD.Enemy.Minion` / `.Fast` / `.Flying`，C++ 敌人类默认用 `.Minion`。
 - `InitializeBaseAttributes` 找不到属性行时现在会打橙色告警（以前是静默 `return`，表现为 0 血 / 免费塔还查不出原因）。
+- **③ 炮口闪光 / 命中特效占位 → 改走 GameplayCue**（项目要求表现统一走 cue）：
+  `GeniuxyGAS/.../Cues/GeGameplayCueNotify_Static`（原生 Notify 基类，现在画球占位）+ `Cues/GeGameplayCue_Debug`
+  （`UGeGameplayCue_DebugShoot` / `_DebugImpact` 两个具体表现）+ `Utils/GeGameplayCueHelper`
+  （`RegisterNativeNotify` 把原生类登记进 runtime cue set、`ExecuteLocal` 本地播）。
+  cue tag 是通用的、放 Common：`Ge_Cue_Debug_Shoot` / `.Impact`（`GameplayCue.Ge.Debug.*`），
+  登记在 `GeniuxyGAS::StartupModule` —— 塔防只是「用」这两个调试 cue，12.24 换真美术时加自己的 `GameplayCue.TD.*`。
+  播放点：子弹 `BeginPlay` 发炮口 cue（两端各播，位置来自复制的初始 Transform）、
+  命中/溅射发命中 cue（溅射半径走 `RawMagnitude`，同一个 Notify 画出范围圈）。
+  **命中要两端都看到**：命中只在服务器判定，所以借**被打中那个敌人的 ASC** 广播一次
+  （`UGeAbilitySystemComponent::NetMulticast_PlayLocalCue`，服务器调用时本地也播）；借敌人而不是子弹，
+  是因为子弹命中后当帧就 `Destroy()`，RPC 有丢失风险。没 ASC 的目标（调试假人）退回 `ExecuteLocal` 本地播。
 
 **怎么验**：进 `TDMap` → `1` 放塔 → Ghost 应该是**半透明的**（不是实心塔）→ 放下后塔有网格、1 秒打一发 → `4` 刷怪能被打死。
 第二步能过，就说明「套表早于 Ghost 材质、早于 GAS 初始化」这两条都对了。

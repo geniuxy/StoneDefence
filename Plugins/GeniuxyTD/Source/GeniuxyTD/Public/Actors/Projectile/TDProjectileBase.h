@@ -22,10 +22,16 @@ class GENIUXYTD_API ATDProjectileBase : public AGeProjectileBase
 public:
 	ATDProjectileBase();
 
+	/** 出生点就是炮口，两端各播一次炮口闪光（initial Transform 是复制的，位置一致） */
+	virtual void BeginPlay() override;
+
 	/** 记下追踪目标并把初始方向掰向它（没给目标就按传进来的方向飞） */
 	virtual void InitProjectile(const FGeProjectileParams& Params) override;
 
 protected:
+	/** 打中：先按基类结算伤害，再播命中 cue（命中判定本来也只在服务器） */
+	virtual void HandleHit(AActor* HitActor) override;
+
 	virtual bool CanHit(const AActor* Other) const override;
 
 	/**
@@ -39,6 +45,13 @@ protected:
 
 	/** 有目标就每帧把方向追过去 */
 	virtual void UpdateDirection(float DeltaSeconds) override;
+
+	/**********************************************************************/
+	/*                             Presentation                           */
+	/**********************************************************************/
+protected:
+	/** 播命中 cue：Magnitude > 0 时当半径用（溅射范围），0 就是默认大小 */
+	void PlayImpactCue(AActor* HitActor, float Magnitude);
 
 	/**********************************************************************/
 	/*                              Tuning                                */

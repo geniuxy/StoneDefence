@@ -2,7 +2,6 @@
 
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
-#include "DrawDebugHelpers.h"
 #include "EngineUtils.h"
 #include "Tags/TDTags.h"
 #include "Utils/GeDebugHelper.h"
@@ -63,8 +62,6 @@ void ATDSplashProjectile::HandleHit(AActor* HitActor)
 			FColor::Orange);
 	}
 
-#if ENABLE_DRAW_DEBUG
-	// 溅射范围画一下，不然只有「邻居也掉血」很难看出是不是生效了
-	DrawDebugSphere(World, Center, SplashRadius, 20, FColor::Orange, false, 1.5f, 0, 2.f);
-#endif
+	// 溅射范围交给 cue 画：半径塞进 RawMagnitude，命中表现和范围圈是同一个 Notify
+	PlayImpactCue(HitActor, SplashRadius);
 }
