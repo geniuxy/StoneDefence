@@ -50,8 +50,11 @@ protected:
 	/*                             Presentation                           */
 	/**********************************************************************/
 protected:
-	/** 播命中 cue：Magnitude > 0 时当半径用（溅射范围），0 就是默认大小 */
-	void PlayImpactCue(AActor* HitActor, float Magnitude);
+	/** 命中表现的半径：0 = 用 Notify 默认值；溅射弹覆写成溅射半径，让命中球和范围圈一次画完 */
+	virtual float GetImpactCueMagnitude() const;
+
+private:
+	void PlayImpactCue(AActor* HitActor);
 
 	/**********************************************************************/
 	/*                              Tuning                                */

@@ -3,9 +3,7 @@
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
 #include "EngineUtils.h"
-#include "Tags/TDTags.h"
 #include "Utils/GeDebugHelper.h"
-#include "Utils/TDTagHelper.h"
 
 ATDSplashProjectile::ATDSplashProjectile()
 {
@@ -61,7 +59,10 @@ void ATDSplashProjectile::HandleHit(AActor* HitActor)
 			2.f,
 			FColor::Orange);
 	}
+}
 
-	// 溅射范围交给 cue 画：半径塞进 RawMagnitude，命中表现和范围圈是同一个 Notify
-	PlayImpactCue(HitActor, SplashRadius);
+float ATDSplashProjectile::GetImpactCueMagnitude() const
+{
+	// 溅射半径塞进 cue 的 Magnitude，范围圈和命中表现是同一个 Notify 画的
+	return SplashRadius;
 }

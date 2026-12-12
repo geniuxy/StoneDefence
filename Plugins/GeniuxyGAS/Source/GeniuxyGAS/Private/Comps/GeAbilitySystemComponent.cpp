@@ -507,11 +507,6 @@ void UGeAbilitySystemComponent::OnMontagesLoaded()
 void UGeAbilitySystemComponent::NetMulticast_PlayLocalCue_Implementation(
 	FGameplayTag CueTag, FVector Location, float Magnitude)
 {
-	FGameplayCueParameters Parameters;
-	Parameters.Location = Location;
-	Parameters.RawMagnitude = Magnitude;
-	Parameters.Instigator = GetOwner();
-	Parameters.EffectCauser = GetOwner();
-
-	GeGameplayCue::ExecuteLocal(GetOwner(), CueTag, Parameters);
+	GeGameplayCue::ExecuteLocal(
+		GetOwner(), CueTag, GeGameplayCue::MakeParams(GetOwner(), Location, Magnitude));
 }

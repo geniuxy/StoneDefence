@@ -90,7 +90,7 @@
 | 12.09 | 三 | 2h | ①`ATDEnemyBase`（继承 TD 的 `ATDCharacterBase`）+ `UTDPathFollowComponent` 沿样条推进，血量/移速/赏金走 `GeAttributeSetBase` ②到终点触发基地扣血 | 生成一个敌人，自己走完全程并扣基地血 | [✓] 12-08（提前，已实测） |
 | 12.10 | 四 | 2h | ①伤害统一通道（GE 或直接扣 Health，选一个写死）②死亡：掉金币、销毁、回调波次 | 塔打死敌人 → 金币增加，基地归零能判定失败 | [✓] 12-09（提前，已实测） |
 | 12.11 | 五 | 2h | ①塔 A 单体：投掷物类 + 命中结算 ✅ ②索敌策略枚举（先只用"最前"）→ **挪到 12.12** | 单体塔能稳定打死 5 个敌人（已实测） | [✓] 12-11 |
-| 12.12 | 六 | 3h | ①塔 B 溅射：球形范围伤害 + 长冷却 ②塔 C 减速：GE 改 MoveSpeed 或挂 `State.Slowed`，2s 衰减 ③炮口闪光、命中特效占位 ④索敌策略枚举：先打"最前"（从 12.11 挪来，`UTDPathFollowComponent::GetProgress()` 已就绪） | 三塔同场，被减速的敌人明显变慢 | [ ] ①②④ 已完成并实测；③ 占位已进代码（debug 画球），真特效留 12.24 |
+| 12.12 | 六 | 3h | ①塔 B 溅射：球形范围伤害 + 长冷却 ②塔 C 减速：GE 改 MoveSpeed 或挂 `State.Slowed`，2s 衰减 ③炮口闪光、命中特效占位 ④索敌策略枚举：先打"最前"（从 12.11 挪来，`UTDPathFollowComponent::GetProgress()` 已就绪） | 三塔同场，被减速的敌人明显变慢 | [✓] 12-12（B/C 实测通过；③ 改走 GameplayCue，真美术留 12.24） |
 | 12.13 | 日 | 3h | ①数值第一轮：塔伤/敌血/金币/波间隔拉到手感能接受 ②`FTDEnemyDef` / `FTDWaveDef` 数据结构 ③填 3 种敌人 + 10 波 | 改表就能改数值，三塔能扛住前 3 波（手动生成） | [ ] ______________ |
 
 ### P2 波次与卡牌（12.14 – 12.18，10h）
@@ -239,6 +239,12 @@
     `GitSourceFileWorkingSet.AddPath` 不还原转义，把 `\` 当目录分隔符，于是 `Docs/` 后面紧跟 `\345` 被当成「连续分隔符」，
     `FileReference.Combine` 抛异常。**在仓库根目录不炸**（没有 `/`，只是记一个垃圾路径），一挪进子目录就必崩。
     所以文档一律 ASCII 文件名（本计划表因此叫 `Docs/TowerDefensePlan.md`），中文放正文。
+14. **Server RPC 只能发给「Owner 链能走到本机自己那个 PlayerController」的 actor**（细则在 AGENTS「权威边界」）：
+    `AActor::GetNetConnection()` 就是 `Owner ? Owner->GetNetConnection() : nullptr`（`APawn` 看 `Controller`），
+    所以 **GameState / 关卡里的 `ATDGridVolume` / 服务器 Spawn 的敌人** 都不能当 RPC 目标 —— 调用会被
+    `ProcessRemoteFunction` 丢掉并刷 `LogNet: No owning connection for actor ...`（不崩，但请求石沉大海）。
+    客户端要改共享状态一律经自己的控制器转一手（`HandleDebugDamageBase` → `ServerDebugDamageBase` 就是这条）；
+    塔是例外：`SpawnTowerOnServer` 把控制器当 Owner 传了，所以升级/出售这类接口可以直接挂在塔上（顺带就是归属校验）。
 
 ### 12.08 进度（12.07 提前做掉大半）
 
@@ -574,6 +580,26 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 
 **怎么验**：进 `TDMap` → `1` 放塔 → Ghost 应该是**半透明的**（不是实心塔）→ 放下后塔有网格、1 秒打一发 → `4` 刷怪能被打死。
 第二步能过，就说明「套表早于 Ghost 材质、早于 GAS 初始化」这两条都对了。
+
+### 12.12 收工
+
+**做完**
+- 塔 B 溅射 / 塔 C 减速 / 索敌「最前」跑通（用户实测）；炮口与命中表现改走 GameplayCue（原生 Notify，零蓝图资产）。
+- 塔表接管装配：`DT_Actor_Tower` 一行定死装配 + 打法，塔类只剩一个身份 tag；属性表行键统一成身份 tag
+  （`FBaseStats::ActorClass` 删了，`DT_HeroBaseStats` 也在编辑器里迁完）。
+- 身份 tag 全部可复制（`ActorTag` / `CharacterTag`）：客户端靠自己那份 tag 查同一行、自己套外观。
+
+**收尾清理（当天写的东西里的冗余）**
+- 溅射命中原来会播两次 cue（基类小命中球 + 子类范围圈）→ 改成虚函数 `GetImpactCueMagnitude()`：
+  一次 `PlayImpactCue`，半径由子类给，`PlayImpactCue` 也收回 `private`。
+- `FGameplayCueParameters` 的拼装原来在 3 处各抄一遍 → 收成 `GeGameplayCue::MakeParams(Causer, Location, Magnitude, Normal)`。
+- 删掉 `GeAbilitySystemComponent.h` 里一段没有挂在任何成员上的悬空注释。
+- **刻意没动的**：`AGeProjectileBase::bDrawDebugShot`（每帧红线 + 命中球）留着 —— 子弹占位球只有 15cm，
+  没有这条线根本看不见飞行轨迹；真要清场再关它，不是冗余。
+
+**明天第一条（12.13）**
+- 数值第一轮：塔伤 / 敌血 / 金币 / 波间隔拉到手感能接受。
+- `FTDEnemyDef` / `FTDWaveDef` 数据结构 + 填 3 种敌人（`TD.Enemy.Minion/Fast/Flying` tag 和敌人类默认值已就位）+ 10 波。
 
 ## 九、以后再做（demo 收尾后）
 

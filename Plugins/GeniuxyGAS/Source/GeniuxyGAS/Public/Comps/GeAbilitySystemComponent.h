@@ -28,11 +28,6 @@ public:
 	/** 直接指定 PA：给不走蓝图配置的宿主用（例如塔/敌人在 C++ 构造函数里塞自己那份 PA 的 CDO） */
 	void SetAbilitySystemGenerics(UPA_AbilitySystemGenerics* InGenerics);
 
-	/**
-	 * 「我是哪一行属性」不问 ASC：身份 tag 走宿主实现的 `IGeActorIdentity`（`ActorTag` / `CharacterTag`），
-	 * 所以宿主必须在 `ServerSideInit` 之前把 tag 设好（塔由生成方在 Spawn 时设）。
-	 */
-
 	/** 追加一条初始能力：C++ 塔 / 敌人类在构造函数里用它指定自己的攻击能力，不用建蓝图 */
 	void AddBasicAbility(
 		TSubclassOf<UGameplayAbility> AbilityClass, int32 Level = 1, EAbilityInputID InInputID = EAbilityInputID::None

@@ -55,6 +55,18 @@ void GeGameplayCue::RegisterNativeNotify(
 	NativeNotifies.Add(CueTag, NotifyClass);
 }
 
+FGameplayCueParameters GeGameplayCue::MakeParams(
+	AActor* Causer, const FVector& Location, float Magnitude, const FVector& Normal)
+{
+	FGameplayCueParameters Parameters;
+	Parameters.Location = Location;
+	Parameters.Normal = Normal;
+	Parameters.RawMagnitude = Magnitude;
+	Parameters.Instigator = Causer;
+	Parameters.EffectCauser = Causer;
+	return Parameters;
+}
+
 void GeGameplayCue::ExecuteLocal(
 	AActor* TargetActor, const FGameplayTag& CueTag, const FGameplayCueParameters& Parameters)
 {

@@ -19,13 +19,8 @@ void ATDProjectileBase::BeginPlay()
 	Super::BeginPlay();
 
 	// 炮口闪光：子弹出生点就是炮口，两端各自播一次（表现不走复制，谁算谁画）
-	FGameplayCueParameters Parameters;
-	Parameters.Location = GetActorLocation();
-	Parameters.Normal = MoveDir;
-	Parameters.Instigator = GetCauser();
-	Parameters.EffectCauser = GetCauser();
-
-	GeGameplayCue::ExecuteLocal(this, CueTags::Ge_Cue_Debug_Shoot, Parameters);
+	GeGameplayCue::ExecuteLocal(this, CueTags::Ge_Cue_Debug_Shoot,
+		GeGameplayCue::MakeParams(GetCauser(), GetActorLocation(), 0.f, MoveDir));
 }
 
 void ATDProjectileBase::InitProjectile(const FGeProjectileParams& Params)
@@ -45,7 +40,7 @@ void ATDProjectileBase::HandleHit(AActor* HitActor)
 {
 	Super::HandleHit(HitActor);
 
-	PlayImpactCue(HitActor, 0.f);
+	PlayImpactCue(HitActor);
 }
 
 bool ATDProjectileBase::CanHit(const AActor* Other) const
@@ -99,9 +94,15 @@ void ATDProjectileBase::UpdateDirection(float DeltaSeconds)
 /*                             Presentation                           */
 /**********************************************************************/
 
-void ATDProjectileBase::PlayImpactCue(AActor* HitActor, float Magnitude)
+float ATDProjectileBase::GetImpactCueMagnitude() const
+{
+	return 0.f;
+}
+
+void ATDProjectileBase::PlayImpactCue(AActor* HitActor)
 {
 	const FVector Where = IsValid(HitActor) ? HitActor->GetActorLocation() : GetActorLocation();
+	const float Magnitude = GetImpactCueMagnitude();
 
 	// 命中只在服务器判定，所以要借目标（敌人）的 ASC 广播一次，客户端才看得到这一下
 	UGeAbilitySystemComponent* TargetASC = IsValid(HitActor)
@@ -115,12 +116,6 @@ void ATDProjectileBase::PlayImpactCue(AActor* HitActor, float Magnitude)
 	}
 
 	// 没有 ASC 的目标（调试假人）就只在本机播，别为了表现给谁多挂一套 ASC
-	FGameplayCueParameters Parameters;
-	Parameters.Location = Where;
-	Parameters.Normal = -MoveDir;
-	Parameters.Instigator = GetCauser();
-	Parameters.EffectCauser = GetCauser();
-	Parameters.RawMagnitude = Magnitude;
-
-	GeGameplayCue::ExecuteLocal(IsValid(HitActor) ? HitActor : this, CueTags::Ge_Cue_Debug_Impact, Parameters);
+	GeGameplayCue::ExecuteLocal(IsValid(HitActor) ? HitActor : this, CueTags::Ge_Cue_Debug_Impact,
+		GeGameplayCue::MakeParams(GetCauser(), Where, Magnitude, -MoveDir));
 }

@@ -24,6 +24,9 @@ protected:
 	/** 主目标照基类打；然后以命中点为球心扫一圈敌人 */
 	virtual void HandleHit(AActor* HitActor) override;
 
+	/** 命中表现直接画成溅射范围圈，不再额外画一个小的命中球 */
+	virtual float GetImpactCueMagnitude() const override;
+
 	/**********************************************************************/
 	/*                               Tuning                               */
 	/**********************************************************************/

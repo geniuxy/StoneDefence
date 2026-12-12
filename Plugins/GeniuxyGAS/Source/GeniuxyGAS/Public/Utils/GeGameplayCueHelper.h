@@ -23,6 +23,10 @@ namespace GeGameplayCue
 	GENIUXYGAS_API void RegisterNativeNotify(
 		const FGameplayTag& CueTag, TSubclassOf<UGameplayCueNotify_Static> NotifyClass);
 
+	/** 拼参数：多数 cue 只关心「谁、在哪、多大」，Normal 只有命中类表现才要 */
+	GENIUXYGAS_API FGameplayCueParameters MakeParams(
+		AActor* Causer, const FVector& Location, float Magnitude = 0.f, const FVector& Normal = FVector::ZeroVector);
+
 	/** 只在本机播，不复制的表现形式用这个（命中判定、炮口闪光这类「两端各自算」的表现） */
 	GENIUXYGAS_API void ExecuteLocal(
 		AActor* TargetActor, const FGameplayTag& CueTag, const FGameplayCueParameters& Parameters);
