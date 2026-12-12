@@ -46,7 +46,4 @@ protected:
 	/** 命中时打的 GE：默认通用伤害（UGE_Damage）；派生类可以换，例如减速用 `UGE_DamageSlow` */
 	UPROPERTY(EditDefaultsOnly, Category = "Shoot")
 	TSubclassOf<UGameplayEffect> ProjectileHitEffect;
-
-	UPROPERTY(EditDefaultsOnly, Category = "Shoot", meta = (ClampMin = "1"))
-	float ShootProjectileSpeed = 2000.f;
 };

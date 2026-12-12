@@ -517,3 +517,55 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 ⚠ 12.11 收尾时调试日志清掉了：想看逐发伤害 / 冷却就在
 `UGeAttributeSetBase::PostGameplayEffectExecute`（扣血）和 `UGeGameplayAbilityBase::ApplyCooldown`（冷却秒数）
 各临时加一条 `Debug::Print`，看完删掉。
+
+## 九、以后再做（demo 收尾后）
+
+### 减速空间：进入区域的子弹变慢
+
+需求：一个区域，子弹飞进去速度变慢。**不需要 GE** —— 子弹身上没有 ASC，GE 的价值在「属性 + MMC + 标签 + 叠层」，
+这里本质是一个环境系数。三条路按成本排序：
+
+1. **`CustomTimeDilation`（最省，1 行）**：进区域 `Projectile->CustomTimeDilation = 0.3f`，离开设回 1。
+   引擎会自动把 Tick 的 `DeltaSeconds` 乘这个系数 → 移动、寿命、动画一起变慢，语义是「子弹时间」。
+   副作用：`MaxLifeSeconds` 也按真实时间拉长（区域内活得更久）。适合「就是要时间变慢」。
+2. **速度倍率接口（推荐，约 20 行）**：`AGeProjectileBase` 加 `AddSpeedModifier(Source, Multiplier)` /
+   `RemoveSpeedModifier(Source)` / `GetEffectiveSpeed()`，`Tick` 用 `GetEffectiveSpeed()` 取代 `ProjectileSpeed`。
+   区域用 `BeginOverlap` / `EndOverlap` 维护「区域内的子弹」，进出时 Add/Remove —— 不每帧查询、不挂 ASC。
+   只慢速度、寿命不变，也能叠多个区域。
+3. **ASC + GE**：只有子弹本来就有 ASC 才划算（复用 `UGE_Slow` / 属性 / 叠层），成本见下一节。
+
+⚠ 前两条都要处理**两端一致**：子弹不复制 Transform，位置是两端各自积分。稳妥做法是服务器决定、复制一个状态位
+（`bSlowed` 或聚合倍率），客户端只读 —— 否则客户端子弹和服务器子弹会越走越偏。
+**区域如果同时要减速敌人**：敌人有 ASC → 走 GE；子弹走 1/2，同一个区域组件按目标类型分两路即可。
+
+### 子弹带 ASC / 新建 GeniuxyShare 插件（12.12 讨论，结论：先不做）
+
+- **不做**：Common 已经是跨项目共用层，`AGeProjectileBase` 就在 `GeniuxyCommon/.../Actors/`；再开 Share 会出现
+  「同一类东西两个家」。真到第二个项目、且需要带 GAS 装配的通用 Actor 时再拆，届时它依赖 GAS、位置在 TD 旁边，
+  且**不许回头依赖 TD**（见 AGENTS「插件分层」）。
+- **成本**（每颗子弹挂 ASC）：对象/内存几 KB～十几 KB、每次 spawn 一次 `InitAbilityActorInfo`、属性还要一次 init GE、
+  短命 UObject 加重 GC；**最大头是复制**：ASC 默认 `ReplicationMode = Full`（引擎 `AbilitySystemComponent.cpp:74`）。
+- **什么时候才值得**：子弹要挂持续 GE（冰冻 / 燃烧 / 追踪强化）、会被别人影响（拦截 / 反弹）、同时在场数量可控（几十颗内）。
+  不值得：只是改速度 / 伤害系数，或子弹数量大（弹幕、一次散射 20 颗）。
+- **真要做的话四条**：① `SetReplicationMode(Minimal)`；② 不 `GiveAbility`、不挂塔 / 敌人的 PA；
+  ③ 客户端也要 `InitAbilityActorInfo`；④ 属性初值靠 init GE 或直接 `SetNumericAttributeBase`。
+- **先量再改**：PIE 刷 50 颗 → `stat unit` / `stat game` / Insights 看 GC 和 `AbilitySystemComponent::TickComponent`。
+
+### 子弹速度归子弹（12.12 已改，别再往回加）
+
+`ProjectileSpeed` 现在是 `AGeProjectileBase` 上的 `EditDefaultsOnly` 类配置；`FGeProjectileParams` 不再带 `Speed`，
+`GA_Shoot` 也没有 `ShootProjectileSpeed`。**发射方不再决定飞多快**：要不同速度就做不同的子弹类（或蓝图子类）。
+如果以后要「塔的属性影响弹速」，给 `FGeProjectileParams` 加一个**可选** `Speed`（0 = 用子弹默认值），别给子弹挂 ASC。
+
+## 十、12.12 收尾欠账：代码已就绪，只差配数据
+
+塔 B/C 的代码（溅射弹 / 减速 GE 组件 / 三条 `GA_Shoot_*`）都编过了，**要跑起来还差这些 Content 配置**：
+
+| 位置 | 要配什么 |
+| --- | --- |
+| `DT_Actor_Tower` | 溅射塔行 `AttackEventTag = Ge.Event.Shoot.Splash`；减速塔行 `= Ge.Event.Shoot.Slow`（其余列照单体那行） |
+| 塔蓝图（父类 `ATDMageTower`） | 两个新蓝图：`Tower Tag` 设 `TD.Tower.Mage.Splash` / `.Slow` |
+| 塔 ASC 的 `BasicAbilities` | **PA 已经不再授予任何能力**，所以每座塔（含现有单体塔）都要在这里加自己的 GA：单体 `GA_Shoot_Single`、溅射 `GA_Shoot_Splash`、减速 `GA_Shoot_Slow` |
+| `DT_TowerBaseStats` | 两个新蓝图类各一行（`BaseAttackDamage` / `BaseAttackRange` / `BaseAttackInterval` / `BaseGold`）—— 缺行 ASC 不初始化属性 |
+| `DT_AbilityDefs` | 三行（行名 = tag 名）：`Ge.Ability.Shoot` / `.Splash` / `.Slow`，填 `CooldownTags` / `CooldownTime` / `CostValue`；冷却留空就回落到塔的 `BaseAttackInterval` |
+

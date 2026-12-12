@@ -102,7 +102,6 @@ void UGA_Shoot::OnActivateAbility(
 	ProjectileParams.Causer = Shooter;
 	ProjectileParams.Target = Target;
 	ProjectileParams.HitEffect = HitEffect;
-	ProjectileParams.Speed = ShootProjectileSpeed;
 	ProjectileParams.Direction = (Target->GetActorLocation() - SpawnLocation).GetSafeNormal();
 	if (ProjectileParams.Direction.IsNearlyZero())
 	{

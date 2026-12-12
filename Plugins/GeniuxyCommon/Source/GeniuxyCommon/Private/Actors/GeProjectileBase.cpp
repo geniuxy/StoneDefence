@@ -41,7 +41,8 @@ void AGeProjectileBase::InitProjectile(const FGeProjectileParams& Params)
 {
 	Causer = Params.Causer;
 	HitEffectSpecHandle = Params.HitEffect;
-	ProjectileSpeed = FMath::Max(Params.Speed, 1.f);
+	// 速度不在这里改：飞多快由子弹类的默认值决定
+	ProjectileSpeed = FMath::Max(ProjectileSpeed, 1.f);
 
 	MoveDir = Params.Direction.GetSafeNormal();
 	if (MoveDir.IsNearlyZero())

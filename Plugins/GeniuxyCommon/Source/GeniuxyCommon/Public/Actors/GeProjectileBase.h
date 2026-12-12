@@ -10,8 +10,8 @@
 class UStaticMeshComponent;
 
 /**
- * 出膛参数：一次发射要说清的全部东西。
- * 基类只消费 Causer / Direction / HitEffect / Speed，`Target` 留给子类（追踪弹自己存）。
+ * 出膛参数：一次发射要说清的全部东西（**不含速度** —— 飞多快是子弹自己的事）。
+ * 基类只消费 Causer / Direction / HitEffect，`Target` 留给子类（追踪弹自己存）。
  */
 struct FGeProjectileParams
 {
@@ -25,8 +25,6 @@ struct FGeProjectileParams
 
 	/** 命中时要打出去的效果（由发射方的 ASC 造好） */
 	FGameplayEffectSpecHandle HitEffect;
-
-	float Speed = 1500.f;
 };
 
 /**
@@ -82,7 +80,11 @@ protected:
 	UPROPERTY(Replicated)
 	FVector MoveDir = FVector::ForwardVector;
 
-	UPROPERTY(Replicated)
+	/**
+	 * 飞行速度（cm/s）：**由子弹类自己决定**，发射方（GA / 塔）不再传。
+	 * 仍然复制：服务器以后要改它（例如给子弹挂 GE 改属性）时客户端才跟得上。
+	 */
+	UPROPERTY(EditDefaultsOnly, Replicated, Category = "Projectile", meta = (ClampMin = "1"))
 	float ProjectileSpeed = 1500.f;
 
 	/** 命中半径：每帧沿位移扫一个球，球半径就是它，也是「擦到就算」的容差 */

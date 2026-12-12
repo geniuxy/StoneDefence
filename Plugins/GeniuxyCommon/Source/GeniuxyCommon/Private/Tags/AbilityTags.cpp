@@ -18,6 +18,7 @@ namespace AbilityTags
 	UE_DEFINE_GAMEPLAY_TAG(Ge_Ability_Climb_Vaulting, "Ge.Ability.Climb.Vaulting");
 
 	UE_DEFINE_GAMEPLAY_TAG(Ge_Ability_Shoot, "Ge.Ability.Shoot");
+	UE_DEFINE_GAMEPLAY_TAG(Ge_Ability_Shoot_Single, "Ge.Ability.Shoot.Single");
 	UE_DEFINE_GAMEPLAY_TAG(Ge_Ability_Shoot_Splash, "Ge.Ability.Shoot.Splash");
 	UE_DEFINE_GAMEPLAY_TAG(Ge_Ability_Shoot_Slow, "Ge.Ability.Shoot.Slow");
 }
