@@ -15,4 +15,6 @@ namespace EventTags
 	UE_DEFINE_GAMEPLAY_TAG(Ge_Event_Climb_ToTop, "Ge.Event.Climb.ToTop");
 
 	UE_DEFINE_GAMEPLAY_TAG(Ge_Event_Shoot, "Ge.Event.Shoot");
+	UE_DEFINE_GAMEPLAY_TAG(Ge_Event_Shoot_Splash, "Ge.Event.Shoot.Splash");
+	UE_DEFINE_GAMEPLAY_TAG(Ge_Event_Shoot_Slow, "Ge.Event.Shoot.Slow");
 }

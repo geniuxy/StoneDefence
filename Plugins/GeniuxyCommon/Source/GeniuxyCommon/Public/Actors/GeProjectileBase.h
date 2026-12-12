@@ -97,6 +97,13 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "Projectile|Debug")
 	bool bDrawDebugShot = true;
 
+	/**
+	 * 出膛时拿到的效果 spec：不由本类造，谁发射谁负责（见 UGA_Shoot）。
+	 * 子类要用它打出额外目标（溅射）所以是 protected；GAS 应用时会给每个目标各拷一份 spec，
+	 * 所以同一份拿去打多个目标是安全的。
+	 */
+	FGameplayEffectSpecHandle HitEffectSpecHandle;
+
 	/**********************************************************************/
 	/*                           Runtime State                            */
 	/**********************************************************************/
@@ -109,9 +116,6 @@ private:
 
 	UPROPERTY(Transient)
 	TWeakObjectPtr<AActor> Causer;
-
-	/** 出膛时拿到的效果 spec：不由本类造，谁发射谁负责（见 UGA_Shoot） */
-	FGameplayEffectSpecHandle HitEffectSpecHandle;
 
 	/** 已经打过的目标：穿透弹每帧都会再扫到同一个人，不去重就是连击 */
 	TSet<TWeakObjectPtr<AActor>> HitActors;

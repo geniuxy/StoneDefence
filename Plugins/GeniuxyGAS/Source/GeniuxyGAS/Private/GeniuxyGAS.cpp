@@ -9,11 +9,12 @@
 
 void FGeniuxyGASModule::StartupModule()
 {
-	// 自己这张表自己登记：GeniuxyCommon 不认识 FGeAbilityDef，也不该知道 GA 的表路径
+	// 自己这张表自己登记：GeniuxyCommon 不认识 FGeAbilityDef，也不该知道 GA 的表路径。
+	// 键列是 AbilityTag（能力身份），行名建议也写成 tag 名
 	GeDataTable::RegisterTable(
 		FName(GeAbilityDefs::TableId),
 		TEXT("/Game/_Blueprints/Data/GAS/DT_AbilityDefs.DT_AbilityDefs"),
-		TEXT("AbilityClass"));
+		TEXT("AbilityTag"));
 }
 
 void FGeniuxyGASModule::ShutdownModule()

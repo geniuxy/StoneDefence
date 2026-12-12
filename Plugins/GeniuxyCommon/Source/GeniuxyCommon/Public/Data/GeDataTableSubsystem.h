@@ -45,6 +45,12 @@ public:
 	/** 加载登记表并审计（GameState BeginPlay 里调一次，服务器和客户端都要） */
 	void InitializeTables();
 
+	/** 没加载过就加载一次：给「比 GameState BeginPlay 更早」的调用方用（例如能力授予） */
+	void EnsureTablesLoaded();
+
+	/** 是否已经加载过（加载过就不再重复加载） */
+	FORCEINLINE bool IsInitialized() const { return bInitialized; }
+
 	/** 已加载的 ID 列表（编辑器命令 / 调试用） */
 	void GetLoadedTableIds(TArray<FName>& OutIds) const;
 
@@ -108,4 +114,6 @@ private:
 	/** ID → 加载后的表与键列 */
 	UPROPERTY(Transient)
 	TMap<FName, FGeDataTableRuntime> LoadedTables;
+
+	bool bInitialized = false;
 };

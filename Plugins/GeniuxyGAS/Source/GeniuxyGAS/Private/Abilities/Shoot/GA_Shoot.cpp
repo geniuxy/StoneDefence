@@ -11,6 +11,7 @@
 #include "Tags/AbilityTags.h"
 #include "Tags/EventTags.h"
 #include "Types/GeAbilityDef.h"
+#include "Utils/GeDebugHelper.h"
 
 UGA_Shoot::UGA_Shoot()
 {
@@ -18,18 +19,18 @@ UGA_Shoot::UGA_Shoot()
 	// 而引擎默认的 LocalPredicted 要求 IsLocallyControlled()，结果事件触发会被静默拒掉（0 个触发）
 	NetExecutionPolicy = EGameplayAbilityNetExecutionPolicy::ServerOnly;
 
-	AbilityTags.AddTag(AbilityTags::Ge_Ability_Shoot);
+	// 能力身份 = GA 配置表的行键（表里只有冷却 / 消耗这类数值）
+	AbilityDefTag = AbilityTags::Ge_Ability_Shoot;
 
-	// 默认值全指向 C++ 类：Content/ 不进版本库，配在蓝图资产上换机器就丢
+	// 事件触发由基类按这个属性接线（PostInitProperties / PostLoad），子类改属性即可覆盖
+	TriggerEventTag = EventTags::Ge_Event_Shoot;
+
+	// 父类只认 Common 的通用子弹：具体玩法（例如塔）在自己的子类里换成自己的子弹类
 	ProjectileClass = AGeProjectileBase::StaticClass();
+
 	ProjectileHitEffect = UGE_Damage::StaticClass();
 	// 冷却 GE 所有能力共用：标签和时长这次激活时由 GA 配置表塞进去（见 UGeGameplayAbilityBase::ApplyCooldown）
 	CooldownGameplayEffectClass = UGE_Cooldown_Base::StaticClass();
-
-	FAbilityTriggerData TriggerData;
-	TriggerData.TriggerSource = EGameplayAbilityTriggerSource::GameplayEvent;
-	TriggerData.TriggerTag = EventTags::Ge_Event_Shoot;
-	AbilityTriggers.Add(TriggerData);
 }
 
 void UGA_Shoot::OnActivateAbility(
@@ -68,21 +69,20 @@ void UGA_Shoot::OnActivateAbility(
 		return;
 	}
 
-	// 子弹类：GA 配置表里配了就用它（塔的子弹是 TD 那层的类，GAS 这里不认识它）
-	TSubclassOf<AGeProjectileBase> EffectiveProjectileClass = ProjectileClass;
-	if (const FGeAbilityDef* AbilityDef = FindAbilityDef())
+	// 子弹类只认这个类上的配置：没填就打不出东西。
+	// TD 的子弹是 TD 那层的类，GAS 这边不认识，所以 TD 要么在 TD 侧写 C++ 子类，要么用蓝图子类填
+	if (!ProjectileClass)
 	{
-		if (AbilityDef->ProjectileClass)
-		{
-			EffectiveProjectileClass = AbilityDef->ProjectileClass;
-		}
-	}
-
-	if (!EffectiveProjectileClass)
-	{
+		Debug::Print(
+			FString::Printf(TEXT("[GA_Shoot] %s 没配 ProjectileClass，这一发打不出去"), *GetNameSafe(GetClass())),
+			TEXT("GA.NoProjectileClass"),
+			6.f,
+			FColor::Orange);
 		K2_EndAbility();
 		return;
 	}
+
+	const TSubclassOf<AGeProjectileBase> EffectiveProjectileClass = ProjectileClass;
 
 	// spec 必须由**射手自己的 ASC** 造，UMMC_Damage 才抓得到它的 AttackDamage
 	FGameplayEffectSpecHandle HitEffect = MakeOutgoingGameplayEffectSpec(ProjectileHitEffect, GetAbilityLevel());

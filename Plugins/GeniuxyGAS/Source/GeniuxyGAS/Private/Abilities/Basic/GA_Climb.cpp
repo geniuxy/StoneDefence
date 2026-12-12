@@ -18,10 +18,8 @@ UGA_Climb::UGA_Climb()
 	AbilityTags.AddTag(AbilityTags::Ge_Ability_Climb_Start);
 
 	// 入口二：事件驱动。留给下一步的「跳起抓边」和以后的「被击飞贴墙」复用同一个入口
-	FAbilityTriggerData TriggerData;
-	TriggerData.TriggerSource = EGameplayAbilityTriggerSource::GameplayEvent;
-	TriggerData.TriggerTag = EventTags::Ge_Event_Climb_Start;
-	AbilityTriggers.Add(TriggerData);
+	// （入口一的 Tag 激活仍靠上面那行 AbilityTags）
+	TriggerEventTag = EventTags::Ge_Event_Climb_Start;
 
 	// 已经在爬、或者已经死了，就别再起一次
 	ActivationBlockedTags.AddTag(StatsTags::Ge_Stats_Climbing);

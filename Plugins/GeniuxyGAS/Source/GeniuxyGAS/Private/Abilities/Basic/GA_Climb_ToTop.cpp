@@ -1,4 +1,4 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
+// Fill out your copyright notice in the Description page of Project Settings.
 
 
 #include "Abilities/Basic/GA_Climb_ToTop.h"
@@ -12,10 +12,8 @@ UGA_Climb_ToTop::UGA_Climb_ToTop()
 {
 	AbilityTags.AddTag(AbilityTags::Ge_Ability_Climb_ToTop);
 
-	FAbilityTriggerData TriggerData;
-	TriggerData.TriggerSource = EGameplayAbilityTriggerSource::GameplayEvent;
-	TriggerData.TriggerTag = EventTags::Ge_Event_Climb_ToTop;
-	AbilityTriggers.Add(TriggerData);
+	// 纯事件驱动：接线由基类按这个属性做（PostInitProperties / PostLoad）
+	TriggerEventTag = EventTags::Ge_Event_Climb_ToTop;
 
 	ActivationOwnedTags.AddTag(StatsTags::Ge_Stats_ClimbingToTop);
 

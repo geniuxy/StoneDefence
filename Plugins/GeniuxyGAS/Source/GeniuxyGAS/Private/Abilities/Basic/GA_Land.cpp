@@ -14,10 +14,8 @@
 
 UGA_Land::UGA_Land()
 {
-	FAbilityTriggerData TriggerData;
-	TriggerData.TriggerSource = EGameplayAbilityTriggerSource::GameplayEvent;
-	TriggerData.TriggerTag = EventTags::Ge_Event_FlyLand;
-	AbilityTriggers.Add(TriggerData);
+	// 纯事件驱动：接线由基类按这个属性做（PostInitProperties / PostLoad）
+	TriggerEventTag = EventTags::Ge_Event_FlyLand;
 
 	// 落地期间挂 Landing：用来挡输入，同时挡住「落地中再落地」
 	ActivationOwnedTags.AddTag(StatsTags::Ge_Stats_Landing);

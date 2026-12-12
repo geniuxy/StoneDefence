@@ -53,6 +53,16 @@ void UGeDataTableSubsystem::InitializeTables()
 	{
 		LoadTable(Pair.Value.TableId, Pair.Value.TablePath, Pair.Value.KeyProperty);
 	}
+
+	bInitialized = true;
+}
+
+void UGeDataTableSubsystem::EnsureTablesLoaded()
+{
+	if (!bInitialized)
+	{
+		InitializeTables();
+	}
 }
 
 void UGeDataTableSubsystem::LoadTable(FName TableId, const FSoftObjectPath& TablePath, FName KeyProperty)

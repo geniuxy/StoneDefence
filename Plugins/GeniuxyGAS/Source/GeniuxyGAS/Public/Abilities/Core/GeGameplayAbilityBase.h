@@ -26,10 +26,29 @@ class GENIUXYGAS_API UGeGameplayAbilityBase : public UGameplayAbility
 public:
 	UGeGameplayAbilityBase();
 
+	/** 能力身份（配置表行键）；ASC 授予时会用它按表重挂触发事件 */
+	FORCEINLINE FGameplayTag GetAbilityDefTag() const { return AbilityDefTag; }
+
+	/**
+	 * 把 `TriggerEventTag` 接成事件触发。两个时机都要：
+	 * - PostInitProperties：C++ 子类构造函数里设的属性，此时已就位；
+	 * - PostLoad：蓝图资产里覆盖的属性是反序列化时才应用的，只能在这里补。
+	 * 不能放构造函数：基类构造早于派生类构造，读到的还是旧值。
+	 */
+	virtual void PostInitProperties() override;
+	virtual void PostLoad() override;
+
 	/**********************************************************************/
 	/*                          Activation Flow                           */
 	/**********************************************************************/
 protected:
+	/**
+	 * 重设「事件触发」：先摘掉已有的 GameplayEvent 触发再加一条，保证最终只有一条。
+	 * 构造函数里调（子类覆盖父类的事件时靠这个）；必须在 CDO 构造期间完成 ——
+	 * 引擎的 GiveAbility 是按能力类 CDO 的 AbilityTriggers 建「事件 → 能力」映射的。
+	 */
+	void SetEventTrigger(FGameplayTag EventTag);
+
 	/**
 	 * 统一激活流程，**子类不要再覆盖这个函数**（已加 final）：
 	 *   1) 派发蓝图事件 K2_ActivateAbility / K2_ActivateAbilityFromEvent
@@ -82,6 +101,21 @@ protected:
 
 	/** 本能力在 GA 配置表里的行；没配表 / 表里没这行返回 nullptr */
 	const FGeAbilityDef* FindAbilityDef() const;
+
+protected:
+	/**
+	 * 能力身份 = GA 配置表的行键（`FGeAbilityDef::AbilityTag`）。子类构造函数里指定一个，
+	 * 查表、打 AbilityTags、写触发事件全靠它，不要从 AbilityTags 里反推（子类会继承父类的 tag，会串）。
+	 */
+	UPROPERTY(EditDefaultsOnly, Category = "Ge|Data", meta = (Categories = "Ge.Ability"))
+	FGameplayTag AbilityDefTag;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Ge|Data", meta = (Categories = "Ge.Event"))
+	FGameplayTag TriggerEventTag;
+
+private:
+	/** 按 `TriggerEventTag` 重建事件触发；属性没填就保持原样（构造函数里手写的触发不被清掉） */
+	void RefreshEventTriggerFromProperty();
 
 	UPROPERTY()
 	UGeAbilitySystemComponent* OwnerASC;

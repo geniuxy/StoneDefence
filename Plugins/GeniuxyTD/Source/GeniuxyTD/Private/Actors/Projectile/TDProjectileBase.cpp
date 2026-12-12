@@ -25,13 +25,7 @@ void ATDProjectileBase::InitProjectile(const FGeProjectileParams& Params)
 
 bool ATDProjectileBase::CanHit(const AActor* Other) const
 {
-	if (!Super::CanHit(Other))
-	{
-		return false;
-	}
-
-	// 只打敌人：塔的子弹不该误伤自己人（塔本身也没挂这个 tag）
-	if (!TDTagHelper::HasTag(Other, TDTags::TD_Enemy))
+	if (!IsDamageableEnemy(Other))
 	{
 		return false;
 	}
@@ -43,6 +37,17 @@ bool ATDProjectileBase::CanHit(const AActor* Other) const
 	}
 
 	return true;
+}
+
+bool ATDProjectileBase::IsDamageableEnemy(const AActor* Other) const
+{
+	if (!AGeProjectileBase::CanHit(Other))
+	{
+		return false;
+	}
+
+	// 只打敌人：塔的子弹不该误伤自己人（塔本身也没挂这个 tag）
+	return TDTagHelper::HasTag(Other, TDTags::TD_Enemy);
 }
 
 bool ATDProjectileBase::ShouldStopOnHit(const AActor* Other) const

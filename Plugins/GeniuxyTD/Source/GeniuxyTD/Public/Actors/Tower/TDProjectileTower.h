@@ -8,7 +8,7 @@
 #include "TDProjectileTower.generated.h"
 
 /**
- * 投射物塔：比通用塔多出「从哪儿出膛」这一件事。
+ * 投射物塔：比通用塔多出「从哪儿出膛」和「打什么子弹」两件事。
  * 地刺 / 光环 / 瞬时射线 / 近战守卫也有射程但不打飞行物，所以这层不能并进 ATDTowerBase。
  * 单体 / 溅射 / 减速**不是三个类**：它们是这一层的蓝图子类 + 攻击数据（子弹类、命中 GE、冷却）。
  */
@@ -28,7 +28,7 @@ public:
 	/*                              Tower Def                             */
 	/**********************************************************************/
 protected:
-	/** 炮口插槽名从表里来（`FTDTowerDef::MuzzleSocket`） */
+	/** 炮口插槽名 / 子弹类都从表里来（`FTDTowerDef::MuzzleSocket` / `ProjectileClass`） */
 	virtual void ApplyTowerDefValues(const FTDTowerDef& TowerDef) override;
 
 private:

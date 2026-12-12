@@ -28,6 +28,12 @@ public:
 protected:
 	virtual bool CanHit(const AActor* Other) const override;
 
+	/**
+	 * 只看「是不是能吃伤害的敌人」，不套「只打锁定目标」那条限制。
+	 * 溅射 / 穿透这类「顺带打路人」的逻辑用这个判据，别再自己拼一遍 ASC + 标签。
+	 */
+	bool IsDamageableEnemy(const AActor* Other) const;
+
 	/** 打到锁定的目标才停；途中撞到的路人继续飞 */
 	virtual bool ShouldStopOnHit(const AActor* Other) const override;
 

@@ -8,31 +8,36 @@
 #include "ScalableFloat.h"
 #include "GeAbilityDef.generated.h"
 
-class AGeProjectileBase;
-class UGameplayAbility;
-
 /** 数据表注册 ID：Project Settings → Ge Data Tables 里那一条的 TableId */
 namespace GeAbilityDefs
 {
 	inline const TCHAR* const TableId = TEXT("AbilityDefs");
+
+	/** 按能力身份 tag 查一行；表没加载会先惰性加载一次。没配 / 没这行返回 nullptr */
+	GENIUXYGAS_API const struct FGeAbilityDef* Find(const FGameplayTag& AbilityTag);
 }
 
 /**
- * GA 的一行配置：能力的冷却 / 消耗这类「数值与标签」全在这张表里，一个 CooldownGE 类服务所有能力。
+ * 一个能力的一行**数值配置**：只有冷却 / 消耗 / 冷却标签 + 身份，不描述行为。
  *
- * 匹配键是能力类（`GetClass()` 精确匹配，蓝图子类要填蓝图类 —— 和 `FBaseStats::ActorClass` 同一条规矩）。
- * **行名请填能力类名**（`GA_Shoot` 那行就叫 `GA_Shoot`）：查表先按行名走 O(1)，对不上会退回扫键列，只是慢。
- * 表由 GeniuxyGAS 模块启动时登记（ID = `AbilityDefs`；Project Settings 里同 ID 的项可覆盖）；行名没对齐时
- * 控制台跑 `Ge.NormalizeDataTableRows AbilityDefs` 一键改名。
+ * 触发事件、子弹类、命中 GE 这些都写在能力类上（`EditDefaultsOnly`）：改就像改代码一样
+ * 继承重写或做蓝图子类 —— 行为留在类里，表里不会出现「资产引用 + 行为开关」这种半配置。
+ *
+ * **匹配键是 `AbilityTag`**（和塔表用 `TowerTag` 一个套路）：能力上的 `AbilityDefTag` 与之对应，
+ * 行名也请填 tag 名（`Ge.Ability.Shoot.Splash`）—— 查表先走行名 O(1)，对不上退回扫键列，只是慢。
+ * 匹配键是 tag 而不是类，所以蓝图子类可以共用同一行，改类名也不会把表搞断。
+ *
+ * 表由 GeniuxyGAS 模块启动时登记（ID = `AbilityDefs`；Project Settings 里同 ID 的项可覆盖）；
+ * 行名没对齐时控制台跑 `Ge.NormalizeDataTableRows AbilityDefs` 一键改名。
  */
 USTRUCT()
 struct FGeAbilityDef : public FTableRowBase
 {
 	GENERATED_BODY()
 
-	/** 匹配键：真正被激活的那个能力类 */
-	UPROPERTY(EditAnywhere)
-	TSubclassOf<UGameplayAbility> AbilityClass;
+	/** 匹配键：能力身份（GA 的 `AbilityDefTag`），行名建议与它一致 */
+	UPROPERTY(EditAnywhere, meta = (Categories = "Ge.Ability"))
+	FGameplayTag AbilityTag;
 
 	/** 冷却期间挂在施法者身上的标签：一个能力一个，留空用兜底的 `Ge.Cooldown`。配了会覆盖 GE 资产上的授予标签 */
 	UPROPERTY(EditAnywhere, meta = (Categories = "Ge.Cooldown"))
@@ -45,8 +50,4 @@ struct FGeAbilityDef : public FTableRowBase
 	/** 基础消耗（正数），按能力等级缩放；0 = 不消耗。扣哪个属性由 CostGE 的修饰器决定 */
 	UPROPERTY(EditAnywhere)
 	FScalableFloat CostValue;
-
-	/** 这个能力发射的子弹类；留空用 GA 上的默认值（塔填 TD 的 ATDProjectileBase） */
-	UPROPERTY(EditAnywhere)
-	TSubclassOf<AGeProjectileBase> ProjectileClass;
 };

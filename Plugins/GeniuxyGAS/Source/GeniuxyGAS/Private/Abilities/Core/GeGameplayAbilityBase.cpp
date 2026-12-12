@@ -21,14 +21,53 @@ namespace
 
 UGeGameplayAbilityBase::UGeGameplayAbilityBase()
 {
-	// 每次激活一个实例：非实例化时 bIsActive 挂在 CDO 上，只要有一次激活漏调 EndAbility，
-	// 同类的所有宿主就一起变哑（而且没有日志）。实例化后各宿主互不影响
 	InstancingPolicy = EGameplayAbilityInstancingPolicy::InstancedPerActor;
+}
+
+void UGeGameplayAbilityBase::PostInitProperties()
+{
+	Super::PostInitProperties();
+
+	RefreshEventTriggerFromProperty();
+}
+
+void UGeGameplayAbilityBase::PostLoad()
+{
+	Super::PostLoad();
+
+	RefreshEventTriggerFromProperty();
+}
+
+void UGeGameplayAbilityBase::RefreshEventTriggerFromProperty()
+{
+	if (TriggerEventTag.IsValid())
+	{
+		SetEventTrigger(TriggerEventTag);
+	}
 }
 
 /**********************************************************************/
 /*                          Activation Flow                           */
 /**********************************************************************/
+
+void UGeGameplayAbilityBase::SetEventTrigger(FGameplayTag EventTag)
+{
+	// 先摘掉已有的事件触发，保证最终只有一条（子类覆盖父类事件时靠这个）
+	AbilityTriggers.RemoveAll([](const FAbilityTriggerData& TriggerData)
+	{
+		return TriggerData.TriggerSource == EGameplayAbilityTriggerSource::GameplayEvent;
+	});
+
+	if (!EventTag.IsValid())
+	{
+		return;
+	}
+
+	FAbilityTriggerData TriggerData;
+	TriggerData.TriggerSource = EGameplayAbilityTriggerSource::GameplayEvent;
+	TriggerData.TriggerTag = EventTag;
+	AbilityTriggers.Add(TriggerData);
+}
 
 void UGeGameplayAbilityBase::ActivateAbility(
 	const FGameplayAbilitySpecHandle Handle,
@@ -80,11 +119,8 @@ const UGeAttributeSetBase* UGeGameplayAbilityBase::GetOwnerAttributeSet() const
 
 const FGeAbilityDef* UGeGameplayAbilityBase::FindAbilityDef() const
 {
-	// 行名 = 能力类名；表由 GeniuxyGAS 模块启动时登记（ID = AbilityDefs），这里只管查
-	const UGeDataTableSubsystem* DataTables = UGeDataTableSubsystem::Get();
-	return (DataTables && GetClass())
-		? DataTables->FindRow<FGeAbilityDef>(FName(GeAbilityDefs::TableId), GetClass()->GetFName())
-		: nullptr;
+	// 行键是能力身份 tag（不是类）：换类 / 蓝图子类共用一行，表不会因为改类名而断
+	return GeAbilityDefs::Find(AbilityDefTag);
 }
 
 /**********************************************************************/

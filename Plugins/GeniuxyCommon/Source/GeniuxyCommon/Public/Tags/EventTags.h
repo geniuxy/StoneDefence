@@ -25,4 +25,8 @@ namespace EventTags
 	GENIUXYCOMMON_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ge_Event_Climb_ToTop);
 
 	GENIUXYCOMMON_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ge_Event_Shoot);
+
+	/** 射击的变体：各自有独立的开火事件，塔按事件 tag 选能力（一个能力一种子弹） */
+	GENIUXYCOMMON_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ge_Event_Shoot_Splash);
+	GENIUXYCOMMON_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(Ge_Event_Shoot_Slow);
 }
