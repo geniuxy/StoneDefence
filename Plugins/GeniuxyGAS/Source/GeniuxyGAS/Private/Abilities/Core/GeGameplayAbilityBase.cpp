@@ -16,7 +16,7 @@
 namespace
 {
 	/** 冷却下限（秒）：数据漏配时，别让能力退化成每帧一放 */
-	constexpr float MinCooldownSeconds = 1.f;
+	constexpr float MinCooldownSeconds = 0.05f;
 }
 
 UGeGameplayAbilityBase::UGeGameplayAbilityBase()

@@ -91,7 +91,7 @@ protected:
 
 	/** 飞这么久还没打完就自己消失，别留一颗不死的子弹 */
 	UPROPERTY(EditDefaultsOnly, Category = "Projectile")
-	float MaxLifeSeconds = 3.f;
+	float MaxLifeSeconds = 10.f;
 
 	/** 调试用：每帧把这一帧的位移和命中球画成红色（占位球太小太快看不清）；换真美术后关掉 */
 	UPROPERTY(EditDefaultsOnly, Category = "Projectile|Debug")

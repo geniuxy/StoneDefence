@@ -119,7 +119,7 @@ private:
 	float TargetScanInterval = 0.2f;
 
 	/** 开火事件：表里覆盖，默认射击；「谁接」由 PA 授予的能力定，塔不认识 GA 类 */
-	FGameplayTag AttackEventTag;
+	FGameplayTag AttackEventTag = EventTags::Ge_Event_Shoot;
 
 	/**********************************************************************/
 	/*                            Data Access                             */

@@ -68,9 +68,6 @@ ATDTowerBase::ATDTowerBase()
 
 	// 塔也是纯 C++ 类：直接用 C++ 定义的塔 PA（CDO 就是唯一那份配置），AttackDamage 等数值走属性表
 	AbilitySystemComp->SetAbilitySystemGenerics(GetMutableDefault<UPA_AbilitySystemGenerics_TD_Tower>());
-
-	// 默认打的是投射物：要和 PA 里授予的 GA 的 TriggerTag 对上（GA_Shoot 声明的是 Ge.Event.Shoot）
-	AttackEventTag = EventTags::Ge_Event_Shoot;
 }
 
 void ATDTowerBase::OnConstruction(const FTransform& Transform)

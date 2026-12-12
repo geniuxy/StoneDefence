@@ -19,20 +19,39 @@ void UGeDataTableSubsystem::InitializeTables()
 {
 	LoadedTables.Reset();
 
-	// 1) 各插件在模块 StartupModule 里登记的默认表。Common 不认识任何玩法的行结构：
+	// 1) 各插件在模块 StartupModule 里登记的默认表打底。Common 不认识任何玩法的行结构：
 	//    去掉哪个玩法插件，这里就少一条，也就不会报「表找不到」
-	for (const TPair<FName, GeDataTable::FRegistration>& Pair : GeDataTable::GetRegistrations())
-	{
-		LoadTable(Pair.Value.TableId, Pair.Value.TablePath, Pair.Value.KeyProperty);
-	}
+	TMap<FName, GeDataTable::FRegistration> Merged = GeDataTable::GetRegistrations();
 
-	// 2) Project Settings 里的项覆盖同 ID 的默认值（换表路径不用改代码）
+	// 2) Project Settings 的覆盖项**逐字段**盖上去：只填了键列就只换键列，
+	//    不会因为没重选资产就把登记的表清空（以前整条替换，漏填一列等于停掉这张表）
 	if (const UGeDataTableSettings* Settings = GetDefault<UGeDataTableSettings>())
 	{
 		for (const FGeDataTableDef& Def : Settings->Tables)
 		{
-			LoadTable(Def.TableId, Def.Table.ToSoftObjectPath(), Def.KeyProperty);
+			const FSoftObjectPath OverridePath = Def.Table.ToSoftObjectPath();
+			if (Def.TableId.IsNone() || (!OverridePath.IsValid() && Def.KeyProperty.IsNone()))
+			{
+				continue;
+			}
+
+			GeDataTable::FRegistration& Entry = Merged.FindOrAdd(Def.TableId);
+			Entry.TableId = Def.TableId;
+			if (OverridePath.IsValid())
+			{
+				Entry.TablePath = OverridePath;
+			}
+			if (!Def.KeyProperty.IsNone())
+			{
+				Entry.KeyProperty = Def.KeyProperty;
+			}
 		}
+	}
+
+	// 3) 合并完再统一加载 + 审计，每张表只报一遍
+	for (const TPair<FName, GeDataTable::FRegistration>& Pair : Merged)
+	{
+		LoadTable(Pair.Value.TableId, Pair.Value.TablePath, Pair.Value.KeyProperty);
 	}
 }
 
@@ -44,7 +63,8 @@ void UGeDataTableSubsystem::LoadTable(FName TableId, const FSoftObjectPath& Tabl
 		return;
 	}
 
-	FGeDataTableRuntime& Entry = LoadedTables.Add(TableId, FGeDataTableRuntime());
+	// 每个 ID 只进来一次（合并阶段已经去重），所以这里是「插入默认值」而不是「覆盖」
+	FGeDataTableRuntime& Entry = LoadedTables.Emplace(TableId);
 	Entry.KeyProperty = KeyProperty;
 	Entry.Table = TablePath.IsValid() ? Cast<UDataTable>(TablePath.TryLoad()) : nullptr;
 
@@ -160,6 +180,9 @@ namespace
 			return;
 		}
 
+		// 编辑器里刚打开就能用：先按登记项把表加载一遍，不用先进 PIE
+		DataTables->InitializeTables();
+
 		TArray<FName> TableIds;
 		if (Args.Num() > 0)
 		{
@@ -172,7 +195,7 @@ namespace
 
 		if (TableIds.IsEmpty())
 		{
-			Debug::Print(TEXT("[DataTable] 没有已加载的表，先跑一次游戏让 Initialize 把表读进来"),
+			Debug::Print(TEXT("[DataTable] 没有任何登记表，先在各插件模块的 StartupModule 里 RegisterTable"),
 				TEXT("Ge.DataTable.NormalizeNoTable"), 8.f, FColor::Orange);
 			return;
 		}
