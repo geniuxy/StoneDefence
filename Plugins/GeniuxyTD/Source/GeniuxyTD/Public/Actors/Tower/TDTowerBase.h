@@ -4,7 +4,8 @@
 
 #include "CoreMinimal.h"
 #include "Actors/TDActorBase.h"
-#include "Interfaces/GeProjectileSource.h"
+#include "GameplayTagContainer.h"
+#include "Types/TDTowerDef.h"
 #include "TDTowerBase.generated.h"
 
 class ATDGridVolume;
@@ -18,25 +19,18 @@ class USceneComponent;
 class USkeletalMeshComponent;
 class UStaticMeshComponent;
 
-/** 索敌策略：射程内挑哪个打 */
-UENUM()
-enum class ETDTargetingStrategy : uint8
-{
-	/** 最近的那个：谁贴脸打谁 */
-	Nearest UMETA(DisplayName = "最近"),
-	/** 沿路径最靠前的（离基地最近）：先把领头的清掉 */
-	FrontMost UMETA(DisplayName = "最前"),
-};
-
 /**
  * 塔的公共根：塔身与武器装配、格子落位、索敌、转头、调试射程圈。
- * 哪种塔靠子类和蓝图数据区分（法师塔只是把武器换成握在手里）。
+ * 会射投射物的塔从 `ATDProjectileTower` 派生（它多一个出膛点）；不打飞行物的塔（地刺 / 光环 / 瞬时射线 / 近战）直接挂这一层。
  *
- * 开火是「发事件，让 GAS 判」：塔只发 `Ge.Event.Shoot`，冷却由 GA 的 CooldownGE 管
+ * 打法（索敌策略 / 开火事件 / 炮口插槽）不写在类里：塔只配一个 `TowerTag`，BeginPlay 时去
+ * `DT_Actor_Tower` 里按 tag 取行套用（见 `ApplyTowerDef`），改数值不用编译、不用改蓝图。
+ *
+ * 开火是「发事件，让 GAS 判」：塔只发自己的 `AttackEventTag`（默认 `Ge.Event.Shoot`），冷却由 GA 的 CooldownGE 管
  * （时长 = 属性集的 AttackInterval）。塔里不另存一份开火计时器，两份必然对不上。
  */
 UCLASS(Abstract)
-class GENIUXYTD_API ATDTowerBase : public ATDActorBase, public IGeProjectileSource
+class GENIUXYTD_API ATDTowerBase : public ATDActorBase
 {
 	GENERATED_BODY()
 
@@ -103,18 +97,29 @@ private:
 	/**********************************************************************/
 	/*                               Firing                               */
 	/**********************************************************************/
-public:
-	/** 出膛点：法杖网格上的 `MuzzleSocket`（留空 / 找不到就退回法杖网格位置），GA 生投射物时用 */
-	virtual FVector GetProjectileSpawnLocation() const override;
-
 private:
 	/** 发一次「该打了」：能不能真打出去交给 GA 的冷却，这里不判间隔 */
 	void TryFire();
 
+	/**********************************************************************/
+	/*                              Tower Def                             */
+	/**********************************************************************/
 protected:
-	/** 炮口插槽名：三种塔的法杖可能不一样，所以做成可配的；留空 = 用网格中心 */
-	UPROPERTY(EditDefaultsOnly, Category = "TD|Firing")
-	FName MuzzleSocket = TEXT("Muzzle");
+	/** 子类接这一条来套用自己独有的字段（投射物塔才有的炮口插槽） */
+	virtual void ApplyTowerDefValues(const FTDTowerDef& TowerDef);
+
+private:
+	/** BeginPlay 里按 TowerTag 取表并套用；取不到就保留下面的 C++ 默认值（表还没建也能进 PIE） */
+	void ApplyTowerDef();
+
+	/** 索敌策略：表里覆盖，默认「最前」 */
+	ETDTargetingStrategy TargetingStrategy = ETDTargetingStrategy::FrontMost;
+
+	/** 没有目标时的索敌间隔（秒）：表里覆盖；每帧全量扫 Actor 太浪费 */
+	float TargetScanInterval = 0.2f;
+
+	/** 开火事件：表里覆盖，默认射击；「谁接」由 PA 授予的能力定，塔不认识 GA 类 */
+	FGameplayTag AttackEventTag;
 
 	/**********************************************************************/
 	/*                            Data Access                             */
@@ -184,13 +189,9 @@ protected:
 	UPROPERTY(Replicated, EditAnywhere, Category = "TD|Tower")
 	FIntPoint PlacementCell = FIntPoint::NoneValue;
 
-	/** 索敌策略：塔防里先清领头的比先打贴脸的划算，所以默认「最前」 */
-	UPROPERTY(EditAnywhere, Category = "TD|Targeting")
-	ETDTargetingStrategy TargetingStrategy = ETDTargetingStrategy::FrontMost;
-
-	/** 没有目标时的索敌间隔（秒）：每帧全量扫 Actor 太浪费 */
-	UPROPERTY(EditAnywhere, Category = "TD|Tower", meta = (ClampMin = "0.01"))
-	float TargetScanInterval = 0.2f;
+	/** 塔的身份：`DT_Actor_Tower` 的行键。塔类只配这一个，其余打法全在表里 */
+	UPROPERTY(EditDefaultsOnly, Category = "TD|Tower", meta = (Categories = "TD.Tower"))
+	FGameplayTag TowerTag;
 
 	UPROPERTY(EditAnywhere, Category = "TD|Debug")
 	bool bDrawDebugRange = true;

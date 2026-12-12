@@ -20,6 +20,7 @@
 #include "Net/UnrealNetwork.h"
 #include "Path/TDPathFollowComponent.h"
 #include "Path/TDPathSpline.h"
+#include "Subsystems/TDTowerSubsystem.h"
 #include "Tags/EventTags.h"
 #include "Tags/TDTags.h"
 #include "Utils/GeDebugHelper.h"
@@ -67,6 +68,9 @@ ATDTowerBase::ATDTowerBase()
 
 	// 塔也是纯 C++ 类：直接用 C++ 定义的塔 PA（CDO 就是唯一那份配置），AttackDamage 等数值走属性表
 	AbilitySystemComp->SetAbilitySystemGenerics(GetMutableDefault<UPA_AbilitySystemGenerics_TD_Tower>());
+
+	// 默认打的是投射物：要和 PA 里授予的 GA 的 TriggerTag 对上（GA_Shoot 声明的是 Ge.Event.Shoot）
+	AttackEventTag = EventTags::Ge_Event_Shoot;
 }
 
 void ATDTowerBase::OnConstruction(const FTransform& Transform)
@@ -95,8 +99,17 @@ void ATDTowerBase::BeginPlay()
 		}
 	}
 
-	// 网格 / 待机动画都不在复制范围内，靠的是塔类默认值（蓝图里配好的），客户端也在类上拿得到
+	// 网格 / 待机动画都不在复制范围内，靠的是塔类默认值（蓝图里配好的），客户端也在类上拿得到。
+	// 表驱动的那几项要在播待机动画之前套好（表里没行就保留 C++ 默认值）
+	ApplyTowerDef();
+
 	StartIdleAnimation();
+
+	// 开火事件配漏了就是「塔站着不动」，而且没日志，所以开场报一次
+	if (HasAuthority() && !AttackEventTag.IsValid())
+	{
+		Debug::Print(TEXT("[Tower] AttackEventTag 没配，这塔不会开火"), TEXT("Tower.FireTag"), 6.f, FColor::Red);
+	}
 
 	// 手工摆进关卡的塔也要占格。客户端靠这条从「复制来的格位」自己重建占用，所以别加 HasAuthority 判断
 	RegisterOccupation();
@@ -391,22 +404,6 @@ void ATDTowerBase::FaceTarget(float DeltaSeconds)
 /*                               Firing                               */
 /**********************************************************************/
 
-FVector ATDTowerBase::GetProjectileSpawnLocation() const
-{
-	if (!WeaponMesh)
-	{
-		return GetActorLocation();
-	}
-
-	// 法杖上的炮口插槽；没配插槽名 / 插槽不存在就退回法杖网格的位置，别让子弹从脚底飞出来
-	if (!MuzzleSocket.IsNone() && WeaponMesh->DoesSocketExist(MuzzleSocket))
-	{
-		return WeaponMesh->GetSocketLocation(MuzzleSocket);
-	}
-
-	return WeaponMesh->GetComponentLocation();
-}
-
 void ATDTowerBase::TryFire()
 {
 	AActor* Target = CurrentTarget.Get();
@@ -416,18 +413,60 @@ void ATDTowerBase::TryFire()
 	}
 
 	// 伤害只在服务器落地；事件发在客户端也只会去激活自己那份没有能力的 ASC
-	if (!HasAuthority() || !AbilitySystemComp)
+	if (!HasAuthority() || !AbilitySystemComp || !AttackEventTag.IsValid())
 	{
 		return;
 	}
 
 	FGameplayEventData Payload;
-	Payload.EventTag = EventTags::Ge_Event_Shoot;
+	Payload.EventTag = AttackEventTag;
 	Payload.Instigator = this;
 	Payload.Target = Target;
 
 	// 直接走 ASC 的事件入口（SendGameplayEventToActor 内部就是这一句），少一层蓝图库跳转
-	AbilitySystemComp->HandleGameplayEvent(EventTags::Ge_Event_Shoot, &Payload);
+	AbilitySystemComp->HandleGameplayEvent(AttackEventTag, &Payload);
+}
+
+/**********************************************************************/
+/*                              Tower Def                             */
+/**********************************************************************/
+
+void ATDTowerBase::ApplyTowerDef()
+{
+	const UTDTowerSubsystem* TowerSubsystem = UTDTowerSubsystem::Get();
+	const FTDTowerDef* TowerDef = TowerSubsystem ? TowerSubsystem->FindTowerDef(TowerTag) : nullptr;
+
+	if (!TowerDef)
+	{
+		// 同一个塔类只报一次：一波塔都是同一种，别逐座刷屏。表还没建也能进 PIE 先看别的
+		static TSet<FName> WarnedClasses;
+		const FName ClassName = GetClass()->GetFName();
+		if (!WarnedClasses.Contains(ClassName))
+		{
+			WarnedClasses.Add(ClassName);
+			Debug::Print(
+				FString::Printf(
+					TEXT("[Tower] %s 的 TowerTag「%s」在 DT_Actor_Tower 里没有行，用 C++ 默认值"),
+					*ClassName.ToString(),
+					*TowerTag.ToString()),
+				TEXT("TD.TowerData.MissingRow"),
+				8.f,
+				FColor::Orange);
+		}
+
+		return;
+	}
+
+	TargetingStrategy = TowerDef->TargetingStrategy;
+	TargetScanInterval = FMath::Max(TowerDef->TargetScanInterval, 0.01f);
+	AttackEventTag = TowerDef->AttackEventTag;
+
+	ApplyTowerDefValues(*TowerDef);
+}
+
+void ATDTowerBase::ApplyTowerDefValues(const FTDTowerDef& TowerDef)
+{
+	// 基类没有独有字段；投射物塔在这里补炮口插槽
 }
 
 /**********************************************************************/
