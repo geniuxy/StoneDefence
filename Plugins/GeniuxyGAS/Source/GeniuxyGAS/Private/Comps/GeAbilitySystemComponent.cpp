@@ -45,7 +45,8 @@ void UGeAbilitySystemComponent::SetAbilitySystemGenerics(UPA_AbilitySystemGeneri
 	AbilitySystemGenerics = InGenerics;
 }
 
-void UGeAbilitySystemComponent::AddBasicAbility(TSubclassOf<UGameplayAbility> AbilityClass, int32 Level)
+void UGeAbilitySystemComponent::AddBasicAbility(
+	TSubclassOf<UGameplayAbility> AbilityClass, int32 Level, EAbilityInputID InInputID)
 {
 	if (!AbilityClass)
 	{
@@ -56,7 +57,7 @@ void UGeAbilitySystemComponent::AddBasicAbility(TSubclassOf<UGameplayAbility> Ab
 	FGeAbilitySpecEntry& Entry = BasicAbilities.AddDefaulted_GetRef();
 	Entry.AbilityClass = AbilityClass;
 	Entry.Level = Level;
-	Entry.InputID = EAbilityInputID::None;
+	Entry.InputID = InInputID;
 }
 
 void UGeAbilitySystemComponent::ApplyFullStatsEffect()

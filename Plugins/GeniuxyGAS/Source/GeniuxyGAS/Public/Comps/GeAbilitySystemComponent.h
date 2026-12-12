@@ -34,7 +34,9 @@ public:
 	 */
 
 	/** 追加一条初始能力：C++ 塔 / 敌人类在构造函数里用它指定自己的攻击能力，不用建蓝图 */
-	void AddBasicAbility(TSubclassOf<UGameplayAbility> AbilityClass, int32 Level = 1);
+	void AddBasicAbility(
+		TSubclassOf<UGameplayAbility> AbilityClass, int32 Level = 1, EAbilityInputID InInputID = EAbilityInputID::None
+	);
 
 	void ApplyFullStatsEffect();
 	void ApplyDialogStatsEffect();

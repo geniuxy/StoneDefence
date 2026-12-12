@@ -73,7 +73,7 @@ struct FTDTowerDef : public FTableRowBase
 
 	/** 这塔有哪几个能力（填 `DT_AbilityDefs` 的 `AbilityTag`）：服务器生成时逐个授予 */
 	UPROPERTY(EditAnywhere, meta = (Categories = "Ge.Ability"))
-	FGameplayTagContainer BasicGATags;
+	FGameplayTagContainer BasicAbilityTags;
 
 	/** 每次攻击要发的事件，一个能力一条（要和 GA 上的 `TriggerEventTag` 对得上）：可多个 = 一塔多能力 */
 	UPROPERTY(EditAnywhere, meta = (Categories = "Ge.Event"))

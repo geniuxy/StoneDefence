@@ -8,9 +8,6 @@
 #include "Effects/Damage/GE_Damage.h"
 #include "Engine/World.h"
 #include "Interfaces/GeProjectileSource.h"
-#include "Tags/AbilityTags.h"
-#include "Tags/EventTags.h"
-#include "Types/GeAbilityDef.h"
 #include "Utils/GeDebugHelper.h"
 
 UGA_Shoot::UGA_Shoot()
@@ -21,8 +18,8 @@ UGA_Shoot::UGA_Shoot()
 
 	// 父类只认 Common 的通用子弹：具体玩法（例如塔）在自己的子类里换成自己的子弹类
 	ProjectileClass = AGeProjectileBase::StaticClass();
-
 	ProjectileHitEffect = UGE_Damage::StaticClass();
+
 	// 冷却 GE 所有能力共用：标签和时长这次激活时由 GA 配置表塞进去（见 UGeGameplayAbilityBase::ApplyCooldown）
 	CooldownGameplayEffectClass = UGE_Cooldown_Base::StaticClass();
 }

@@ -486,7 +486,7 @@ void ATDTowerBase::GrantTowerAbilities(const FTDTowerDef& TowerDef)
 	}
 
 	// 塔不认识 GA 类：按 tag 查能力表拿到实现类，再让 ASC 现在授予
-	for (const FGameplayTag& AbilityTag : TowerDef.BasicGATags)
+	for (const FGameplayTag& AbilityTag : TowerDef.BasicAbilityTags)
 	{
 		const FGeAbilityDef* AbilityDef = GeAbilityDefs::Find(AbilityTag);
 		if (!AbilityDef || !AbilityDef->AbilityClass)

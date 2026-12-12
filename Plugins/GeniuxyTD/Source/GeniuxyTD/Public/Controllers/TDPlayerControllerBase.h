@@ -130,8 +130,8 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "TD|Input")
 	ESdInputMode DefaultInputMode = ESdInputMode::GameAndUI;
 
-	/** 调试用塔 tag（`DT_Actor_Tower` 的行键，类从表里查），对应数字键 1/2/3 */
-	UPROPERTY(EditDefaultsOnly, Category = "TD|Build")
+	/** 调试用塔 tag（`DT_Actor_Tower` 的行键，类从表里查），顺序对应数字键 1/2/3 */
+	UPROPERTY(EditDefaultsOnly, Category = "TD|Build", meta = (Categories = "TD.Tower"))
 	TArray<FGameplayTag> DebugTowerTags;
 
 	/** Ghost 预览材质：可建 / 不可建。默认指向项目里的 MI_BuildGhost_*（插件引用了项目资产，换项目要改） */
