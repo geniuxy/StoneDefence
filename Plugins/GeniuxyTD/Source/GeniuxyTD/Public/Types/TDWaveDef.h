@@ -17,6 +17,12 @@ namespace TDWaveDefs
 
 	/** 按波号（从 1 开始）查一行；表就十几行，直接扫 `WaveIndex` 列，不为它维护索引 */
 	GENIUXYTD_API const FTDWaveDef* FindByIndex(int32 WaveIndex);
+
+	/** 比 `AfterIndex` 大的下一个波号（容忍缺号）；没有下一波返回 nullptr，波次子系统靠它判胜利 */
+	GENIUXYTD_API const FTDWaveDef* FindNext(int32 AfterIndex);
+
+	/** 表里一共几行（HUD 的「第 3 / 10 波」用）；表没加载返回 0 */
+	GENIUXYTD_API int32 GetWaveCount();
 }
 
 /** 一波里的一组：同一种敌人连出 `Count` 个 */

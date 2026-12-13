@@ -36,11 +36,11 @@ struct FTDEnemyDef : public FTableRowBase
 	UPROPERTY(EditAnywhere, meta = (Categories = "TD.Enemy"))
 	FGameplayTag EnemyTag;
 
-	/** 出兵用的敌人类：分型靠它，快速 / 飞行做成 `ATDEnemyBase` 的子类（`CharacterTag` 改成对应 tag） */
+	/** 出兵用的敌人类：快速 / 飞行要不同的走法时才单独给个类，纯数值差异直接共用基类 */
 	UPROPERTY(EditAnywhere)
 	TSubclassOf<ATDEnemyBase> EnemyClass;
 
-	/** 打屏和 HUD 用的名字：调试日志里不想只看类名 */
+	/** 备注 / 以后的敌人名（HUD、伤害飘字会用它）：目前没有代码读，填着给人和下个会话看 */
 	UPROPERTY(EditAnywhere)
 	FText DisplayName;
 };

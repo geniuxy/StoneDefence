@@ -4,13 +4,12 @@
 
 #include "CoreMinimal.h"
 #include "Controllers/GePlayerControllerBase.h"
+#include "GameplayTagContainer.h"
 #include "Templates/SubclassOf.h"
 #include "Types/GeEnums.h"
 #include "TDPlayerControllerBase.generated.h"
 
-struct FGameplayTag;
 class ATDGridVolume;
-class ATDEnemyBase;
 class ATDPlayerStateBase;
 class ATDTowerBase;
 class UMaterialInterface;
@@ -107,6 +106,13 @@ private:
 	/** 数字键 5：直接扣基地血，验判负流程（刷满 20 只怪走完太慢） */
 	void HandleDebugDamageBase();
 
+	/** 数字键 6：立刻开下一波（12.20 的「提前开波」将来也走这条） */
+	void HandleDebugStartWave();
+
+	/** 开波要改的是本局共享状态，服务器才认，所以同样由控制器转一手 */
+	UFUNCTION(Server, Reliable)
+	void ServerRequestStartWave();
+
 	/**
 	 * 扣基地血必须由这个控制器转一手：GameState 没有 owning connection，
 	 * 客户端直接对它发 Server RPC 会被丢掉（LogNet: No owning connection）。
@@ -115,9 +121,9 @@ private:
 	void ServerDebugDamageBase();
 
 protected:
-	/** 调试刷怪用的敌人类；留空就直接 Spawn C++ 的 ATDEnemyBase */
-	UPROPERTY(EditDefaultsOnly, Category = "TD|Debug")
-	TSubclassOf<ATDEnemyBase> DebugEnemyClass;
+	/** 调试刷怪刷哪一行：类从 `DT_Actor_Enemy` 按这个 tag 查，默认小兵 */
+	UPROPERTY(EditDefaultsOnly, Category = "TD|Debug", meta = (Categories = "TD.Enemy"))
+	FGameplayTag DebugEnemyTag;
 
 	UPROPERTY(EditDefaultsOnly, Category = "TD|Debug", meta = (ClampMin = "1"))
 	int32 DebugBaseDamageAmount = 5;

@@ -91,13 +91,13 @@
 | 12.10 | 四 | 2h | ①伤害统一通道（GE 或直接扣 Health，选一个写死）②死亡：掉金币、销毁、回调波次 | 塔打死敌人 → 金币增加，基地归零能判定失败 | [✓] 12-09（提前，已实测） |
 | 12.11 | 五 | 2h | ①塔 A 单体：投掷物类 + 命中结算 ✅ ②索敌策略枚举（先只用"最前"）→ **挪到 12.12** | 单体塔能稳定打死 5 个敌人（已实测） | [✓] 12-11 |
 | 12.12 | 六 | 3h | ①塔 B 溅射：球形范围伤害 + 长冷却 ②塔 C 减速：GE 改 MoveSpeed 或挂 `State.Slowed`，2s 衰减 ③炮口闪光、命中特效占位 ④索敌策略枚举：先打"最前"（从 12.11 挪来，`UTDPathFollowComponent::GetProgress()` 已就绪） | 三塔同场，被减速的敌人明显变慢 | [✓] 12-12（B/C 实测通过；③ 改走 GameplayCue，真美术留 12.24） |
-| 12.13 | 日 | 3h | ①数值第一轮：塔伤/敌血/金币/波间隔拉到手感能接受 ②`FTDEnemyDef` / `FTDWaveDef` 数据结构 ③填 3 种敌人 + 10 波 | 改表就能改数值，三塔能扛住前 3 波（手动生成） | [✓] 12-13（②③ 已落地，① 待 PIE 实测调） |
+| 12.13 | 日 | 3h | ①数值第一轮：塔伤/敌血/金币/波间隔拉到手感能接受 ②`FTDEnemyDef` / `FTDWaveDef` 数据结构 ③填 3 种敌人 + 10 波 | 改表就能改数值，三塔能扛住前 3 波（手动生成） | [✓] 12-13（全做完，数值用户调过；另提前做了 12.14 的波次子系统） |
 
 ### P2 波次与卡牌（12.14 – 12.18，10h）
 
 | 日期 | 周 | 时长 | 任务（做完什么） | 完成标准 | 完成（打勾/写日期） |
 | --- | --- | --- | --- | --- | --- |
-| 12.14 | 一 | 2h | ①`UTDWaveSubsystem`（WorldSubsystem）：按波生成、组内间隔、组间延迟、清场进下一波 ②波次状态机：准备/进行/清场/胜利 | 自动从第 1 波跑到第 3 波 | [ ] ______________ |
+| 12.14 | 一 | 2h | ①`UTDWaveSubsystem`（WorldSubsystem）：按波生成、组内间隔、组间延迟、清场进下一波 ②波次状态机：准备/进行/清场/胜利 | 自动从第 1 波跑到第 3 波 | [~] 12-13（提前写完，待 PIE 跑通 1→3 波） |
 | 12.15 | 二 | 2h | ①`UTDCardDeckComponent`：手牌、费用、冷却、用后进冷却/弃牌 ②卡牌数据资产：费用、冷却、对应塔类 | 点卡扣费、卡变灰、冷却能转回来 | [ ] ______________ |
 | 12.16 | 三 | 2h | ①卡牌→建造联动：点卡进放置模式、Esc 退卡、放完扣费 ②费用增长（击杀/时间）+ 钱不够提示 | 全程只用卡牌建塔，不用调试命令 | [ ] ______________ |
 | 12.17 | 四 | 2h | ①CommonUI HUD：金币、基地血、波次 ②卡牌栏（含冷却遮罩） | HUD 数值与实际一致，卡牌栏能点 | [ ] ______________ |
@@ -107,7 +107,7 @@
 
 | 日期 | 周 | 时长 | 任务（做完什么） | 完成标准 | 完成（打勾/写日期） |
 | --- | --- | --- | --- | --- | --- |
-| 12.19 | 六 | 3h | ①敌人 AI 状态机：Move → 到点 → 攻击基地/自爆 ②飞行敌人走直线不跟样条 ③受击反馈：闪红/硬直 | 两种移动模式都正确，状态切换上屏可见 | [ ] ______________ |
+| 12.19 | 六 | 3h | ①敌人 AI 状态机：Move → 到点 → 攻击基地/自爆 ②~~飞行敌人走直线不跟样条~~（12.13 已提前做完：`ATDEnemyFlying`）③受击反馈：闪红/硬直 | 两种移动模式都正确，状态切换上屏可见 | [ ] ______________ |
 | 12.20 | 日 | 3h | ①配置收口：塔等级/敌人/波次/卡牌全走表，缺行报错 ②一张总表看全部数值 ③提前开波奖励 | 只改表就能重配一版数值 | [ ] ______________ |
 | 12.21 | 一 | 2h | ①10 波难度曲线 + 基地血/金币产出平衡 ②结算面板 + 重开 | 10 波能跑完，能赢也能输，重开不残留 | [ ] ______________ |
 | 12.22 | 二 | 2h | ①暂停 / 2 倍速 ②基地受击反馈 + 失败流程 | 失败后能完整重来一局 | [ ] ______________ |
@@ -624,12 +624,13 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
   `WaveDefs` → `/Game/_Blueprints/Data/Wave/DT_Wave`（无键列）。
 
 **资产**（Content 不进版本库，换机器要重填）
-- 敌人分型：`BP_TDEnemy_Fast` / `BP_TDEnemy_Flying`（父类 `ATDEnemyBase`，**只改 `CharacterTag`**），
-  `TD.Enemy.Minion` 直接用 C++ 的 `ATDEnemyBase` —— 身份 tag 来自类，所以三型至少要有两个类；
-  跟塔不一样（塔的 tag 由生成方按表写进 Actor）。
+- 敌人分型一度用过蓝图子类（只改 `CharacterTag`），**12.13 晚些改成「出兵时按表写 tag」后全删了**：
+  `DT_Actor_Enemy` 的 `EnemyTag` 就是真源，`ATDEnemyBase` 一个类能顶三型，只有飞行要单独的类（走法不同）。
+  和塔一个思路（塔的 tag 也是生成方按表写进 Actor），**不要再回到「一型一个类 / 一个蓝图」**。
 - `DT_Actor_Enemy` 3 行、`DT_EnemyBaseStats` 3 行、`DT_Wave` 10 行，都已在编辑器里存盘。
 
-数值第一版（塔单发 25／0.5s、溅射 20／1.5s、减速 10／0.5s；起始金币 1000、基地血 20 都没动）：
+数值第一版（**12.13 当天已由用户再调过一轮，以表为准**；下面是当时填的初始值，只作对照）：
+塔单发 25／0.5s、溅射 20／1.5s、减速 10／0.5s；起始金币 1000、基地血 20。
 
 | 敌人 | 血 | 移速 | 赏金 |
 | --- | --- | --- | --- |
@@ -640,11 +641,64 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 10 波节奏：1–2 波纯小兵 5 / 7 只；3 波起加快兵、5 波起加飞行兵；组内间隔 1.2s → 0.6s、组间延迟 4s → 2s；
 第 10 波 16 + 10 + 8。
 
-**欠账**
-- `UTDWaveSubsystem` 还是空壳：`FTDWaveDef` 目前没人消费，12.14 接出兵状态机（顺便做 `WaveIndex` 重复 / 缺号检查）。
-- 飞行敌人**还不会飞**：仍走样条、不吃 `BaseFlySpeed`，12.19 做直线移动。
+**欠账（12.13 收工时仍留着的）**
+- `FTDWaveDef` 已接上（见下面的收工小节）；波号重复 / 缺号还没有专门的检查，`FindNext` 只能容忍缺号。
 - 三种敌人都没配骨骼网格（场上还是占位圆柱），美术留 12.24；软引用配置等过一遍资产再加。
-- 想单独试快速 / 飞行：把 `BP_PlayerController_TD` 的 `DebugEnemyClass` 临时指到对应 BP 再按 `4`。
+- 想单独试快速 / 飞行：把 `BP_PlayerController_TD` 的 `DebugEnemyTag` 改成 `TD.Enemy.Fast` / `.Flying` 再按 `4`
+  （`DebugEnemyClass` 已删，类从 `DT_Actor_Enemy` 查）。
+
+### 12.13 追加：波次子系统接上 `FTDWaveDef` + 敌人类归位
+
+**文件布局**
+- `Characters/Enemies/`：`TDEnemyBase` 挪进来；新增 `ATDEnemyFlying`。**分型不靠类**：出兵时 `SetCharacterTag(Def->EnemyTag)`
+  （Deferred 生成、早于 `BeginPlay` 的 GAS 初始化），所以快速敌人直接共用 `ATDEnemyBase`，
+  之前那两个临时蓝图 `BP_TDEnemy_Fast` / `_Flying` 已删。
+- `ATDEnemyFlying` 真的会飞：不跟样条，出生点 → 路径终点直线飞；`TraveledDistance` 复制 + 客户端插值，
+  和 `UTDPathFollowComponent` 一个套路（不复制 Transform）。`FlyHeight` 默认 250。
+  它在构造函数里仍把 tag 默认成 `TD.Enemy.Flying`，手摆进关卡也不会查错行。
+- 数字键 `6`：立刻开下一波（控制器 Server RPC 转一手）；12.20 的「提前开波」直接复用这个入口。
+- 调试刷怪（数字键 4）加了 `DebugEnemyTag`：留空用类的默认 tag，填 `TD.Enemy.Fast` 就能直接试快速兵，
+  不用为它建类。
+
+**`UTDWaveSubsystem`（12.14 的内容提前落地）**
+- 自动开第一波（`FirstWaveDelay` 5s）→ 按 `SpawnGroups` 出兵（组内 `SpawnInterval`、组间 `DelayBeforeGroup`）→
+  出完转 `Clearing` → 存活归零算过 → 波间 5s 自动下一波 → `FindNext` 没有下一波就 `Victory`。
+- 状态枚举 `ETDWaveState`（Idle / Spawning / Clearing / Victory）+ 一个 `OnWaveChanged(ETDWaveState)` 给 HUD；
+  `GetTotalWaveCount()` 就是表行数。
+- **只在服务器跑**：`IsServerSide()` 判 NetMode，另外 `DoesSupportWorldType` 挡掉编辑器世界 ——
+  WorldSubsystem 默认连 Editor 世界都建，不挡就会在编辑器里自动出兵。
+- 出兵时先看 `ATDGameMode::IsGameOver()`：基地没了就别再刷。
+- 踩的坑：**手动开波必须清掉 `WaveTimer`**，否则「自动开下一波」的定时器照旧触发 → 连开两波。
+
+### 12.13 收工
+
+**做完**
+- 数据结构：`FTDEnemyDef`（tag + 类）/ `FTDWaveDef`（波号 + 出怪组）+ `TDEnemyDefs::Find` /
+  `TDWaveDefs::FindByIndex`·`FindNext`·`GetWaveCount`；两张表在 `GeniuxyTD::StartupModule` 登记。
+- 波次子系统（12.14 的内容提前落地）+ 敌人类归位 `Characters/Enemies/` + `ATDEnemyFlying` 直线飞。
+- 数字键 `6` 立刻开下一波；数字键 `4` 调试刷怪改成「按 tag 出一只」。
+- 数值第一轮：用户自己调完（表里）。
+
+**当天代码的收尾清理（有冗余，已收）**
+- **生成路径写了两遍**（子系统 / 控制器各一份「找起点 → Deferred → 写 tag → FinishSpawning → 记存活」）→
+  收成公开的 `UTDWaveSubsystem::SpawnEnemyOnServer(EnemyTag)`，控制器只发 RPC + 打屏；
+  顺带删掉 `DebugEnemyClass`（类从表的 `EnemyTag` 查，别留第二个入口）。
+- **委托 3 → 1**：`OnWaveStarted` / `OnWaveCleared` / `OnAllWavesCleared` 合成 `OnWaveChanged(ETDWaveState)` ——
+  想知道「开始 / 清完 / 胜利」看枚举就够了，三个事件是同一件事的三种切法。
+- **`FTDEnemyDef::DisplayName` 保留**（用户定）：当行备注 / 以后的敌人名（HUD、伤害飘字会读它）。
+  目前没有代码读它 —— 知道这一点就行，别以为改了它会有什么效果。
+- **刻意没合并的**：`ATDEnemyFlying` 里「服务器推进距离 / 客户端插值 / 摆位置」和 `UTDPathFollowComponent`
+  是同一套路的第二份实现（约 20 行）。合并要给组件加「直线段」模式和两套位置映射，还要额外支持飞行高度，
+  反而更绕；等出现第三种「直线移动」的宿主再抽成基类。注释里已点明同源。
+
+**明天第一条（12.15）**
+- `UTDCardDeckComponent`：手牌 / 费用 / 冷却 / 弃牌 + 卡牌数据资产（费用、冷却、塔 tag）。
+- 卡牌进放置模式直接调 `ATDPlayerControllerBase::StartTowerPlacement(TowerTag)`，
+  数字键 `1/2/3` 那条临时入口可以删。
+
+**下次开编辑器第一件事**
+- 这轮删了 `DebugEnemyClass` 属性（反射变更，Live Coding 不生效）：重启后确认 `BP_PlayerController_TD` 里
+  只剩 `DebugEnemyTag`，没有残留配置要清。
 
 ## 九、以后再做（demo 收尾后）
 

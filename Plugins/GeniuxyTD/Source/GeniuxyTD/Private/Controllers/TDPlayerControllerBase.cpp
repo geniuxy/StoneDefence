@@ -4,17 +4,16 @@
 #include "Controllers/TDPlayerControllerBase.h"
 
 #include "Actors/Tower/TDTowerBase.h"
-#include "Characters/TDEnemyBase.h"
+#include "Characters/Enemies/TDEnemyBase.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Framework/Application/SlateApplication.h"
-#include "Frameworks/GameModes/TDGameMode.h"
 #include "Frameworks/GameStates/TDGameStateBase.h"
 #include "Frameworks/PlayerStates/TDPlayerStateBase.h"
 #include "Grid/TDGridVolume.h"
 #include "InputCoreTypes.h"
 #include "Materials/MaterialInterface.h"
-#include "Path/TDPathSpline.h"
+#include "Tags/TDTags.h"
 #include "Types/TDTowerDef.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Utils/GeDebugHelper.h"
@@ -23,6 +22,9 @@
 
 ATDPlayerControllerBase::ATDPlayerControllerBase()
 {
+	// 调试刷怪默认走小兵那一行；快速 / 飞行在蓝图里改 tag 就行
+	DebugEnemyTag = TDTags::TD_Enemy_Minion;
+
 	// Ghost 的两个材质实例就在项目内容里；插件引用了项目资产，换项目要改这两行
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> ValidGhost(
 		TEXT("/Game/_Blueprints/Materials/MI_BuildGhost_Valid.MI_BuildGhost_Valid"));
@@ -72,6 +74,7 @@ void ATDPlayerControllerBase::SetupInputComponent()
 	InputComponent->BindKey(EKeys::Three, IE_Pressed, this, &ATDPlayerControllerBase::HandleDebugPlaceThree);
 	InputComponent->BindKey(EKeys::Four, IE_Pressed, this, &ATDPlayerControllerBase::HandleDebugSpawnEnemy);
 	InputComponent->BindKey(EKeys::Five, IE_Pressed, this, &ATDPlayerControllerBase::HandleDebugDamageBase);
+	InputComponent->BindKey(EKeys::Six, IE_Pressed, this, &ATDPlayerControllerBase::HandleDebugStartWave);
 }
 
 void ATDPlayerControllerBase::PlayerTick(float DeltaTime)
@@ -428,51 +431,16 @@ void ATDPlayerControllerBase::HandleDebugSpawnEnemy()
 
 void ATDPlayerControllerBase::ServerSpawnDebugEnemy_Implementation()
 {
-	UWorld* World = GetWorld();
-	if (!World)
+	// 生成只留一条路：出生点、身份 tag 的写入顺序、存活计数都归波次子系统，
+	// 这里再抄一遍迟早和它走偏（调试刷怪也一样要能清场判定）
+	if (UTDWaveSubsystem* Waves = GetWorld() ? GetWorld()->GetSubsystem<UTDWaveSubsystem>() : nullptr)
 	{
-		return;
-	}
-
-	// 基地已经被打空就别再刷了（12.14 波次出兵也要先看这个）
-	if (const ATDGameMode* GameMode = World->GetAuthGameMode<ATDGameMode>())
-	{
-		if (GameMode->IsGameOver())
+		if (const ATDEnemyBase* Enemy = Waves->SpawnEnemyOnServer(DebugEnemyTag))
 		{
-			Debug::Print(TEXT("[Debug] 本局已结束，不再刷怪"), TEXT("TD.Debug.SpawnEnemy"), 2.f, FColor::Red);
-			return;
+			Debug::Print(FString::Printf(TEXT("[Debug] 生成敌人 %s"), *Enemy->GetName()),
+				TEXT("TD.Debug.SpawnEnemy"), 3.f, FColor::Green);
 		}
 	}
-
-	// 出生点取路径起点；高度交给推进组件按胶囊半高对齐，这里只求别生在地里
-	FVector EnemySpawnLocation = FVector::ZeroVector;
-	if (const ATDPathSpline* FoundPath = ATDPathSpline::FindFirstInWorld(this))
-	{
-		EnemySpawnLocation = FoundPath->GetLocationAtDistance(0.f);
-	}
-
-	UClass* EnemyClass = DebugEnemyClass ? DebugEnemyClass.Get() : ATDEnemyBase::StaticClass();
-
-	FActorSpawnParameters SpawnParams;
-	SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-
-	ATDEnemyBase* Enemy = World->SpawnActor<ATDEnemyBase>(
-		EnemyClass, EnemySpawnLocation + FVector(0.f, 0.f, 100.f), FRotator::ZeroRotator, SpawnParams);
-
-	if (!Enemy)
-	{
-		Debug::Print(TEXT("[Debug] 敌人生成失败"), TEXT("TD.Debug.SpawnEnemy"), 3.f, FColor::Red);
-		return;
-	}
-
-	// 存活数归波次子系统，出生这一下也要记一笔，不然清场永远判不掉
-	if (UTDWaveSubsystem* Waves = World->GetSubsystem<UTDWaveSubsystem>())
-	{
-		Waves->NotifyEnemySpawned(Enemy);
-	}
-
-	Debug::Print(FString::Printf(TEXT("[Debug] 生成敌人 %s"), *Enemy->GetName()),
-		TEXT("TD.Debug.SpawnEnemy"), 3.f, FColor::Green);
 }
 
 void ATDPlayerControllerBase::HandleDebugDamageBase()
@@ -486,5 +454,19 @@ void ATDPlayerControllerBase::ServerDebugDamageBase_Implementation()
 	if (ATDGameStateBase* TDGameState = GetWorld() ? GetWorld()->GetGameState<ATDGameStateBase>() : nullptr)
 	{
 		TDGameState->ServerApplyBaseDamage(DebugBaseDamageAmount);
+	}
+}
+
+void ATDPlayerControllerBase::HandleDebugStartWave()
+{
+	// 和扣基地血同一个理由：波次子系统挂在服务端世界上，客户端要让自己的控制器转一手
+	ServerRequestStartWave();
+}
+
+void ATDPlayerControllerBase::ServerRequestStartWave_Implementation()
+{
+	if (UTDWaveSubsystem* Waves = GetWorld() ? GetWorld()->GetSubsystem<UTDWaveSubsystem>() : nullptr)
+	{
+		Waves->StartNextWave();
 	}
 }

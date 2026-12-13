@@ -1,4 +1,4 @@
-#include "Characters/TDEnemyBase.h"
+#include "Characters/Enemies/TDEnemyBase.h"
 
 #include "Actors/Tower/TDTowerBase.h"
 #include "Components/CapsuleComponent.h"
@@ -25,7 +25,7 @@ ATDEnemyBase::ATDEnemyBase(const FObjectInitializer& ObjectInitializer)
 	// 每秒只同步一个推进距离，30Hz 足够插值（默认 100Hz 纯浪费带宽）
 	NetUpdateFrequency = 30.f;
 
-	// 身份 tag = 属性表的行键；一型一个，12.13 的快速 / 飞行敌人用蓝图子类覆盖
+	// 身份 tag = 属性表的行键
 	CharacterTag = TDTags::TD_Enemy_Minion;
 
 	PathFollow = CreateDefaultSubobject<UTDPathFollowComponent>(TEXT("PathFollow"));
