@@ -2,7 +2,9 @@
 
 #include "GeniuxyTD.h"
 
+#include "Types/TDEnemyDef.h"
 #include "Types/TDTowerDef.h"
+#include "Types/TDWaveDef.h"
 #include "Utils/GeDataTableHelper.h"
 
 #define LOCTEXT_NAMESPACE "FGeniuxyTDModule"
@@ -15,6 +17,17 @@ void FGeniuxyTDModule::StartupModule()
 		FName(TDTowerDefs::TableId),
 		TEXT("/Game/_Blueprints/Data/ActorDefs/DT_Actor_Tower.DT_Actor_Tower"),
 		TEXT("TowerTag"));
+
+	// 敌人 / 波次两张表同样由 TD 自己登记；波次表的顺序认 WaveIndex 列，所以没有键列（NAME_None）
+	GeDataTable::RegisterTable(
+		FName(TDEnemyDefs::TableId),
+		TEXT("/Game/_Blueprints/Data/ActorDefs/DT_Actor_Enemy.DT_Actor_Enemy"),
+		TEXT("EnemyTag"));
+
+	GeDataTable::RegisterTable(
+		FName(TDWaveDefs::TableId),
+		TEXT("/Game/_Blueprints/Data/Wave/DT_Wave.DT_Wave"),
+		NAME_None);
 }
 
 void FGeniuxyTDModule::ShutdownModule()

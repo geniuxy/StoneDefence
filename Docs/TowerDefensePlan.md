@@ -91,7 +91,7 @@
 | 12.10 | 四 | 2h | ①伤害统一通道（GE 或直接扣 Health，选一个写死）②死亡：掉金币、销毁、回调波次 | 塔打死敌人 → 金币增加，基地归零能判定失败 | [✓] 12-09（提前，已实测） |
 | 12.11 | 五 | 2h | ①塔 A 单体：投掷物类 + 命中结算 ✅ ②索敌策略枚举（先只用"最前"）→ **挪到 12.12** | 单体塔能稳定打死 5 个敌人（已实测） | [✓] 12-11 |
 | 12.12 | 六 | 3h | ①塔 B 溅射：球形范围伤害 + 长冷却 ②塔 C 减速：GE 改 MoveSpeed 或挂 `State.Slowed`，2s 衰减 ③炮口闪光、命中特效占位 ④索敌策略枚举：先打"最前"（从 12.11 挪来，`UTDPathFollowComponent::GetProgress()` 已就绪） | 三塔同场，被减速的敌人明显变慢 | [✓] 12-12（B/C 实测通过；③ 改走 GameplayCue，真美术留 12.24） |
-| 12.13 | 日 | 3h | ①数值第一轮：塔伤/敌血/金币/波间隔拉到手感能接受 ②`FTDEnemyDef` / `FTDWaveDef` 数据结构 ③填 3 种敌人 + 10 波 | 改表就能改数值，三塔能扛住前 3 波（手动生成） | [ ] ______________ |
+| 12.13 | 日 | 3h | ①数值第一轮：塔伤/敌血/金币/波间隔拉到手感能接受 ②`FTDEnemyDef` / `FTDWaveDef` 数据结构 ③填 3 种敌人 + 10 波 | 改表就能改数值，三塔能扛住前 3 波（手动生成） | [✓] 12-13（②③ 已落地，① 待 PIE 实测调） |
 
 ### P2 波次与卡牌（12.14 – 12.18，10h）
 
@@ -245,6 +245,16 @@
     `ProcessRemoteFunction` 丢掉并刷 `LogNet: No owning connection for actor ...`（不崩，但请求石沉大海）。
     客户端要改共享状态一律经自己的控制器转一手（`HandleDebugDamageBase` → `ServerDebugDamageBase` 就是这条）；
     塔是例外：`SpawnTowerOnServer` 把控制器当 Owner 传了，所以升级/出售这类接口可以直接挂在塔上（顺带就是归属校验）。
+
+15. **MCP 报 `Remote node is not available` ≠ 编辑器没开，是组播绑定地址不匹配**：UE 的 Python 远程执行默认只监听
+    `127.0.0.1:6766`（`PythonScriptPluginSettings.RemoteExecutionMulticastBindAddress`，默认 `127.0.0.1`），
+    而 `@runreal/unreal-mcp` 的客户端**硬编码**用 `0.0.0.0` 加入组播 → 两边不在同一个接口上，永远发现不到节点；
+    这时 `ue_mcp_reconnect` 也没用（重挂出来的进程同样发现不了）。
+    改客户端一个字符串即可：`D:\Tools\npm-cache\_npx\<hash>\node_modules\@runreal\unreal-mcp\dist\index.js` 里
+    `new RemoteExecutionConfig(1, ["239.0.0.1", 6766], "0.0.0.0")` → `"127.0.0.1"`，然后 `ue_mcp_reconnect`。
+    （「正路」是把编辑器的 Multicast Bind Address 改成 `0.0.0.0`，但那等于让局域网能执行 python，不推荐。）
+    排查手法：直接 `node dist/bin.js` 看到 `Could not find a node`，再用同一个库分别以 `0.0.0.0` / `127.0.0.1`
+    各试一次 `getFirstRemoteNode` —— 后者能找到节点就确诊。npx 缓存一旦重建，这处补丁要重新打。
 
 ### 12.08 进度（12.07 提前做掉大半）
 
@@ -600,6 +610,41 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 **明天第一条（12.13）**
 - 数值第一轮：塔伤 / 敌血 / 金币 / 波间隔拉到手感能接受。
 - `FTDEnemyDef` / `FTDWaveDef` 数据结构 + 填 3 种敌人（`TD.Enemy.Minion/Fast/Flying` tag 和敌人类默认值已就位）+ 10 波。
+
+### 12.13 进度（数据结构 + 三型敌人 + 10 波，一次填完）
+
+**代码**（新增文件，已暂存）
+- `Types/TDEnemyDef.h`：`FTDEnemyDef`（`EnemyTag` 行键 + `EnemyClass` + `DisplayName`），**一个软引用都没有**——
+  数值 / 行为不搬进来：血量 / 移速 / 赏金仍在 `DT_EnemyBaseStats`，到终点扣几点血仍在类上，避免两处真源。
+- `Types/TDWaveDef.h`：`FTDSpawnGroup`（`EnemyTag` / `Count` / `SpawnInterval` 组内间隔 / `DelayBeforeGroup` 组间延迟）
+  + `FTDWaveDef`（`WaveIndex` + `SpawnGroups`）。**顺序只认 `WaveIndex`**：行名按字符串排是 1、10、2，
+  所以波次表登记时没有键列（`NAME_None`），行名随便写（现填 `Wave_01`…）。
+- 查表入口：`TDEnemyDefs::Find(EnemyTag)`、`TDWaveDefs::FindByIndex(WaveIndex)`（十几行的表直接扫，不维护索引）。
+- 两张表在 `GeniuxyTD::StartupModule` 登记：`EnemyDefs` → `/Game/_Blueprints/Data/ActorDefs/DT_Actor_Enemy`（键列 `EnemyTag`）、
+  `WaveDefs` → `/Game/_Blueprints/Data/Wave/DT_Wave`（无键列）。
+
+**资产**（Content 不进版本库，换机器要重填）
+- 敌人分型：`BP_TDEnemy_Fast` / `BP_TDEnemy_Flying`（父类 `ATDEnemyBase`，**只改 `CharacterTag`**），
+  `TD.Enemy.Minion` 直接用 C++ 的 `ATDEnemyBase` —— 身份 tag 来自类，所以三型至少要有两个类；
+  跟塔不一样（塔的 tag 由生成方按表写进 Actor）。
+- `DT_Actor_Enemy` 3 行、`DT_EnemyBaseStats` 3 行、`DT_Wave` 10 行，都已在编辑器里存盘。
+
+数值第一版（塔单发 25／0.5s、溅射 20／1.5s、减速 10／0.5s；起始金币 1000、基地血 20 都没动）：
+
+| 敌人 | 血 | 移速 | 赏金 |
+| --- | --- | --- | --- |
+| Minion | 500 | 300 | 50 |
+| Fast | 300 | 450 | 35 |
+| Flying | 400 | 300 | 60 |
+
+10 波节奏：1–2 波纯小兵 5 / 7 只；3 波起加快兵、5 波起加飞行兵；组内间隔 1.2s → 0.6s、组间延迟 4s → 2s；
+第 10 波 16 + 10 + 8。
+
+**欠账**
+- `UTDWaveSubsystem` 还是空壳：`FTDWaveDef` 目前没人消费，12.14 接出兵状态机（顺便做 `WaveIndex` 重复 / 缺号检查）。
+- 飞行敌人**还不会飞**：仍走样条、不吃 `BaseFlySpeed`，12.19 做直线移动。
+- 三种敌人都没配骨骼网格（场上还是占位圆柱），美术留 12.24；软引用配置等过一遍资产再加。
+- 想单独试快速 / 飞行：把 `BP_PlayerController_TD` 的 `DebugEnemyClass` 临时指到对应 BP 再按 `4`。
 
 ## 九、以后再做（demo 收尾后）
 
