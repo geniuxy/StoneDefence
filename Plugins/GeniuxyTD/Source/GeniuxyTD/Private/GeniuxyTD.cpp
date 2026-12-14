@@ -2,6 +2,7 @@
 
 #include "GeniuxyTD.h"
 
+#include "Types/TDCardDef.h"
 #include "Types/TDEnemyDef.h"
 #include "Types/TDTowerDef.h"
 #include "Types/TDWaveDef.h"
@@ -28,6 +29,12 @@ void FGeniuxyTDModule::StartupModule()
 		FName(TDWaveDefs::TableId),
 		TEXT("/Game/_Blueprints/Data/Wave/DT_Wave.DT_Wave"),
 		NAME_None);
+
+	// 卡表也由 TD 自己登记；键列是卡牌 tag，行名也写成 tag 名（TD.Card.*）
+	GeDataTable::RegisterTable(
+		FName(TDCardDefs::TableId),
+		TEXT("/Game/_Blueprints/Data/Card/DT_Card.DT_Card"),
+		TEXT("CardTag"));
 }
 
 void FGeniuxyTDModule::ShutdownModule()

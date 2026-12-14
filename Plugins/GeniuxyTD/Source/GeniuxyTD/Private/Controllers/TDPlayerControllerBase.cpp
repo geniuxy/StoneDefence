@@ -4,6 +4,7 @@
 #include "Controllers/TDPlayerControllerBase.h"
 
 #include "Actors/Tower/TDTowerBase.h"
+#include "Card/TDCardDeckComponent.h"
 #include "Characters/Enemies/TDEnemyBase.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -22,6 +23,9 @@
 
 ATDPlayerControllerBase::ATDPlayerControllerBase()
 {
+	// 手牌 / 费用 / 冷却挂在控制器上，蓝图继承自带，不需要另外建组件
+	CardDeck = CreateDefaultSubobject<UTDCardDeckComponent>(TEXT("CardDeck"));
+
 	// 调试刷怪默认走小兵那一行；快速 / 飞行在蓝图里改 tag 就行
 	DebugEnemyTag = TDTags::TD_Enemy_Minion;
 
@@ -69,9 +73,9 @@ void ATDPlayerControllerBase::SetupInputComponent()
 	InputComponent->BindKey(EKeys::RightMouseButton, IE_Pressed, this, &ATDPlayerControllerBase::CancelTowerPlacement);
 	InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ATDPlayerControllerBase::CancelTowerPlacement);
 
-	InputComponent->BindKey(EKeys::One, IE_Pressed, this, &ATDPlayerControllerBase::HandleDebugPlaceOne);
-	InputComponent->BindKey(EKeys::Two, IE_Pressed, this, &ATDPlayerControllerBase::HandleDebugPlaceTwo);
-	InputComponent->BindKey(EKeys::Three, IE_Pressed, this, &ATDPlayerControllerBase::HandleDebugPlaceThree);
+	InputComponent->BindKey(EKeys::One, IE_Pressed, this, &ATDPlayerControllerBase::HandleUseCardOne);
+	InputComponent->BindKey(EKeys::Two, IE_Pressed, this, &ATDPlayerControllerBase::HandleUseCardTwo);
+	InputComponent->BindKey(EKeys::Three, IE_Pressed, this, &ATDPlayerControllerBase::HandleUseCardThree);
 	InputComponent->BindKey(EKeys::Four, IE_Pressed, this, &ATDPlayerControllerBase::HandleDebugSpawnEnemy);
 	InputComponent->BindKey(EKeys::Five, IE_Pressed, this, &ATDPlayerControllerBase::HandleDebugDamageBase);
 	InputComponent->BindKey(EKeys::Six, IE_Pressed, this, &ATDPlayerControllerBase::HandleDebugStartWave);
@@ -299,17 +303,12 @@ void ATDPlayerControllerBase::HandleConfirmClicked()
 	DestroyGhost();
 }
 
-void ATDPlayerControllerBase::HandleDebugPlaceKey(int32 Index)
+void ATDPlayerControllerBase::HandleUseCardKey(int32 Index)
 {
-	const FGameplayTag ConfiguredTag = DebugTowerTags.IsValidIndex(Index) ? DebugTowerTags[Index] : FGameplayTag();
-	if (!ConfiguredTag.IsValid())
+	if (CardDeck)
 	{
-		Debug::Print(FString::Printf(TEXT("[Build] 数字键 %d 放不了：DebugTowerTags 里没配第 %d 个塔 tag"),
-			Index + 1, Index + 1), TEXT("TD.Place.Result"), 4.f, FColor::Red);
-		return;
+		CardDeck->RequestUseCard(Index);
 	}
-
-	StartTowerPlacement(ConfiguredTag);
 }
 
 void ATDPlayerControllerBase::SetGhostPlaceable(bool bPlaceable, const FString& Message)

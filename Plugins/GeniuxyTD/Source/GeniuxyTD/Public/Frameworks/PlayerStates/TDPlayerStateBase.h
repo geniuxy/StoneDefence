@@ -60,7 +60,7 @@ public:
 
 protected:
 	UPROPERTY(EditDefaultsOnly, Category = "TD|Economy", meta = (ClampMin = "0"))
-	int32 StartingGold = 1000;
+	int32 StartingGold = 100;
 
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, ReplicatedUsing = OnRep_Gold, Category = "TD|Economy")
 	int32 Gold = 0;

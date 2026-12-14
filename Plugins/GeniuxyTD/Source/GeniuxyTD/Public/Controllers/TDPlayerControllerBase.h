@@ -13,10 +13,11 @@ class ATDGridVolume;
 class ATDPlayerStateBase;
 class ATDTowerBase;
 class UMaterialInterface;
+class UTDCardDeckComponent;
 
 /**
  * TD 的控制器：进 GameAndUI、接管放置流程（Ghost 预览 → 校验 → 扣钱 → 落格）。
- * 12.15 卡牌做好后由卡牌调 StartTowerPlacement，这里不用改。
+ * 卡牌入口在 UTDCardDeckComponent，进放置模式由它调 StartTowerPlacement。
  */
 UCLASS()
 class GENIUXYTD_API ATDPlayerControllerBase : public AGePlayerControllerBase
@@ -29,6 +30,17 @@ public:
 	virtual void BeginPlay() override;
 	virtual void SetupInputComponent() override;
 	virtual void PlayerTick(float DeltaTime) override;
+
+	/**********************************************************************/
+	/*                              Card Deck                             */
+	/**********************************************************************/
+public:
+	/** 手牌 / 费用 / 冷却都在组件里，数字键和 12.16 的建造入口都走它 */
+	UTDCardDeckComponent* GetCardDeck() const { return CardDeck; }
+
+private:
+	UPROPERTY(VisibleAnywhere, Category = "TD|Card")
+	TObjectPtr<UTDCardDeckComponent> CardDeck;
 
 	/**********************************************************************/
 	/*                           Placement Flow                           */
@@ -62,11 +74,11 @@ private:
 
 	void HandleConfirmClicked();
 
-	/** 调试入口：数字键 1/2/3 直接进放置模式，12.15 之后由卡牌取代 */
-	void HandleDebugPlaceKey(int32 Index);
-	void HandleDebugPlaceOne() { HandleDebugPlaceKey(0); }
-	void HandleDebugPlaceTwo() { HandleDebugPlaceKey(1); }
-	void HandleDebugPlaceThree() { HandleDebugPlaceKey(2); }
+	/** 调试入口：数字键 1/2/3 直接「用第 N 张卡」（扣费 + 冷却）；12.16 换成卡牌进放置模式 */
+	void HandleUseCardKey(int32 Index);
+	void HandleUseCardOne() { HandleUseCardKey(0); }
+	void HandleUseCardTwo() { HandleUseCardKey(1); }
+	void HandleUseCardThree() { HandleUseCardKey(2); }
 
 	void SetGhostPlaceable(bool bPlaceable, const FString& Message);
 
@@ -135,10 +147,6 @@ protected:
 	/** 进 TD 关卡时的输入模式：默认 GameAndUI，鼠标常驻且点 HUD 不吞相机输入 */
 	UPROPERTY(EditDefaultsOnly, Category = "TD|Input")
 	ESdInputMode DefaultInputMode = ESdInputMode::GameAndUI;
-
-	/** 调试用塔 tag（`DT_Actor_Tower` 的行键，类从表里查），顺序对应数字键 1/2/3 */
-	UPROPERTY(EditDefaultsOnly, Category = "TD|Build", meta = (Categories = "TD.Tower"))
-	TArray<FGameplayTag> DebugTowerTags;
 
 	/** Ghost 预览材质：可建 / 不可建。默认指向项目里的 MI_BuildGhost_*（插件引用了项目资产，换项目要改） */
 	UPROPERTY(EditDefaultsOnly, Category = "TD|Build")

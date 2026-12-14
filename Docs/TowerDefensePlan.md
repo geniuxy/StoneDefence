@@ -97,8 +97,8 @@
 
 | 日期 | 周 | 时长 | 任务（做完什么） | 完成标准 | 完成（打勾/写日期） |
 | --- | --- | --- | --- | --- | --- |
-| 12.14 | 一 | 2h | ①`UTDWaveSubsystem`（WorldSubsystem）：按波生成、组内间隔、组间延迟、清场进下一波 ②波次状态机：准备/进行/清场/胜利 | 自动从第 1 波跑到第 3 波 | [~] 12-13（提前写完，待 PIE 跑通 1→3 波） |
-| 12.15 | 二 | 2h | ①`UTDCardDeckComponent`：手牌、费用、冷却、用后进冷却/弃牌 ②卡牌数据资产：费用、冷却、对应塔类 | 点卡扣费、卡变灰、冷却能转回来 | [ ] ______________ |
+| 12.14 | 一 | 2h | ①`UTDWaveSubsystem`（WorldSubsystem）：按波生成、组内间隔、组间延迟、清场进下一波 ②波次状态机：准备/进行/清场/胜利 | 自动从第 1 波跑到第 3 波 | [✓] 12-14（用户实测通过） |
+| 12.15 | 二 | 2h | ①`UTDCardDeckComponent`：手牌、费用、冷却、用后进冷却/弃牌 ②卡牌数据表：冷却、对应塔 tag（费用读塔表 BaseGold） | 点卡扣费、卡变灰、冷却能转回来 | [✓] 12-14（提前写完，用户实测通过） |
 | 12.16 | 三 | 2h | ①卡牌→建造联动：点卡进放置模式、Esc 退卡、放完扣费 ②费用增长（击杀/时间）+ 钱不够提示 | 全程只用卡牌建塔，不用调试命令 | [ ] ______________ |
 | 12.17 | 四 | 2h | ①CommonUI HUD：金币、基地血、波次 ②卡牌栏（含冷却遮罩） | HUD 数值与实际一致，卡牌栏能点 | [ ] ______________ |
 | 12.18 | 五 | 2h | ①塔详情面板：升级·出售 ②鼠标/数字键操作收口 | 纯鼠标+数字键能完整玩一局 | [ ] ______________ |
@@ -699,6 +699,47 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 **下次开编辑器第一件事**
 - 这轮删了 `DebugEnemyClass` 属性（反射变更，Live Coding 不生效）：重启后确认 `BP_PlayerController_TD` 里
   只剩 `DebugEnemyTag`，没有残留配置要清。
+
+### 12.15 进度（卡牌组件 + 卡表，已编译通过，待 PIE 验证）
+
+12.15 的内容在 12.14 提前写完。定案：**卡表不写费用**（造价读 `DT_TowerBaseStats` 的 `BaseGold`）、
+卡牌另起 `TD.Card.*` tag、冷却**服务器权威 + 复制**、数字键 `1/2/3` 直接「用卡」测组件。
+
+**代码**
+- `Types/TDCardDef.h/.cpp`：`FTDCardDef`（`CardTag` 行键 / `TowerTag` / `CooldownSeconds` / `DisplayName` / `Icon`）
+  + `TDCardDefs::Find`；表登记在 `GeniuxyTD::StartupModule`：`/Game/_Blueprints/Data/Card/DT_Card`，键列 `CardTag`。
+- `TDTags` 新增 3 个卡牌 tag：`TD.Card.Mage.Single` / `.Splash` / `.Slow`（`TD_Card_Mage_*`）。
+- `UTDCardDeckComponent`（控制器构造函数里 `CreateDefaultSubobject`，蓝图自带）：
+  - 手牌固定 3 张：`HandCards`（默认三座塔各一张，蓝图可改）；不做抽卡池 / 弃牌堆。
+  - 查询：`GetHand` / `GetTowerTag` / `GetCost` / `IsCardReady` / `CanUseCard` / `GetCooldownRemaining`；
+    `CanUseCard` 给中文原因（「冷却中 3.2s」/「金币不够（需要 …，现有 …）」），12.16 提示和 12.17 置灰共用。
+  - 使用：`RequestUseCard(HandIndex)` → `ServerUseCard`（Server RPC）→ 再校验 → `ServerTrySpendGold` → 起冷却；
+    `BeginCooldownOnServer(CardTag)` 给 12.16 用（放置流程已经扣过钱，这里只起冷却，别再扣）。
+  - 冷却：`Cooldowns` 数组复制（`FTDCardCooldown` 的 `Remaining` + `UseSerial`）；客户端 `OnRep_Cooldowns` 按 `UseSerial`
+    认「新的一次冷却」并本地倒数，`TickComponent` 到点清掉并广播原生多播 `OnDeckChanged`；Tick 平时关着，有冷却才开。
+- 控制器：数字键 `1/2/3` 改成「用第 N 张卡」（`HandleUseCardKey`）；**删了 `DebugTowerTags`**（反射变更，需重启编辑器）。
+
+**资产（Content 不进版本库）**
+- 新建 `/Game/_Blueprints/Data/Card/DT_Card`，行结构 `FTDCardDef`，三行（行名 = 卡牌 tag）：`TD.Card.Mage.Single` / `.Splash` / `.Slow`；
+  `TowerTag` 填对应 `TD.Tower.Mage.*`，`CooldownSeconds` 自定。表没建 / 缺行时红字提示「DT_Card 里没有卡…」。
+
+**怎么验**（12.14 用户实测通过）
+- 进 `TDMap` 按 `1/2/3`：`[Card] 使用「…」· 花费 N · 冷却 Xs` + `[Economy] 金币 …`；再按同一张 → 红字「冷却中 …」；
+  冷却结束 → `[Card] 「…」冷却结束`，再按又能用；金币不够 → 红字「金币不够（需要 …，现有 …）」。
+
+**12.15 收尾清理**
+- `CanUseCard` 原来 `IsCardReady` 查一遍卡表、再查卡表 + 塔表、`GetCost` 又查两遍；收成拿到 `TowerTag` / `TowerClass` 后直接算价。
+- `ServerUseCard` 里的 `if (!PlayerState) return;` 是死分支（`CanUseCard` 已保证非空且钱够），删掉；调试打印直接读已查到的卡表行。
+- 控制器头文件里过期的「12.15 卡牌做好后…」注释更新掉了。
+- **刻意没动的**：`UseSerial` + `LocalCooldowns`（复制的是起冷却那一刻的剩余秒数，序列号用来认出「服务器又起了一次冷却」，
+  少了它冷却刚结束马上再按会提前显示可用）；`Cooldowns` 冷却结束只把 `Remaining` 清 0 不删元素（最多 3 项，省数组增删）；
+  `BeginCooldownOnServer` / `GetHand` / `OnDeckChanged` / `GetCardDeck`（12.16 / 12.17 的入口，留着明天直接用）；
+  `RequestUseCard` 本地预判 + `ServerUseCard` 再校验（权威边界，和放置流程同一套路，不能合并）。
+
+**下次第一条（12.16）**
+- 卡牌→建造联动：点卡先 `CanUseCard` 再 `StartTowerPlacement(TowerTag)`（tag 用 `GetTowerTag`）；确认放置走
+  `ServerRequestPlaceTower`（服务器再判 `IsCardReady` + 扣钱 + 落塔，成功后调 `CardDeck->BeginCooldownOnServer(TowerTag)`）；
+  Esc / 右键取消则什么都不扣、不进冷却。数字键这条「直接用卡」临时入口换掉或删掉。
 
 ## 九、以后再做（demo 收尾后）
 
