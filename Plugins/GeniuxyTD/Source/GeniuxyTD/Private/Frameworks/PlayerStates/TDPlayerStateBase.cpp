@@ -8,7 +8,9 @@
 
 ATDPlayerStateBase::ATDPlayerStateBase()
 {
-	PrimaryActorTick.bCanEverTick = false;
+	PrimaryActorTick.bCanEverTick = true;
+	// 只有服务器要 Tick（时间被动收入）；BeginPlay 里按配置开，没配就不跑
+	PrimaryActorTick.bStartWithTickEnabled = false;
 }
 
 void ATDPlayerStateBase::BeginPlay()
@@ -20,7 +22,15 @@ void ATDPlayerStateBase::BeginPlay()
 	if (HasAuthority())
 	{
 		ServerResetGold();
+		SetActorTickEnabled(PassiveIncomeInterval > 0.f && PassiveIncomeAmount > 0);
 	}
+}
+
+void ATDPlayerStateBase::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	TickPassiveIncome(DeltaSeconds);
 }
 
 void ATDPlayerStateBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const
@@ -36,6 +46,7 @@ void ATDPlayerStateBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 
 void ATDPlayerStateBase::ServerResetGold_Implementation()
 {
+	PassiveIncomeElapsed = 0.f;
 	SetGold(StartingGold);
 }
 
@@ -85,4 +96,24 @@ void ATDPlayerStateBase::OnRep_Gold()
 {
 	// 客户端收到复制值：只广播给 HUD，不再回写（回写会触发复制循环）
 	OnGoldChanged.Broadcast(Gold);
+}
+
+/**********************************************************************/
+/*                           Passive Income                           */
+/**********************************************************************/
+
+void ATDPlayerStateBase::TickPassiveIncome(float DeltaSeconds)
+{
+	if (!HasAuthority() || PassiveIncomeInterval <= 0.f || PassiveIncomeAmount <= 0)
+	{
+		return;
+	}
+
+	PassiveIncomeElapsed += DeltaSeconds;
+	// 用 while：卡帧一次跨过多个周期也照补，不会少给
+	while (PassiveIncomeElapsed >= PassiveIncomeInterval)
+	{
+		PassiveIncomeElapsed -= PassiveIncomeInterval;
+		ServerAddGold(PassiveIncomeAmount);
+	}
 }

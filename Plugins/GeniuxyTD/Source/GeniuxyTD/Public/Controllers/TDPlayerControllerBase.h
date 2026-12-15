@@ -46,8 +46,8 @@ private:
 	/*                           Placement Flow                           */
 	/**********************************************************************/
 public:
-	/** 进放置模式：光标跟到哪一格，Ghost 就跟到哪，绿 = 可建、红 = 不可建 */
-	bool StartTowerPlacement(FGameplayTag TowerTag);
+	/** 按卡进放置模式：光标跟到哪一格，Ghost 就跟到哪，绿 = 可建、红 = 不可建 */
+	bool StartTowerPlacement(const FGameplayTag& CardTag);
 
 	void CancelTowerPlacement();
 
@@ -55,11 +55,11 @@ public:
 
 protected:
 	/**
-	 * 客户端点确认后唯一要做的事：把「塔类 + 格子」交给服务器。
-	 * 校验 / 扣钱 / 生成全在服务器，客户端等塔复制回来；服务器上调用会直接本地执行。
+	 * 客户端点确认后唯一要做的事：把「用哪张卡 + 格子」交给服务器。
+	 * 校验 / 扣钱 / 生成 / 起冷却全在服务器，客户端等塔和冷却复制回来；服务器上调用会直接本地执行。
 	 */
 	UFUNCTION(Server, Reliable)
-	void ServerRequestPlaceTower(FGameplayTag TowerTag, FIntPoint Cell);
+	void ServerRequestPlaceTower(FGameplayTag CardTag, FIntPoint Cell);
 
 private:
 	/** 服务器侧真正落塔：生成 → 落格 → 占格；失败返回 nullptr，调用方别扣钱 */
@@ -74,7 +74,7 @@ private:
 
 	void HandleConfirmClicked();
 
-	/** 调试入口：数字键 1/2/3 直接「用第 N 张卡」（扣费 + 冷却）；12.16 换成卡牌进放置模式 */
+	/** 数字键 1/2/3 = 选第 N 张卡进放置模式（HUD 卡牌栏以后也走同一个入口） */
 	void HandleUseCardKey(int32 Index);
 	void HandleUseCardOne() { HandleUseCardKey(0); }
 	void HandleUseCardTwo() { HandleUseCardKey(1); }
@@ -170,6 +170,10 @@ private:
 
 	UPROPERTY(Transient)
 	bool bGhostPlaceable = false;
+
+	/** 当前这次放置是哪张卡开的：确认时按它校验并起冷却，取消时一起清掉 */
+	UPROPERTY(Transient)
+	FGameplayTag PlacingCardTag;
 
 	/** 上一次打屏的内容：每帧算一次，只有变了才打，免得把日志刷爆 */
 	FString LastPlacementMessage;

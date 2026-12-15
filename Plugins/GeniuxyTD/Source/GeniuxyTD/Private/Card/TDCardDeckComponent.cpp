@@ -1,6 +1,7 @@
 #include "Card/TDCardDeckComponent.h"
 
 #include "Actors/Tower/TDTowerBase.h"
+#include "Controllers/TDPlayerControllerBase.h"
 #include "Engine/World.h"
 #include "Frameworks/PlayerStates/TDPlayerStateBase.h"
 #include "GameFramework/PlayerController.h"
@@ -19,7 +20,7 @@ UTDCardDeckComponent::UTDCardDeckComponent()
 	SetIsReplicatedByDefault(true);
 
 	// 默认手牌：三座塔各一张，顺序 = 数字键 1/2/3
-	HandCards = { TDTags::TD_Card_Mage_Single, TDTags::TD_Card_Mage_Splash, TDTags::TD_Card_Mage_Slow };
+	HandCards = { TDTags::TD_Card_Mage_Single, TDTags::TD_Card_Mage_Slow, TDTags::TD_Card_Mage_Splash };
 }
 
 void UTDCardDeckComponent::TickComponent(float DeltaTime, ELevelTick TickType, FActorComponentTickFunction* ThisTickFunction)
@@ -168,6 +169,21 @@ bool UTDCardDeckComponent::CanUseCard(int32 HandIndex, FString* OutReason) const
 	return true;
 }
 
+bool UTDCardDeckComponent::CanUseCardByTag(const FGameplayTag& CardTag, FString* OutReason) const
+{
+	const int32 HandIndex = HandCards.IndexOfByKey(CardTag);
+	if (HandIndex == INDEX_NONE)
+	{
+		if (OutReason)
+		{
+			*OutReason = FString::Printf(TEXT("手牌里没有卡「%s」"), *CardTag.ToString());
+		}
+		return false;
+	}
+
+	return CanUseCard(HandIndex, OutReason);
+}
+
 float UTDCardDeckComponent::GetCooldownRemaining(const FGameplayTag& CardTag) const
 {
 	const FLocalCooldown* Local = LocalCooldowns.Find(CardTag);
@@ -195,8 +211,14 @@ void UTDCardDeckComponent::RequestUseCard(int32 HandIndex)
 		return;
 	}
 
-	// 本地预判只给即时反馈；扣钱 + 进冷却的刀口在服务器
-	ServerUseCard(HandIndex);
+	ATDPlayerControllerBase* OwningController = Cast<ATDPlayerControllerBase>(GetOwner());
+	if (!OwningController)
+	{
+		return;
+	}
+
+	// 卡牌只负责进放置模式：钱和冷却都等服务器确认落塔后才动，取消就什么都不扣
+	OwningController->StartTowerPlacement(HandCards[HandIndex]);
 }
 
 void UTDCardDeckComponent::BeginCooldownOnServer(const FGameplayTag& CardTag)
@@ -207,29 +229,6 @@ void UTDCardDeckComponent::BeginCooldownOnServer(const FGameplayTag& CardTag)
 	}
 
 	StartCooldown(CardTag);
-}
-
-void UTDCardDeckComponent::ServerUseCard_Implementation(int32 HandIndex)
-{
-	FString Reason;
-	if (!CanUseCard(HandIndex, &Reason))
-	{
-		Debug::Print(FString::Printf(TEXT("[Card] 服务器拒绝：%s"), *Reason),
-			TEXT("TD.Card.Use"), 3.f, FColor::Red);
-		return;
-	}
-
-	// CanUseCard 已经确认有 PlayerState 且金币够，这里真正扣钱 + 起冷却
-	const FGameplayTag CardTag = HandCards[HandIndex];
-	const int32 Cost = GetCost(CardTag);
-	GetTDPlayerState()->ServerTrySpendGold(Cost);
-	StartCooldown(CardTag);
-
-	// CanUseCard 已经保证卡表有这行
-	const FTDCardDef* CardDef = TDCardDefs::Find(CardTag);
-	Debug::Print(FString::Printf(TEXT("[Card] 使用「%s」· 花费 %d · 冷却 %.1fs"),
-		*CardDef->DisplayName.ToString(), Cost, FMath::Max(0.f, CardDef->CooldownSeconds)),
-		TEXT("TD.Card.Use"), 4.f, FColor::Green);
 }
 
 /**********************************************************************/

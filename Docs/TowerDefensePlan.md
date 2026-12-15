@@ -741,6 +741,21 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
   `ServerRequestPlaceTower`（服务器再判 `IsCardReady` + 扣钱 + 落塔，成功后调 `CardDeck->BeginCooldownOnServer(TowerTag)`）；
   Esc / 右键取消则什么都不扣、不进冷却。数字键这条「直接用卡」临时入口换掉或删掉。
 
+### 12.16 进度（卡牌→建造联动 + 时间被动收入，已编译通过，待 PIE 验证）
+
+- 选卡：`UTDCardDeckComponent::RequestUseCard` 只做本地预判（失败红字 = 钱不够提示），通过就调
+  `ATDPlayerControllerBase::StartTowerPlacement(CardTag)` 进放置模式；数字键 `1/2/3` 保留为选卡键，
+  12.17 HUD 卡牌栏以后走同一个入口。**删了 `ServerUseCard`**：点卡不再扣钱 / 进冷却，扣费和起冷却都挪到落塔成功。
+- 确认：`ServerRequestPlaceTower(CardTag, Cell)` 只带卡 tag（塔 tag 由卡表推，客户端传不了假）；
+  服务器 `CanUseCardByTag`（在手牌 / 冷却 / 金币够）+ 网格 `CanBuildAt` → 先扣钱 → `SpawnTowerOnServer`
+  （失败 `ServerAddGold` 原样退回）→ 成功后 `CardDeck->BeginCooldownOnServer(CardTag)`。Esc / 右键取消只销毁 Ghost。
+- 控制器新增 `PlacingCardTag`（这次放置是哪张卡开的，`EndPlacementSession` 清掉）；`UTDCardDeckComponent::CanUseCardByTag`
+  先确认卡在手牌再走 `CanUseCard`，客户端预判和服务器校验共用这一份。
+- 时间被动收入：`ATDPlayerStateBase` 开 Tick（只有服务器，且任一项 <= 0 就不开），每 `PassiveIncomeInterval`（默认 5s）
+  走 `ServerAddGold(PassiveIncomeAmount)`（默认 10）；`ServerResetGold` 清零累计秒数。击杀赏金原来就有。
+- **怎么验**：进 `TDMap` 按 `1` → Ghost 跟光标 → 左键放下 → `[Build] 落塔成功` + 金币 -造价 + `[Card] …冷却结束` 后可用；
+  放之前 Esc / 右键 → `[Build] 已取消放置`，金币和冷却都不动；金币不足点卡 / 悬停 / 确认都出中文原因；挂机看金币每 5s +10。
+
 ## 九、以后再做（demo 收尾后）
 
 ### 减速空间：进入区域的子弹变慢

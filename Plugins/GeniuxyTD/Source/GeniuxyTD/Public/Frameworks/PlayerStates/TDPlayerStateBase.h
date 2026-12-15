@@ -26,6 +26,7 @@ public:
 	ATDPlayerStateBase();
 
 	virtual void BeginPlay() override;
+	virtual void Tick(float DeltaSeconds) override;
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
 	/**********************************************************************/
@@ -70,4 +71,22 @@ protected:
 
 	UFUNCTION()
 	void OnRep_Gold();
+
+	/**********************************************************************/
+	/*                           Passive Income                           */
+	/**********************************************************************/
+protected:
+	/** 时间被动收入：每 PassiveIncomeInterval 秒加 PassiveIncomeAmount 金币；任一项 <= 0 就是关掉 */
+	UPROPERTY(EditDefaultsOnly, Category = "TD|Economy", meta = (ClampMin = "0"))
+	float PassiveIncomeInterval = 5.f;
+
+	UPROPERTY(EditDefaultsOnly, Category = "TD|Economy", meta = (ClampMin = "0"))
+	int32 PassiveIncomeAmount = 10;
+
+private:
+	/** 只在服务器累计：够一个周期就加一次金币 */
+	void TickPassiveIncome(float DeltaSeconds);
+
+	/** 距下一次时间收入已累计的秒数（只在服务器用） */
+	float PassiveIncomeElapsed = 0.f;
 };

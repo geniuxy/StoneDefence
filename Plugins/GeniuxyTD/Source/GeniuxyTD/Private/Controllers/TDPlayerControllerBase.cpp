@@ -95,14 +95,16 @@ void ATDPlayerControllerBase::PlayerTick(float DeltaTime)
 /*                           Placement Flow                           */
 /**********************************************************************/
 
-bool ATDPlayerControllerBase::StartTowerPlacement(FGameplayTag TowerTag)
+bool ATDPlayerControllerBase::StartTowerPlacement(const FGameplayTag& CardTag)
 {
+	const FGameplayTag TowerTag = CardDeck ? CardDeck->GetTowerTag(CardTag) : FGameplayTag();
 	const FTDTowerDef* TowerDef = TDTowerDefs::Find(TowerTag);
 	const TSubclassOf<ATDTowerBase> TowerClass = TowerDef ? TowerDef->TowerClass : nullptr;
 	if (!TowerClass)
 	{
 		Debug::Print(
-			FString::Printf(TEXT("[Build] 塔「%s」在 DT_Actor_Tower 里没有行（或没填 TowerClass）"), *TowerTag.ToString()),
+			FString::Printf(TEXT("[Build] 卡「%s」对应的塔「%s」在 DT_Actor_Tower 里没有行（或没填 TowerClass）"),
+				*CardTag.ToString(), *TowerTag.ToString()),
 			TEXT("TD.Place.Result"), 3.f, FColor::Red);
 		return false;
 	}
@@ -141,6 +143,7 @@ bool ATDPlayerControllerBase::StartTowerPlacement(FGameplayTag TowerTag)
 
 	GhostTower = NewGhost;
 	GhostCell = FIntPoint::NoneValue;
+	PlacingCardTag = CardTag;
 	LastPlacementMessage.Reset();
 
 	// 放置期间网格自己的悬停块让位，不然和 Ghost 的方块叠在一起
@@ -162,11 +165,26 @@ void ATDPlayerControllerBase::CancelTowerPlacement()
 	Debug::Print(TEXT("[Build] 已取消放置"), TEXT("TD.Place.Result"), 3.f, FColor::Orange);
 }
 
-void ATDPlayerControllerBase::ServerRequestPlaceTower_Implementation(FGameplayTag TowerTag, FIntPoint Cell)
+void ATDPlayerControllerBase::ServerRequestPlaceTower_Implementation(FGameplayTag CardTag, FIntPoint Cell)
 {
+	if (!CardDeck || Cell == FIntPoint::NoneValue)
+	{
+		return;
+	}
+
+	// 卡能不能用（有这行 / 在手牌里 / 冷却结束 / 金币够）由卡牌组件一家判
+	FString Reason;
+	if (!CardDeck->CanUseCardByTag(CardTag, &Reason))
+	{
+		Debug::Print(FString::Printf(TEXT("[Build] 服务器拒绝：%s"), *Reason),
+			TEXT("TD.Place.Server"), 3.f, FColor::Red);
+		return;
+	}
+
+	const FGameplayTag TowerTag = CardDeck->GetTowerTag(CardTag);
 	const FTDTowerDef* TowerDef = TDTowerDefs::Find(TowerTag);
 	const TSubclassOf<ATDTowerBase> TowerClass = TowerDef ? TowerDef->TowerClass : nullptr;
-	if (!TowerClass || Cell == FIntPoint::NoneValue)
+	if (!TowerClass)
 	{
 		return;
 	}
@@ -178,7 +196,6 @@ void ATDPlayerControllerBase::ServerRequestPlaceTower_Implementation(FGameplayTa
 		return;
 	}
 
-	FString Reason;
 	if (!GridVolume->CanBuildAt(Cell, &Reason))
 	{
 		Debug::Print(FString::Printf(TEXT("[Build] 服务器拒绝：%s"), *Reason),
@@ -186,7 +203,7 @@ void ATDPlayerControllerBase::ServerRequestPlaceTower_Implementation(FGameplayTa
 		return;
 	}
 
-	// 先校验 → 再扣钱 → 再落格。客户端的预判只给即时反馈，刀口在这里
+	// 先校验 → 再扣钱 → 再落格；落塔失败把刚扣的钱原样退回
 	// 实塔还没生成，造价问 CDO：这一项只跟类有关，不看实例状态
 	const int32 Cost = TowerClass->GetDefaultObject<ATDTowerBase>()->GetCost(TowerTag);
 	ATDPlayerStateBase* TDPlayerState = GetPlayerState<ATDPlayerStateBase>();
@@ -196,15 +213,18 @@ void ATDPlayerControllerBase::ServerRequestPlaceTower_Implementation(FGameplayTa
 		return;
 	}
 
-	if (SpawnTowerOnServer(TowerTag, Cell))
+	TDPlayerState->ServerTrySpendGold(Cost);
+	if (!SpawnTowerOnServer(TowerTag, Cell))
 	{
-		TDPlayerState->ServerTrySpendGold(Cost);
-		Debug::Print(FString::Printf(TEXT("[Build] 落塔成功 · 格 (%d,%d) · 花费 %d"), Cell.X, Cell.Y, Cost),
-			TEXT("TD.Place.Server"), 3.f, FColor::Green);
+		TDPlayerState->ServerAddGold(Cost);
+		Debug::Print(TEXT("[Build] 生成塔失败，金币已退回"), TEXT("TD.Place.Server"), 3.f, FColor::Red);
 		return;
 	}
 
-	Debug::Print(TEXT("[Build] 生成塔失败，金币已退回"), TEXT("TD.Place.Server"), 3.f, FColor::Red);
+	// 落塔成功才起冷却：取消 / 校验失败 / 落塔失败都不进冷却
+	CardDeck->BeginCooldownOnServer(CardTag);
+	Debug::Print(FString::Printf(TEXT("[Build] 落塔成功 · 格 (%d,%d) · 花费 %d"), Cell.X, Cell.Y, Cost),
+		TEXT("TD.Place.Server"), 3.f, FColor::Green);
 }
 
 ATDTowerBase* ATDPlayerControllerBase::SpawnTowerOnServer(FGameplayTag TowerTag, const FIntPoint& Cell)
@@ -281,23 +301,23 @@ void ATDPlayerControllerBase::HandleConfirmClicked()
 		return;
 	}
 
-	ATDPlayerStateBase* TDPlayerState = GetPlayerState<ATDPlayerStateBase>();
-	const FGameplayTag TowerTag = GhostTower->GetActorTag();
-	const FIntPoint Cell = GhostCell;
-	// 用 Ghost 自己的造价：它和真塔同一个类，也省得再问一次 CDO
-	const int32 Cost = GhostTower->GetCost(TowerTag);
-
-	// 客户端只做本地预判拿即时反馈；真正的校验 → 扣钱 → 落格全在服务器，塔靠复制回来
-	if (!TDPlayerState || !TDPlayerState->CanAfford(Cost))
+	// 客户端只做本地预判拿即时反馈；真正的校验 → 扣钱 → 落格 → 起冷却全在服务器
+	FString Reason;
+	if (!CardDeck || !CardDeck->CanUseCardByTag(PlacingCardTag, &Reason))
 	{
-		Debug::Print(TEXT("[Build] 金币不够，塔没放下"), TEXT("TD.Place.Result"), 3.f, FColor::Red);
+		Debug::Print(FString::Printf(TEXT("[Build] 放不下：%s"), *Reason),
+			TEXT("TD.Place.Result"), 3.f, FColor::Red);
 		return;
 	}
+
+	const FIntPoint Cell = GhostCell;
+	// 用 Ghost 自己的造价：它和真塔同一个类，也省得再问一次 CDO
+	const int32 Cost = GhostTower->GetCost(GhostTower->GetActorTag());
 
 	Debug::Print(FString::Printf(TEXT("[Build] 已请求建造 · 花费 %d"), Cost),
 		TEXT("TD.Place.Result"), 3.f, FColor::Green);
 
-	ServerRequestPlaceTower(TowerTag, Cell);
+	ServerRequestPlaceTower(PlacingCardTag, Cell);
 
 	// Ghost 只是预览：真塔由服务器生成，这里必须销毁。原地转真身只有本机看得见
 	DestroyGhost();
@@ -410,6 +430,7 @@ void ATDPlayerControllerBase::EndPlacementSession()
 {
 	GhostCell = FIntPoint::NoneValue;
 	bGhostPlaceable = false;
+	PlacingCardTag = FGameplayTag();
 	LastPlacementMessage.Reset();
 
 	if (CachedGrid)

@@ -64,6 +64,9 @@ public:
 	/** 能不能用第 HandIndex 张卡：在 IsCardReady 之上再判金币够不够 */
 	bool CanUseCard(int32 HandIndex, FString* OutReason = nullptr) const;
 
+	/** 按卡牌 tag 判能不能用：先确认卡在手牌里，其余同 CanUseCard（服务器校验 / HUD 用） */
+	bool CanUseCardByTag(const FGameplayTag& CardTag, FString* OutReason = nullptr) const;
+
 	/** 冷却还剩几秒，0 = 可用（两端各自本地倒数） */
 	float GetCooldownRemaining(const FGameplayTag& CardTag) const;
 
@@ -74,15 +77,11 @@ public:
 	/*                              Use Card                              */
 	/**********************************************************************/
 public:
-	/** 用第 HandIndex 张卡：客户端只做本地预判，扣费 + 进冷却由服务器裁决 */
+	/** 选第 HandIndex 张卡：先本地预判（不行就红字说原因），通过就让控制器进放置模式 */
 	void RequestUseCard(int32 HandIndex);
 
-	/** 服务器侧进冷却：12.16 放置落塔成功后调，钱由放置流程扣，这里别再扣 */
+	/** 服务器侧进冷却：落塔成功后由控制器调，钱由放置流程扣，这里别再扣 */
 	void BeginCooldownOnServer(const FGameplayTag& CardTag);
-
-protected:
-	UFUNCTION(Server, Reliable)
-	void ServerUseCard(int32 HandIndex);
 
 	/**********************************************************************/
 	/*                              Cooldown                              */
