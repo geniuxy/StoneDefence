@@ -182,12 +182,6 @@ void ATDPlayerControllerBase::ServerRequestPlaceTower_Implementation(FGameplayTa
 	}
 
 	const FGameplayTag TowerTag = CardDeck->GetTowerTag(CardTag);
-	const FTDTowerDef* TowerDef = TDTowerDefs::Find(TowerTag);
-	const TSubclassOf<ATDTowerBase> TowerClass = TowerDef ? TowerDef->TowerClass : nullptr;
-	if (!TowerClass)
-	{
-		return;
-	}
 
 	ATDGridVolume* GridVolume = ResolveGrid();
 	if (!GridVolume)
@@ -204,8 +198,7 @@ void ATDPlayerControllerBase::ServerRequestPlaceTower_Implementation(FGameplayTa
 	}
 
 	// 先校验 → 再扣钱 → 再落格；落塔失败把刚扣的钱原样退回
-	// 实塔还没生成，造价问 CDO：这一项只跟类有关，不看实例状态
-	const int32 Cost = TowerClass->GetDefaultObject<ATDTowerBase>()->GetCost(TowerTag);
+	const int32 Cost = CardDeck->GetCost(CardTag);
 	ATDPlayerStateBase* TDPlayerState = GetPlayerState<ATDPlayerStateBase>();
 	if (!TDPlayerState || !TDPlayerState->CanAfford(Cost))
 	{
@@ -311,8 +304,7 @@ void ATDPlayerControllerBase::HandleConfirmClicked()
 	}
 
 	const FIntPoint Cell = GhostCell;
-	// 用 Ghost 自己的造价：它和真塔同一个类，也省得再问一次 CDO
-	const int32 Cost = GhostTower->GetCost(GhostTower->GetActorTag());
+	const int32 Cost = CardDeck->GetCost(PlacingCardTag);
 
 	Debug::Print(FString::Printf(TEXT("[Build] 已请求建造 · 花费 %d"), Cost),
 		TEXT("TD.Place.Result"), 3.f, FColor::Green);
