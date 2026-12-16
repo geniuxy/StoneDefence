@@ -786,7 +786,7 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 - **不用 AHUD**：HUD 全是 UMG 控件（AHUD 是废弃路子）。`ATDPlayerControllerBase::BeginPlay` 只给本地玩家
   `CreateWidget<UTDWidgetGameMain>(this, GameWidgetClass)` + `AddToViewport()`，`BP_PlayerController_TD` 的
   `GameWidgetClass` 指到 WBP HUD。
-- **布局只在 WBP 里**：C++ 控件类不再自己建树，只认 `BindWidgetOptional` 绑上来的同名控件刷数值
+- **布局只在 WBP 里**：C++ 控件类不再自己建树，只认 `BindWidget` 绑上来的同名控件刷数值
   （12.17 收尾删掉了原型阶段 C++ 搭的 `BuildWidgetTree` 那套，见下面收尾清理）。
 - 控件分层（`Plugins/GeniuxyTD/.../Widgets/`）：
   - `UTDWidgetGameMain : UGeCommonUserWidgetBase`：左上角 金币 / 基地血 / 波次，底部居中卡牌栏（`UTDWidgetCardList`）；
@@ -816,7 +816,7 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 - **WBP 资产（12.17 补）**：`Content/_Blueprints/Widgets/TD/BP_Widget_CardEntry`（父类 `UTDWidgetCardEntry`）和
   `BP_Widget_GameMain`（父类 `UTDWidgetGameMain`，里面 `CardList` 的 `EntryWidgetClass` 已指向 `BP_Widget_CardEntry`），
   控件树是 `UTDWidgetBlueprintBuilder`（`BuildCardEntryTree` / `BuildGameMainTree`，编辑器 Python 调）搭的，
-  绑定名和 C++ 的 `BindWidgetOptional` 对齐：`GoldText` / `BaseHealthText` / `WaveText` / `CardList`、
+  绑定名和 C++ 的 `BindWidget` 对齐：`GoldText` / `BaseHealthText` / `WaveText` / `CardList`、
   `CardNameText` / `CostText` / `CooldownMask` / `StatusText`（改图只改这些控件的外观，别改名）。
   `BP_PlayerController_TD` 的 `GameWidgetClass` 已指到 `BP_Widget_GameMain`。
   重跑 builder 不会覆盖已有根控件的树（返回 false），要重搭就先把根删掉。
@@ -841,7 +841,7 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
   `UnrealEd` / `UMGEditor` editor 依赖一起删）。
 
 **下次第一条（12.18）**：塔详情面板（升级·出售）+ 鼠标 / 数字键收口；HUD 入口在 `ATDPlayerControllerBase::GetGameWidget()`，
-塔面板照 12.17 的控件写法（WBP 子类 + `BindWidgetOptional` + 绑数据源委托）。
+塔面板照 12.17 的控件写法（WBP 子类 + `BindWidget` + 绑数据源委托）。
 
 ## 九、以后再做（demo 收尾后）
 

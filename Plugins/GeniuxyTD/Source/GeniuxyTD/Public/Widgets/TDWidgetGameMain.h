@@ -79,18 +79,18 @@ private:
 	/*                           Bound Widgets                            */
 	/**********************************************************************/
 private:
-	/** WBP 里的同名控件，靠 BindWidgetOptional 绑上来 */
-	UPROPERTY(meta = (BindWidgetOptional))
+	/** WBP 里的同名控件，必须有（缺了 WBP 编译直接报错） */
+	UPROPERTY(meta = (BindWidget))
 	UCommonTextBlock* GoldText;
 
-	UPROPERTY(meta = (BindWidgetOptional))
+	UPROPERTY(meta = (BindWidget))
 	UCommonTextBlock* BaseHealthText;
 
-	UPROPERTY(meta = (BindWidgetOptional))
+	UPROPERTY(meta = (BindWidget))
 	UCommonTextBlock* WaveText;
 
 	/** 卡牌栏列表：条目是 UTDWidgetCardEntry（WBP 里把 EntryWidgetClass 指到它的 WBP 子类） */
-	UPROPERTY(meta = (BindWidgetOptional))
+	UPROPERTY(meta = (BindWidget))
 	UTDWidgetCardList* CardList;
 
 	/** 卡牌栏每一格的数据对象：由 HUD 持有，格子只拿指针 */

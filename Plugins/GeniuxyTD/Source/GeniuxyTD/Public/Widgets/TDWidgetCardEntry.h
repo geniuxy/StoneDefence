@@ -115,17 +115,17 @@ private:
 	/*                           Bound Widgets                            */
 	/**********************************************************************/
 private:
-	/** WBP 里的同名控件，靠 BindWidgetOptional 绑上来 */
-	UPROPERTY(meta = (BindWidgetOptional))
+	/** WBP 里的同名控件，必须有（缺了 WBP 编译直接报错） */
+	UPROPERTY(meta = (BindWidget))
 	UCommonTextBlock* CardNameText;
 
-	UPROPERTY(meta = (BindWidgetOptional))
+	UPROPERTY(meta = (BindWidget))
 	UCommonTextBlock* CostText;
 
-	UPROPERTY(meta = (BindWidgetOptional))
+	UPROPERTY(meta = (BindWidget))
 	UCommonTextBlock* StatusText;
 
-	UPROPERTY(meta = (BindWidgetOptional))
+	UPROPERTY(meta = (BindWidget))
 	UProgressBar* CooldownMask;
 
 	UPROPERTY()
