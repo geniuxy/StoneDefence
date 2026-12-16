@@ -87,7 +87,6 @@ class GENIUXYTD_API UTDWidgetCardEntry : public UGeCommonButtonSelection
 	/**********************************************************************/
 protected:
 	//~Begin UUserWidget UFunction
-	virtual void NativeOnInitialized() override;
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 	//~End UUserWidget UFunction
 
@@ -116,7 +115,7 @@ private:
 	/*                           Bound Widgets                            */
 	/**********************************************************************/
 private:
-	/** 挂了 WBP 就用 WBP 里的同名控件，没挂就用自己搭的 */
+	/** WBP 里的同名控件，靠 BindWidgetOptional 绑上来 */
 	UPROPERTY(meta = (BindWidgetOptional))
 	UCommonTextBlock* CardNameText;
 

@@ -14,7 +14,7 @@ class UTDWidgetCardList;
 
 /**
  * TD 的 HUD：金币 / 基地血 / 波次 + 底部卡牌栏，挂在 UMG 上（不用 AHUD，那是废弃路子）。
- * 没挂 WBP 时自己搭一棵最小可用的树；数值全绑数据源委托，不轮询。
+ * 布局在 WBP 子类里（`BP_Widget_GameMain`），这里只绑数据源刷数值；数值全绑委托，不轮询。
  */
 UCLASS()
 class GENIUXYTD_API UTDWidgetGameMain : public UGeCommonUserWidgetBase
@@ -25,18 +25,10 @@ class GENIUXYTD_API UTDWidgetGameMain : public UGeCommonUserWidgetBase
 	/*                             Lifecycle                              */
 	/**********************************************************************/
 public:
-	virtual void NativeOnInitialized() override;
 	virtual void NativePreConstruct() override;
 	virtual void NativeConstruct() override;
 	virtual void NativeDestruct() override;
 	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
-
-	/**********************************************************************/
-	/*                            Widget Tree                             */
-	/**********************************************************************/
-private:
-	/** 没挂 WBP 时自己搭一棵最小可用的树（Content/ 不进版本库） */
-	void BuildWidgetTree();
 
 	/**********************************************************************/
 	/*                            Data Binding                            */
@@ -87,7 +79,7 @@ private:
 	/*                           Bound Widgets                            */
 	/**********************************************************************/
 private:
-	/** 挂了 WBP 就用 WBP 里的同名控件，没挂就用自己搭的 */
+	/** WBP 里的同名控件，靠 BindWidgetOptional 绑上来 */
 	UPROPERTY(meta = (BindWidgetOptional))
 	UCommonTextBlock* GoldText;
 

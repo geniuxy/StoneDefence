@@ -15,5 +15,4 @@ UTDWidgetCardList::UTDWidgetCardList(const FObjectInitializer& ObjectInitializer
 	Orientation = Orient_Horizontal;
 	// 卡牌是点一次用一次的动作按钮，不要选中态（默认 Single 会残留选中高亮）
 	SelectionMode = ESelectionMode::None;
-	SetScrollbarVisibility(ESlateVisibility::Collapsed);
 }

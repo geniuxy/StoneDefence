@@ -1,6 +1,5 @@
 #include "Widgets/TDWidgetGameMain.h"
 
-#include "Blueprint/WidgetTree.h"
 #include "Card/TDCardDeckComponent.h"
 #include "CommonTextBlock.h"
 #include "Controllers/TDPlayerControllerBase.h"
@@ -15,16 +14,15 @@
 /*                             Lifecycle                              */
 /**********************************************************************/
 
-void UTDWidgetGameMain::NativeOnInitialized()
-{
-	Super::NativeOnInitialized();
-}
-
 void UTDWidgetGameMain::NativePreConstruct()
 {
 	Super::NativePreConstruct();
 
-	CardList->SetScrollbarVisibility(ESlateVisibility::Collapsed);
+	// 条数固定不滚动，滚动条纯占位；WBP 模板里存的是 Visible，构造默认盖不住，所以这里压掉
+	if (CardList)
+	{
+		CardList->SetScrollbarVisibility(ESlateVisibility::Collapsed);
+	}
 }
 
 void UTDWidgetGameMain::NativeConstruct()

@@ -1,6 +1,5 @@
 #include "Widgets/TDWidgetCardEntry.h"
 
-#include "Blueprint/WidgetTree.h"
 #include "Card/TDCardDeckComponent.h"
 #include "CommonTextBlock.h"
 #include "Components/ProgressBar.h"
@@ -53,11 +52,6 @@ UTDCardDeckComponent* UTDCardEntryData::GetCardDeck() const
 /**********************************************************************/
 /*                             Lifecycle                              */
 /**********************************************************************/
-
-void UTDWidgetCardEntry::NativeOnInitialized()
-{
-	Super::NativeOnInitialized();
-}
 
 void UTDWidgetCardEntry::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {

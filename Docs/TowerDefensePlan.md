@@ -100,7 +100,7 @@
 | 12.14 | 一 | 2h | ①`UTDWaveSubsystem`（WorldSubsystem）：按波生成、组内间隔、组间延迟、清场进下一波 ②波次状态机：准备/进行/清场/胜利 | 自动从第 1 波跑到第 3 波 | [✓] 12-14（用户实测通过） |
 | 12.15 | 二 | 2h | ①`UTDCardDeckComponent`：手牌、费用、冷却、用后进冷却/弃牌 ②卡牌数据表：冷却、对应塔 tag（费用读塔表 BaseGold） | 点卡扣费、卡变灰、冷却能转回来 | [✓] 12-14（提前写完，用户实测通过） |
 | 12.16 | 三 | 2h | ①卡牌→建造联动：点卡进放置模式、Esc 退卡、放完扣费 ②费用增长（击杀/时间）+ 钱不够提示 | 全程只用卡牌建塔，不用调试命令 | [✓] 12-15（提前写完，用户实测通过；时间收入默认 5s / +10） |
-| 12.17 | 四 | 2h | ①CommonUI HUD：金币、基地血、波次 ②卡牌栏（含冷却遮罩） | HUD 数值与实际一致，卡牌栏能点 | [ ] 完成大部分代码逻辑的编写，待 UI 设计编排 |
+| 12.17 | 四 | 2h | ①CommonUI HUD：金币、基地血、波次 ②卡牌栏（含冷却遮罩） | HUD 数值与实际一致，卡牌栏能点 | [✓] 12-16（提前完成，用户实测通过；卡牌栏美术编排留 12.23） |
 | 12.18 | 五 | 2h | ①塔详情面板：升级·出售 ②鼠标/数字键操作收口 | 纯鼠标+数字键能完整玩一局 | [ ] ______________ |
 
 ### P3 配置与 AI（12.19 – 12.22，10h）
@@ -784,10 +784,10 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 ### 12.17 进度（CommonUI HUD + 卡牌栏）
 
 - **不用 AHUD**：HUD 全是 UMG 控件（AHUD 是废弃路子）。`ATDPlayerControllerBase::BeginPlay` 只给本地玩家
-  `CreateWidget<UTDWidgetGameMain>(this, GameWidgetClass)` + `AddToViewport()`，`GameWidgetClass` 默认就是纯 C++ 的
-  `UTDWidgetGameMain`，以后要换 WBP 子类在蓝图里指过去即可。
-- **没建 WBP 资产也能跑**：控件类都在 `NativeOnInitialized` 里自己 `WidgetTree->ConstructWidget` 搭最小控件树；
-  哪个类被做了 WBP 子类，`WidgetTree->RootWidget` 已存在就直接用 WBP 的树，C++ 树不再搭（`BindWidgetOptional` 兼容）。
+  `CreateWidget<UTDWidgetGameMain>(this, GameWidgetClass)` + `AddToViewport()`，`BP_PlayerController_TD` 的
+  `GameWidgetClass` 指到 WBP HUD。
+- **布局只在 WBP 里**：C++ 控件类不再自己建树，只认 `BindWidgetOptional` 绑上来的同名控件刷数值
+  （12.17 收尾删掉了原型阶段 C++ 搭的 `BuildWidgetTree` 那套，见下面收尾清理）。
 - 控件分层（`Plugins/GeniuxyTD/.../Widgets/`）：
   - `UTDWidgetGameMain : UGeCommonUserWidgetBase`：左上角 金币 / 基地血 / 波次，底部居中卡牌栏（`UTDWidgetCardList`）；
   - `UTDWidgetCardList : UCommonListView`：构造函数里定死 `EntryWidgetClass = UTDWidgetCardEntry`、横向、无选中
@@ -828,8 +828,20 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
   点卡或按 1/2/3 → 进放置模式；放完塔金币减、那张卡压遮罩倒计时、到点恢复可点；金币不够时卡灰 + 显示
   「金币不够（需要 …，现有 …）」；冷却中显示「冷却中 x.xs」。
 
+**收尾清理（12.17）**
+- 删掉 WBP 接管布局后死掉的 C++ 搭树代码：`UTDWidgetGameMain::BuildWidgetTree` / `NativeOnInitialized`（空 override）、
+  `UTDWidgetCardEntry::BuildWidgetTree` / `NativeOnInitialized`，连带 `SetupHudText` / `SetupCardText` 和
+  `Overlay` / `SizeBox` / `VerticalBox` / `WidgetTree` 等 include。
+- 滚动条隐藏只留 HUD 的 `NativePreConstruct`（加了 `CardList` 空保护）——WBP 模板里存的是 `Visible`，构造默认盖不住；
+  `UTDWidgetCardList` 构造函数里重复的 `SetScrollbarVisibility` 删掉。
+- PlayerState 绑定时刷卡牌快照用 `RefreshCardItems()`（只重算快照 + 广播），不用 `RebuildCardItems()`（那会重置
+  ListView 的条目和 `UTDCardEntryData`）。
+- `EntryClass` 元数据写在 `UTDWidgetCardList` 的 `UCLASS` 上（属性 meta 在设计师里读不到，坑 #16）；
+  `UTDWidgetBlueprintBuilder` 留着——Content 不进版本库，WBP 丢了还能用它重搭（不想留可删，连 `Build.cs` 的
+  `UnrealEd` / `UMGEditor` editor 依赖一起删）。
+
 **下次第一条（12.18）**：塔详情面板（升级·出售）+ 鼠标 / 数字键收口；HUD 入口在 `ATDPlayerControllerBase::GetGameWidget()`，
-塔面板可以照 12.17 的控件写法（C++ 搭树 + 绑数据源委托）。
+塔面板照 12.17 的控件写法（WBP 子类 + `BindWidgetOptional` + 绑数据源委托）。
 
 ## 九、以后再做（demo 收尾后）
 
