@@ -149,8 +149,11 @@ bool ATDPlayerControllerBase::StartTowerPlacement(const FGameplayTag& CardTag)
 		return false;
 	}
 
-	// 出生点无所谓，第一帧就会吸到光标格；不能用 AController::GetActorLocation，那个是 private
-	const FTransform SpawnTransform(FRotator::ZeroRotator, CachedGrid->GetActorLocation());
+	// 出生点在Grid的原点的10000高的位置，第一帧就会吸到光标格；不能用 AController::GetActorLocation，那个是 private
+	const FTransform SpawnTransform(
+		FRotator::ZeroRotator,
+		FVector(CachedGrid->GetActorLocation().X, CachedGrid->GetActorLocation().Y, 10000)
+	);
 	ATDTowerBase* NewGhost = World->SpawnActorDeferred<ATDTowerBase>(
 		TowerClass, SpawnTransform, this, nullptr, ESpawnActorCollisionHandlingMethod::AlwaysSpawn);
 	if (!NewGhost)

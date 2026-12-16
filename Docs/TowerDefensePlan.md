@@ -256,6 +256,22 @@
     排查手法：直接 `node dist/bin.js` 看到 `Could not find a node`，再用同一个库分别以 `0.0.0.0` / `127.0.0.1`
     各试一次 `getFirstRemoteNode` —— 后者能找到节点就确诊。npx 缓存一旦重建，这处补丁要重新打。
 
+16. **ListView 的 `EntryWidgetClass` 想填 C++ 类（原生 UUserWidget 子类）**：`UListViewBase::RebuildWidget()` 的
+    `#if WITH_EDITOR` 校验看 `EntryWidgetClass->ClassGeneratedBy` 是不是 `UBlueprint`、`!bCooked`，原生 C++ 类的
+    `ClassGeneratedBy` 恒空 → 不管构造函数 / setter / `meta=(EntryClass=)` 怎么指定，都会整列表换成报错文字
+    「EntryWidgetClass [...] is not a Blueprint class」（`EntryClass` / `EntryInterface` 这两个 meta 只喂细节面板的
+    类选择器过滤，运行时只认 `EntryWidgetClass` 属性；打包版 `WITH_EDITOR=0` 没这段校验）。
+    → 绕法：指定前写一句 `Entry::StaticClass()->bCooked = true;`（`bCooked` 是 `UClass` 公有字段）跳过校验，
+    纯 C++ 条目在 PIE 里就能正常生成；`UTDWidgetCardList` 构造函数里已经这么干（`#if WITH_EDITOR` 包着）。
+    做 WBP 子类条目后那几行可删。
+    **另外 `EntryClass` 元数据写错位置也不生效**：写在 `BindWidget` 属性（如 `CardList` 的 UPROPERTY meta）上时，
+    引擎 `FDynamicEntryWidgetDetailsBase::AddEntryClassPicker` 要先 `WidgetInstance.GetTypedOuter<UUserWidget>()`
+    拿到「拥有它的 UUserWidget 实例」再去比 BindWidget 属性指针；WBP 设计师里选中的是模板树控件，外层是
+    `WidgetTree` → `WidgetBlueprint` 资产，没有 UUserWidget 实例，属性上的 meta 根本读不到 → 选择器不过滤。
+    写 `UCLASS(meta = (EntryClass = "/Script/GeniuxyTD.TDWidgetCardEntry"))`（放在列表类 `UTDWidgetCardList` 上，
+    走「遍历控件类及其父类的 UCLASS 元数据」那条回退）才会在设计器里生效（已是现在的写法；UCLASS 元数据改动
+    Live Coding 不刷新，要重启编辑器才看得到选择器过滤）。
+
 ### 12.08 进度（12.07 提前做掉大半）
 
 C++ 侧全写完了，**只差 PIE 里实测一遍**。
@@ -780,10 +796,12 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
     列表项就是按钮，点它 → `CardDeck->RequestUseCard(HandIndex)`。
   - **踩坑**：`UListViewBase::RebuildWidget` 在编辑器下校验 `EntryWidgetClass` 必须是**蓝图类**
     （`ClassGeneratedBy` 是 `UBlueprint`），填纯 C++ 类会被替换成一句报错文本
-    「EntryWidgetClass [...] is not a Blueprint class」、卡牌栏整个不显示。
-    → 美术 / 布局走 WBP 子类：建 `UTDWidgetCardEntry` 的 WBP 子类，再建 `UTDWidgetGameMain` 的 WBP 子类
+    「EntryWidgetClass [...] is not a Blueprint class」、卡牌栏整个不显示（坑 #16）。
+    → 绕过：`UTDWidgetCardList` 构造函数里 `UTDWidgetCardEntry::StaticClass()->bCooked = true;` 后，纯 C++ 条目在 PIE
+    里也能跑，原型树（无 WBP）看得见卡牌栏。
+    美术 / 布局仍走 WBP 子类：建 `UTDWidgetCardEntry` 的 WBP 子类，再建 `UTDWidgetGameMain` 的 WBP 子类
     （或直接放个 `UTDWidgetCardList`），把列表的 `EntryWidgetClass` 指到那个 WBP 条目；控制器 `BP_PlayerController_TD`
-    的 `GameWidgetClass` 指到 WBP HUD。纯 C++ 的原型树（无 WBP）只用来联调逻辑，卡牌栏在编辑器下会显示那句报错，属预期。
+    的 `GameWidgetClass` 指到 WBP HUD；WBP 条目接上后那句 `bCooked` 可以删。
 - **波次要在客户端显示**，所以 `ETDWaveState` 从 `TDWaveSubsystem.h` 挪到 `Types/TDWaveDef.h`，`ATDGameStateBase` 加了一份
   复制镜像 `FTDWaveInfo`（`WaveIndex` + `State`，`ReplicatedUsing=OnRep_WaveInfo`）和 `OnWaveMirrorChanged`；
   `UTDWaveSubsystem` 每次状态/波号变化调 `SyncWaveInfoToGameState()` 推过去（真源仍是子系统，GameState 只复制 + 广播）。
@@ -795,6 +813,17 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
   （percent = 剩余/总时长，黑半透明），格子 `NativeTick` 只在冷却中逐帧刷遮罩和「冷却中 x.xs」。
 - **命中测试踩坑**：HUD 根 Overlay、状态块、卡牌栏容器、ListView 全设 `SelfHitTestInvisible`，只有卡牌按钮接点击；
   不这么设 HUD 会把屏幕上的左键全吃掉，点地面放不了塔。
+- **WBP 资产（12.17 补）**：`Content/_Blueprints/Widgets/TD/BP_Widget_CardEntry`（父类 `UTDWidgetCardEntry`）和
+  `BP_Widget_GameMain`（父类 `UTDWidgetGameMain`，里面 `CardList` 的 `EntryWidgetClass` 已指向 `BP_Widget_CardEntry`），
+  控件树是 `UTDWidgetBlueprintBuilder`（`BuildCardEntryTree` / `BuildGameMainTree`，编辑器 Python 调）搭的，
+  绑定名和 C++ 的 `BindWidgetOptional` 对齐：`GoldText` / `BaseHealthText` / `WaveText` / `CardList`、
+  `CardNameText` / `CostText` / `CooldownMask` / `StatusText`（改图只改这些控件的外观，别改名）。
+  `BP_PlayerController_TD` 的 `GameWidgetClass` 已指到 `BP_Widget_GameMain`。
+  重跑 builder 不会覆盖已有根控件的树（返回 false），要重搭就先把根删掉。
+  （WBP 资产不进版本库；`bCooked` 那几行在 WBP 接上后就可以删了。）
+- **卡牌快照要和实时判定对齐**：卡牌栏的「能不能用 / 原因」是 `UTDCardEntryData` 里算好的快照（只在重建/刷新时算），
+  按键走的是实时 `CanUseCard` —— 两者不一致时 HUD 显示「金币不够」但按 1/2/3 仍能进放置。踩坑：`TryBindSources` 绑上
+  `PlayerState` 时原来只 `RefreshGold()`，金币还没重置 / PlayerState 晚到时会留下旧快照，所以那里也要 `RefreshCardItems()`。
 - **怎么验**：进 `TDMap`：左上角金币 / 基地血 / 波次和调试打印一致（按 4 刷怪、按 5 扣血、按 6 开波都看得到变）；
   点卡或按 1/2/3 → 进放置模式；放完塔金币减、那张卡压遮罩倒计时、到点恢复可点；金币不够时卡灰 + 显示
   「金币不够（需要 …，现有 …）」；冷却中显示「冷却中 x.xs」。
