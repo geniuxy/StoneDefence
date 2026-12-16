@@ -38,6 +38,10 @@ public class GeniuxyTD : ModuleRules
 				// 两个都得 public，否则引用这些头的模块编译不过
 				"GameplayTags",
 				"GameplayAbilities",
+				// HUD 是 UMG + CommonUI 控件（公共头继承了 GeCommonUserWidgetBase / UCommonListView），
+				// 它们出现在公共头里，所以也得是 public
+				"UMG",
+				"CommonUI",
 			}
 		);
 

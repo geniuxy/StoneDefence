@@ -10,6 +10,34 @@
 // 前置声明必须放在命名空间外面：写在 namespace 里会新建一个同名的「不完整类型」
 struct FTDWaveDef;
 
+/** 波次状态：HUD 显示、12.21 的胜负流程都读它 */
+UENUM()
+enum class ETDWaveState : uint8
+{
+	/** 没在出兵：还没开波，或者这一波清完了在等下一波 */
+	Idle UMETA(DisplayName = "空闲"),
+	/** 正在按 `DT_Wave` 的组出兵 */
+	Spawning UMETA(DisplayName = "出兵中"),
+	/** 出完了，等场上清空 */
+	Clearing UMETA(DisplayName = "清场中"),
+	/** 最后一波也清完了 */
+	Victory UMETA(DisplayName = "胜利"),
+};
+
+/** 给客户端的波次镜像：真源是 UTDWaveSubsystem（只在服务器推进），这里只复制 + 广播 */
+USTRUCT()
+struct FTDWaveInfo
+{
+	GENERATED_BODY()
+
+	/** 当前波号；0 = 还没开过波 */
+	UPROPERTY()
+	int32 WaveIndex = 0;
+
+	UPROPERTY()
+	ETDWaveState State = ETDWaveState::Idle;
+};
+
 /** 数据表注册 ID：Project Settings → Ge Data Tables 里那一条的 TableId */
 namespace TDWaveDefs
 {

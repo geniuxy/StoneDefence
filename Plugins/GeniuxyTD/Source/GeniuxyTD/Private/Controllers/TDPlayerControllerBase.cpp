@@ -4,6 +4,7 @@
 #include "Controllers/TDPlayerControllerBase.h"
 
 #include "Actors/Tower/TDTowerBase.h"
+#include "Blueprint/UserWidget.h"
 #include "Card/TDCardDeckComponent.h"
 #include "Characters/Enemies/TDEnemyBase.h"
 #include "Engine/World.h"
@@ -20,11 +21,15 @@
 #include "Utils/GeDebugHelper.h"
 #include "Utils/GeInputHelper.h"
 #include "Wave/TDWaveSubsystem.h"
+#include "Widgets/TDWidgetGameMain.h"
 
 ATDPlayerControllerBase::ATDPlayerControllerBase()
 {
 	// 手牌 / 费用 / 冷却挂在控制器上，蓝图继承自带，不需要另外建组件
 	CardDeck = CreateDefaultSubobject<UTDCardDeckComponent>(TEXT("CardDeck"));
+
+	// HUD 默认用纯 C++ 的那棵控件树；要换 WBP 子类在蓝图里把 GameWidgetClass 指过去
+	GameWidgetClass = UTDWidgetGameMain::StaticClass();
 
 	// 调试刷怪默认走小兵那一行；快速 / 飞行在蓝图里改 tag 就行
 	DebugEnemyTag = TDTags::TD_Enemy_Minion;
@@ -58,6 +63,8 @@ void ATDPlayerControllerBase::BeginPlay()
 	{
 		FSlateApplication::Get().SetAllUserFocusToGameViewport();
 	}
+
+	CreateGameWidget();
 }
 
 void ATDPlayerControllerBase::SetupInputComponent()
@@ -88,6 +95,25 @@ void ATDPlayerControllerBase::PlayerTick(float DeltaTime)
 	if (GhostTower)
 	{
 		UpdatePlacement();
+	}
+}
+
+/**********************************************************************/
+/*                             HUD Widget                             */
+/**********************************************************************/
+
+void ATDPlayerControllerBase::CreateGameWidget()
+{
+	// 只给本地玩家建：服务器上的其他控制器不用画界面；数据源 HUD 自己绑，晚到会自己补
+	if (!IsLocalController() || GameWidget)
+	{
+		return;
+	}
+
+	GameWidget = CreateWidget<UTDWidgetGameMain>(this, GameWidgetClass ? GameWidgetClass.Get() : UTDWidgetGameMain::StaticClass());
+	if (GameWidget)
+	{
+		GameWidget->AddToViewport();
 	}
 }
 

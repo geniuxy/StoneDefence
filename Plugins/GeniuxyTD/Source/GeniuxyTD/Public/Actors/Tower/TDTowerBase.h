@@ -214,7 +214,7 @@ protected:
 	FIntPoint PlacementCell = FIntPoint::NoneValue;
 
 	UPROPERTY(EditAnywhere, Category = "TD|Debug")
-	bool bDrawDebugRange = true;
+	bool bDrawDebugRange = false;
 
 	/**********************************************************************/
 	/*                           Runtime State                            */

@@ -34,6 +34,7 @@ void ATDGameStateBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
 	DOREPLIFETIME(ATDGameStateBase, BaseHealth);
+	DOREPLIFETIME(ATDGameStateBase, WaveInfo);
 }
 
 /**********************************************************************/
@@ -73,4 +74,26 @@ void ATDGameStateBase::SetBaseHealth(int32 InBaseHealth)
 void ATDGameStateBase::OnRep_BaseHealth()
 {
 	OnBaseHealthChanged.Broadcast(BaseHealth);
+}
+
+/**********************************************************************/
+/*                            Wave Mirror                             */
+/**********************************************************************/
+
+void ATDGameStateBase::SyncWaveInfoOnServer(int32 InWaveIndex, ETDWaveState InState)
+{
+	// 真源在 UTDWaveSubsystem，服务器上也走这一份镜像广播，HUD 两端就只用绑一个来源
+	if (!HasAuthority() || (WaveInfo.WaveIndex == InWaveIndex && WaveInfo.State == InState))
+	{
+		return;
+	}
+
+	WaveInfo.WaveIndex = InWaveIndex;
+	WaveInfo.State = InState;
+	OnWaveMirrorChanged.Broadcast();
+}
+
+void ATDGameStateBase::OnRep_WaveInfo()
+{
+	OnWaveMirrorChanged.Broadcast();
 }

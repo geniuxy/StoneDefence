@@ -3,32 +3,19 @@
 #include "CoreMinimal.h"
 #include "GameplayTagContainer.h"
 #include "Subsystems/WorldSubsystem.h"
+#include "Types/TDWaveDef.h"
 #include "TDWaveSubsystem.generated.h"
 
 class ATDEnemyBase;
 
-/** 波次状态：HUD 显示、12.21 的胜负流程都读它 */
-UENUM()
-enum class ETDWaveState : uint8
-{
-	/** 没在出兵：还没开波，或者这一波清完了在等下一波 */
-	Idle UMETA(DisplayName = "空闲"),
-	/** 正在按 `DT_Wave` 的组出兵 */
-	Spawning UMETA(DisplayName = "出兵中"),
-	/** 出完了，等场上清空 */
-	Clearing UMETA(DisplayName = "清场中"),
-	/** 最后一波也清完了 */
-	Victory UMETA(DisplayName = "胜利"),
-};
-
-/** 波次状态变了（开波 / 清场 / 胜利）：HUD 绑它刷「第 3 / 10 波」，具体是哪种看参数 */
+/** 波次状态变了（开波 / 清场 / 胜利）：服务器侧钩子，HUD 看 ATDGameStateBase 的复制镜像 */
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnTDWaveChanged, ETDWaveState /*NewState*/);
 
 /**
  * 波次调度：按 `DT_Wave` 出兵、清场进下一波。
  * 用 WorldSubsystem 而不是 Actor——省掉摆进关卡和生命周期管理，换关卡自动重建。
  *
- * 只跑在服务器：客户端既不出兵也不推进状态，靠复制下来的敌人和（以后的）HUD 复制值看进度。
+ * **只跑在服务器！**：客户端既不出兵也不推进状态，靠复制下来的敌人和（以后的）HUD 复制值看进度。
  * **存活计数的唯一所有者**：怪出场 / 离场都只经 `NotifyEnemySpawned` / `NotifyEnemyRemoved` 加减，
  * 别处不要自己数——调试刷怪也要走这里，不然清场永远判不掉。
  */
@@ -122,6 +109,9 @@ private:
 	void SetWaveTimer(float Delay);
 
 	bool IsServerSide() const;
+
+	/** 把当前波号 / 状态同步给 ATDGameStateBase 的复制镜像（客户端靠它刷 HUD） */
+	void SyncWaveInfoToGameState() const;
 
 	/**********************************************************************/
 	/*                          Runtime State                             */

@@ -1,13 +1,17 @@
-﻿// Fill out your copyright notice in the Description page of Project Settings.
+// Fill out your copyright notice in the Description page of Project Settings.
 
 #pragma once
 
 #include "CoreMinimal.h"
 #include "GameStates/GeGameStateBase.h"
+#include "Types/TDWaveDef.h"
 #include "TDGameStateBase.generated.h"
 
 /** 基地血变化广播：HUD / 失败判定绑这个 */
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnTDBaseHealthChanged, int32 /* NewBaseHealth */);
+
+/** 波次镜像变化广播：HUD 绑它刷「第 3 / 10 波」，不用轮询 */
+DECLARE_MULTICAST_DELEGATE(FOnTDWaveMirrorChanged);
 
 /**
  * 
@@ -58,4 +62,24 @@ protected:
 
 	UFUNCTION()
 	void OnRep_BaseHealth();
+
+	/**********************************************************************/
+	/*                            Wave Mirror                             */
+	/**********************************************************************/
+public:
+	/** 波次子系统（服务器）把当前波号 / 状态同步过来；客户端只走复制，别调它 */
+	void SyncWaveInfoOnServer(int32 InWaveIndex, ETDWaveState InState);
+
+	int32 GetCurrentWaveIndex() const { return WaveInfo.WaveIndex; }
+
+	ETDWaveState GetWaveState() const { return WaveInfo.State; }
+
+	FOnTDWaveMirrorChanged OnWaveMirrorChanged;
+
+protected:
+	UPROPERTY(VisibleInstanceOnly, ReplicatedUsing = OnRep_WaveInfo, Category = "TD|Wave")
+	FTDWaveInfo WaveInfo;
+
+	UFUNCTION()
+	void OnRep_WaveInfo();
 };

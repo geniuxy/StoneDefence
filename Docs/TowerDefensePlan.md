@@ -100,7 +100,7 @@
 | 12.14 | 一 | 2h | ①`UTDWaveSubsystem`（WorldSubsystem）：按波生成、组内间隔、组间延迟、清场进下一波 ②波次状态机：准备/进行/清场/胜利 | 自动从第 1 波跑到第 3 波 | [✓] 12-14（用户实测通过） |
 | 12.15 | 二 | 2h | ①`UTDCardDeckComponent`：手牌、费用、冷却、用后进冷却/弃牌 ②卡牌数据表：冷却、对应塔 tag（费用读塔表 BaseGold） | 点卡扣费、卡变灰、冷却能转回来 | [✓] 12-14（提前写完，用户实测通过） |
 | 12.16 | 三 | 2h | ①卡牌→建造联动：点卡进放置模式、Esc 退卡、放完扣费 ②费用增长（击杀/时间）+ 钱不够提示 | 全程只用卡牌建塔，不用调试命令 | [✓] 12-15（提前写完，用户实测通过；时间收入默认 5s / +10） |
-| 12.17 | 四 | 2h | ①CommonUI HUD：金币、基地血、波次 ②卡牌栏（含冷却遮罩） | HUD 数值与实际一致，卡牌栏能点 | [ ] ______________ |
+| 12.17 | 四 | 2h | ①CommonUI HUD：金币、基地血、波次 ②卡牌栏（含冷却遮罩） | HUD 数值与实际一致，卡牌栏能点 | [ ] 完成大部分代码逻辑的编写，待 UI 设计编排 |
 | 12.18 | 五 | 2h | ①塔详情面板：升级·出售 ②鼠标/数字键操作收口 | 纯鼠标+数字键能完整玩一局 | [ ] ______________ |
 
 ### P3 配置与 AI（12.19 – 12.22，10h）
@@ -764,6 +764,43 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
   `TickPassiveIncome` 里只留一道防手开的 `HasAuthority`，不再重复判配置。
 - **下次第一条（12.17）**：CommonUI HUD（金币 / 基地血 / 波次）+ 卡牌栏（含冷却遮罩，点卡走 `UTDCardDeckComponent::RequestUseCard`、
   置灰和原因用 `CanUseCard`，变化绑 `OnDeckChanged` / `OnGoldChanged`）。
+
+### 12.17 进度（CommonUI HUD + 卡牌栏）
+
+- **不用 AHUD**：HUD 全是 UMG 控件（AHUD 是废弃路子）。`ATDPlayerControllerBase::BeginPlay` 只给本地玩家
+  `CreateWidget<UTDWidgetGameMain>(this, GameWidgetClass)` + `AddToViewport()`，`GameWidgetClass` 默认就是纯 C++ 的
+  `UTDWidgetGameMain`，以后要换 WBP 子类在蓝图里指过去即可。
+- **没建 WBP 资产也能跑**：控件类都在 `NativeOnInitialized` 里自己 `WidgetTree->ConstructWidget` 搭最小控件树；
+  哪个类被做了 WBP 子类，`WidgetTree->RootWidget` 已存在就直接用 WBP 的树，C++ 树不再搭（`BindWidgetOptional` 兼容）。
+- 控件分层（`Plugins/GeniuxyTD/.../Widgets/`）：
+  - `UTDWidgetGameMain : UGeCommonUserWidgetBase`：左上角 金币 / 基地血 / 波次，底部居中卡牌栏（`UTDWidgetCardList`）；
+  - `UTDWidgetCardList : UCommonListView`：构造函数里定死 `EntryWidgetClass = UTDWidgetCardEntry`、横向、无选中
+    （ListView 的 `EntryWidgetClass` 是 protected，没有公开 setter，只能子类填）；
+  - `UTDWidgetCardEntry : UGeCommonButtonSelection` + `UTDCardEntryData : UGeListEntryDataObjectBase`：
+    列表项就是按钮，点它 → `CardDeck->RequestUseCard(HandIndex)`。
+  - **踩坑**：`UListViewBase::RebuildWidget` 在编辑器下校验 `EntryWidgetClass` 必须是**蓝图类**
+    （`ClassGeneratedBy` 是 `UBlueprint`），填纯 C++ 类会被替换成一句报错文本
+    「EntryWidgetClass [...] is not a Blueprint class」、卡牌栏整个不显示。
+    → 美术 / 布局走 WBP 子类：建 `UTDWidgetCardEntry` 的 WBP 子类，再建 `UTDWidgetGameMain` 的 WBP 子类
+    （或直接放个 `UTDWidgetCardList`），把列表的 `EntryWidgetClass` 指到那个 WBP 条目；控制器 `BP_PlayerController_TD`
+    的 `GameWidgetClass` 指到 WBP HUD。纯 C++ 的原型树（无 WBP）只用来联调逻辑，卡牌栏在编辑器下会显示那句报错，属预期。
+- **波次要在客户端显示**，所以 `ETDWaveState` 从 `TDWaveSubsystem.h` 挪到 `Types/TDWaveDef.h`，`ATDGameStateBase` 加了一份
+  复制镜像 `FTDWaveInfo`（`WaveIndex` + `State`，`ReplicatedUsing=OnRep_WaveInfo`）和 `OnWaveMirrorChanged`；
+  `UTDWaveSubsystem` 每次状态/波号变化调 `SyncWaveInfoToGameState()` 推过去（真源仍是子系统，GameState 只复制 + 广播）。
+  服务器调 `SyncWaveInfoOnServer` 时直接广播，客户端由 OnRep 广播 —— HUD 两端绑同一个来源。
+  金币 / 基地血仍绑原来的 `OnGoldChanged` / `OnBaseHealthChanged`。
+- 卡牌栏刷新：HUD 持有每张卡的 `UTDCardEntryData` 快照（`RefreshFromDeck` 用 `CanUseCard` 算能否用 + 原因），
+  绑 `OnDeckChanged` / `OnGoldChanged` 时重填并 `OnDataChanged.Broadcast()` 让格子重画；
+  格子 `SetIsEnabled` + `SetRenderOpacity(0.5)` 置灰、`StatusText` 显示原因；冷却遮罩是压在内容上的 `UProgressBar`
+  （percent = 剩余/总时长，黑半透明），格子 `NativeTick` 只在冷却中逐帧刷遮罩和「冷却中 x.xs」。
+- **命中测试踩坑**：HUD 根 Overlay、状态块、卡牌栏容器、ListView 全设 `SelfHitTestInvisible`，只有卡牌按钮接点击；
+  不这么设 HUD 会把屏幕上的左键全吃掉，点地面放不了塔。
+- **怎么验**：进 `TDMap`：左上角金币 / 基地血 / 波次和调试打印一致（按 4 刷怪、按 5 扣血、按 6 开波都看得到变）；
+  点卡或按 1/2/3 → 进放置模式；放完塔金币减、那张卡压遮罩倒计时、到点恢复可点；金币不够时卡灰 + 显示
+  「金币不够（需要 …，现有 …）」；冷却中显示「冷却中 x.xs」。
+
+**下次第一条（12.18）**：塔详情面板（升级·出售）+ 鼠标 / 数字键收口；HUD 入口在 `ATDPlayerControllerBase::GetGameWidget()`，
+塔面板可以照 12.17 的控件写法（C++ 搭树 + 绑数据源委托）。
 
 ## 九、以后再做（demo 收尾后）
 

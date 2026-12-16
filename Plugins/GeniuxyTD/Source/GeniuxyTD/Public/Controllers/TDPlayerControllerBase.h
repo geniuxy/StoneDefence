@@ -14,6 +14,7 @@ class ATDPlayerStateBase;
 class ATDTowerBase;
 class UMaterialInterface;
 class UTDCardDeckComponent;
+class UTDWidgetGameMain;
 
 /**
  * TD 的控制器：进 GameAndUI、接管放置流程（Ghost 预览 → 校验 → 扣钱 → 落格）。
@@ -41,6 +42,17 @@ public:
 private:
 	UPROPERTY(VisibleAnywhere, Category = "TD|Card")
 	TObjectPtr<UTDCardDeckComponent> CardDeck;
+
+	/**********************************************************************/
+	/*                             HUD Widget                             */
+	/**********************************************************************/
+public:
+	/** 本机的 UMG HUD；只有本地玩家有，数据源由 HUD 自己绑 */
+	UTDWidgetGameMain* GetGameWidget() const { return GameWidget; }
+
+private:
+	/** 本地玩家才建 HUD（UMG 控件，不走 AHUD） */
+	void CreateGameWidget();
 
 	/**********************************************************************/
 	/*                           Placement Flow                           */
@@ -155,6 +167,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "TD|Build")
 	TObjectPtr<UMaterialInterface> GhostMaterialInvalid;
 
+	/** HUD 控件类：默认纯 C++ 的 UTDWidgetGameMain，以后要换 WBP 子类在蓝图里指过来 */
+	UPROPERTY(EditDefaultsOnly, Category = "TD|UI")
+	TSubclassOf<UTDWidgetGameMain> GameWidgetClass;
+
 	/**********************************************************************/
 	/*                           Runtime State                            */
 	/**********************************************************************/
@@ -177,4 +193,8 @@ private:
 
 	/** 上一次打屏的内容：每帧算一次，只有变了才打，免得把日志刷爆 */
 	FString LastPlacementMessage;
+
+	/** 本机的 HUD 控件（只有本地玩家建） */
+	UPROPERTY(Transient)
+	TObjectPtr<UTDWidgetGameMain> GameWidget;
 };

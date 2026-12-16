@@ -3,6 +3,7 @@
 #include "Characters/Enemies/TDEnemyBase.h"
 #include "Engine/World.h"
 #include "Frameworks/GameModes/TDGameMode.h"
+#include "Frameworks/GameStates/TDGameStateBase.h"
 #include "GameFramework/Actor.h"
 #include "Path/TDPathSpline.h"
 #include "TimerManager.h"
@@ -197,6 +198,7 @@ void UTDWaveSubsystem::StartWave(int32 WaveIndex)
 		TEXT("TD.Wave.State"), 4.f, FColor::Cyan);
 
 	OnWaveChanged.Broadcast(State);
+	SyncWaveInfoToGameState();
 	StartNextGroup();
 }
 
@@ -278,6 +280,7 @@ void UTDWaveSubsystem::FinishCurrentWave()
 		TEXT("TD.Wave.State"), 4.f, FColor::Green);
 
 	OnWaveChanged.Broadcast(State);
+	SyncWaveInfoToGameState();
 
 	// 还有下一波就排个波间等待；没有说明这是最后一波
 	if (!TDWaveDefs::FindNext(CurrentWaveIndex))
@@ -307,6 +310,7 @@ void UTDWaveSubsystem::FinishAllWaves()
 
 	Debug::Print(TEXT("[Wave] 全部波次清完，赢了"), TEXT("TD.Wave.State"), 8.f, FColor::Green);
 	OnWaveChanged.Broadcast(State);
+	SyncWaveInfoToGameState();
 }
 
 void UTDWaveSubsystem::SetSpawnTimer(float Delay)
@@ -331,4 +335,14 @@ bool UTDWaveSubsystem::IsServerSide() const
 {
 	const UWorld* World = GetWorld();
 	return World && World->GetNetMode() != NM_Client;
+}
+
+void UTDWaveSubsystem::SyncWaveInfoToGameState() const
+{
+	// 因为 HUD 运行在客户端，而 UTDWaveSubsystem 的状态只在服务器上更新、不会复制
+	// GameState 客户端也有：服务器写镜像、复制下去，HUD 绑 OnWaveMirrorChanged 即可
+	if (ATDGameStateBase* TDGameState = GetWorld() ? GetWorld()->GetGameState<ATDGameStateBase>() : nullptr)
+	{
+		TDGameState->SyncWaveInfoOnServer(CurrentWaveIndex, State);
+	}
 }
