@@ -25,6 +25,9 @@ namespace TDTowerUpgradeDefs
 
 	/** 从 Tag 这条链的 1 级数到链尾一共几级（含 1 级） */
 	GENIUXYTD_API int32 GetMaxLevel(const FGameplayTag& Tag);
+
+	/** 从 FromTag 升到 ToTag 累计要花的金币（沿链把 UpgradeCost 加起来；同 tag / 断链返回已走过的部分） */
+	GENIUXYTD_API int32 SumUpgradeCost(const FGameplayTag& FromTag, const FGameplayTag& ToTag);
 }
 
 /**

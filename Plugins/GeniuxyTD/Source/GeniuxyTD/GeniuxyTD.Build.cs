@@ -56,18 +56,6 @@ public class GeniuxyTD : ModuleRules
 			}
 		);
 
-		// UTDWidgetBlueprintBuilder 用 UWidgetBlueprint / UWidgetTree 搭 WBP 控件树，只在编辑器里编
-		if (Target.bBuildEditor)
-		{
-			PrivateDependencyModuleNames.AddRange(
-				new string[]
-				{
-					"UnrealEd",
-					"UMGEditor",
-				}
-			);
-		}
-
 		DynamicallyLoadedModuleNames.AddRange(
 			new string[]
 			{

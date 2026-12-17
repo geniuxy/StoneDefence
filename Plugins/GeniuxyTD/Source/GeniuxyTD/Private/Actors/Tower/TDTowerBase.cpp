@@ -2,7 +2,6 @@
 
 #include "Abilities/GameplayAbility.h"
 #include "Abilities/GameplayAbilityTypes.h"
-#include "AbilitySystemBlueprintLibrary.h"
 #include "AttributeSets/GeAttributeSetBase.h"
 #include "Comps/GeAbilitySystemComponent.h"
 #include "Components/MeshComponent.h"
@@ -10,7 +9,6 @@
 #include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
-#include "Data/GeDataTableSubsystem.h"
 #include "Animation/AnimationAsset.h"
 #include "Data/PA_AbilitySystemGenerics_TD_Tower.h"
 #include "Engine/SkeletalMesh.h"
@@ -27,12 +25,10 @@
 #include "Net/UnrealNetwork.h"
 #include "Path/TDPathFollowComponent.h"
 #include "Path/TDPathSpline.h"
-#include "Tags/EventTags.h"
 #include "Types/TDTowerUpgradeDef.h"
 #include "Tags/TDTags.h"
 #include "Utils/GeDebugHelper.h"
 #include "Utils/TDTagHelper.h"
-#include "UObject/UObjectGlobals.h"
 
 namespace
 {
@@ -649,24 +645,9 @@ int32 ATDTowerBase::GetUpgradeCost() const
 
 int32 ATDTowerBase::GetInvestedGold() const
 {
+	// 已投入 = 1 级造价 + 沿升级链已付的升级费（表很小，两端各自算，结果一致）
 	const FGameplayTag RootTag = TDTowerUpgradeDefs::FindRootTag(ActorTag);
-	int32 Total = GetCost(RootTag);
-
-	// 沿升级链把已经走过的升级费累加上去（表很小，两端各自算，结果一致）
-	FGameplayTag Cursor = RootTag;
-	for (int32 Step = 0; Step < 32 && Cursor != ActorTag; ++Step)
-	{
-		const FTDTowerUpgradeDef* Upgrade = TDTowerUpgradeDefs::Find(Cursor);
-		if (!Upgrade || !Upgrade->ToTag.IsValid())
-		{
-			break;
-		}
-
-		Total += FMath::Max(0, Upgrade->UpgradeCost);
-		Cursor = Upgrade->ToTag;
-	}
-
-	return Total;
+	return GetCost(RootTag) + TDTowerUpgradeDefs::SumUpgradeCost(RootTag, ActorTag);
 }
 
 int32 ATDTowerBase::GetSellRefund() const

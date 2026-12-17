@@ -890,13 +890,13 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
   `BP_Button_TowerAction`（父类 `UGeCommonButtonBase`，根是 `CommonButtonTextBlock`）+ `BP_Widget_TowerDetail`
   （父类 `UTDWidgetTowerDetail`，`CanvasPanel` → 右上角 `Border` → `VerticalBox`：3 个文本 + 2 个按钮）；
   `BP_PlayerController_TD` 的 `TowerPanelClass` 已指到 `BP_Widget_TowerDetail`。
-- **建 WBP 靠 `UTDWidgetBlueprintBuilder`**（`#if WITH_EDITOR`，模块 Build.cs 的 UnrealEd / UMGEditor 依赖只在编辑期加）：
-  5.4 的 Python 拿不到 `UWidgetTree`，WBP 的树只能 C++ 建。
-  踩坑：① WBP 刚 `create_asset` 会立刻编一次，那时树还是空的会报 BindWidget 警告，搭完树后再 `compile_blueprint` 一次就干净；
-  ② 编辑器开着时新加的 C++ 类走后 `LiveCoding.Compile` 补丁生效，但 Python 的 `unreal` 模块还没这个类型，
-  要用 `unreal.find_object(None, "/Script/GeniuxyTD.Default__TDWidgetBlueprintBuilder").call_method("BuildTowerDetailTree", (wbp, btn_class))`
-  走 CDO + 反射调用（`call_method` 用 C++ 函数名，不是 python 蛇形名）；重启编辑器后 `unreal.TDWidgetBlueprintBuilder` 就正常了。
-  ③ 编辑器开着时命令行 build 会报 `Live Coding is active`，关掉编辑器后要正常编一次，把补丁里的改动落回主 DLL；
+- **WBP 是一次性编辑器工具搭的（12.18 收尾已删）**：5.4 的 Python 拿不到 `UWidgetTree`，当时临时加过
+  `UTDWidgetBlueprintBuilder`（`#if WITH_EDITOR` + Build.cs 的 UnrealEd / UMGEditor 编辑期依赖），由编辑器 Python 调用
+  搭 `BP_Button_TowerAction` / `BP_Widget_TowerDetail` 的树；资产已存进 P4，收尾时把工具连同那两个编辑期依赖一起删了。
+  踩过的坑：① WBP 刚 `create_asset` 会立刻编一次（树还空，会报 BindWidget 警告），搭完树后再 `compile_blueprint` 一次就干净；
+  ② Live Coding 补丁下新加的 C++ 类 Python 的 `unreal` 模块还不认识，要
+  `unreal.find_object(None, "/Script/...Default__...").call_method("C++函数名", (args))` 走 CDO + 反射调用，重启编辑器后才正常；
+  ③ 编辑器开着时命令行 build 报 `Live Coding is active`，关掉编辑器后正常编一次，把补丁里的改动落回主 DLL；
   ④ 编辑器关着也能改表：`UnrealEditor-Win64-DebugGame-Cmd.exe <uproject> -run=pythonscript -script=<py> -unattended -nosplash -nullrhi`
   （数据表操作全在 Python 里做，日志看 `Saved/Logs/StoneDefence.log`）；P4 的 UpdateStatus 会刷一堆 "not in client view" 错误不影响脚本执行。
 

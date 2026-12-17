@@ -209,7 +209,7 @@ public:
 	/** 造这座塔的玩家：赏金按击杀者归属，升级/出售也用它做归属校验（塔的 Owner 就是造它的控制器） */
 	ATDPlayerStateBase* GetOwnerPlayerState() const;
 
-	/** 造价读基础属性表的 `BaseGold`（先按身份 tag、再退回按类）：客户端也能算，不依赖 ASC 初始化。实塔还没生成时问 CDO */
+	/** 造价读基础属性表的 `BaseGold`（按身份 tag 扫行）：客户端也能算，不依赖 ASC 初始化。实塔还没生成时问 CDO */
 	int32 GetCost(FGameplayTag InTowerTag) const;
 
 	float GetAttackDamage() const;

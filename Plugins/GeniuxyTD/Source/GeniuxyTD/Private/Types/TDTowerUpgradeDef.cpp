@@ -40,6 +40,34 @@ namespace
 
 		return nullptr;
 	}
+
+	/** 沿升级链从 FromTag 往后走的结果：走了几步、累计升级费 */
+	struct FChainWalk
+	{
+		int32 Steps = 0;
+		int32 TotalCost = 0;
+	};
+
+	/** 从 FromTag 往后走；StopTag 有效时走到它就停，否则一直走到链尾 */
+	FChainWalk WalkChain(const FGameplayTag& FromTag, const FGameplayTag& StopTag)
+	{
+		FChainWalk Result;
+		FGameplayTag Cursor = FromTag;
+		while (Result.Steps < MaxChainSteps && Cursor.IsValid() && Cursor != StopTag)
+		{
+			const FTDTowerUpgradeDef* Row = TDTowerUpgradeDefs::Find(Cursor);
+			if (!Row || !Row->ToTag.IsValid())
+			{
+				break;
+			}
+
+			Result.TotalCost += FMath::Max(0, Row->UpgradeCost);
+			Cursor = Row->ToTag;
+			++Result.Steps;
+		}
+
+		return Result;
+	}
 }
 
 namespace TDTowerUpgradeDefs
@@ -101,22 +129,8 @@ namespace TDTowerUpgradeDefs
 			return 1;
 		}
 
-		const FGameplayTag RootTag = FindRootTag(Tag);
-		int32 Level = 1;
-		FGameplayTag Cursor = RootTag;
-		for (int32 Step = 0; Step < MaxChainSteps && Cursor != Tag; ++Step)
-		{
-			const FTDTowerUpgradeDef* Row = Find(Cursor);
-			if (!Row || !Row->ToTag.IsValid())
-			{
-				break;
-			}
-
-			Cursor = Row->ToTag;
-			++Level;
-		}
-
-		return Level;
+		// 从 1 级 tag 走到 Tag 的步数 + 1；Tag 不在链上（表里没配）走到链尾停，也按 1 级算不出错
+		return WalkChain(FindRootTag(Tag), Tag).Steps + 1;
 	}
 
 	int32 GetMaxLevel(const FGameplayTag& Tag)
@@ -126,20 +140,16 @@ namespace TDTowerUpgradeDefs
 			return 1;
 		}
 
-		int32 MaxLevel = 1;
-		FGameplayTag Cursor = FindRootTag(Tag);
-		for (int32 Step = 0; Step < MaxChainSteps; ++Step)
-		{
-			const FTDTowerUpgradeDef* Row = Find(Cursor);
-			if (!Row || !Row->ToTag.IsValid())
-			{
-				break;
-			}
+		return WalkChain(FindRootTag(Tag), FGameplayTag()).Steps + 1;
+	}
 
-			Cursor = Row->ToTag;
-			++MaxLevel;
+	int32 SumUpgradeCost(const FGameplayTag& FromTag, const FGameplayTag& ToTag)
+	{
+		if (!FromTag.IsValid() || !ToTag.IsValid() || FromTag == ToTag)
+		{
+			return 0;
 		}
 
-		return MaxLevel;
+		return WalkChain(FromTag, ToTag).TotalCost;
 	}
 }
