@@ -7,7 +7,6 @@
 #include "Abilities/GameplayAbilityTypes.h"
 #include "Characters/GeCharacterBase.h"
 #include "Interfaces/GeStateEvaluator.h"
-#include "Types/GeniuxyCommonMacro.h"
 #include "SdCharacterBase.generated.h"
 
 class UGeCharacterMovementComp;

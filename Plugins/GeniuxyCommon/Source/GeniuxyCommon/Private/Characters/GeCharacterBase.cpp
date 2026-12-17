@@ -1,5 +1,7 @@
 #include "Characters/GeCharacterBase.h"
 
+#include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/PlayerState.h"
 #include "Net/UnrealNetwork.h"
 #include "Utils/GeDebugHelper.h"
@@ -8,6 +10,14 @@ AGeCharacterBase::AGeCharacterBase(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 {
 	// 故意留空：不在这里创建 Movement/ASC，否则 GeniuxyCommon 会反向依赖 GeniuxyAnimation/GeniuxyGAS
+
+	// Mannequin / Paragon 系网格自身朝 +Y、脚底在网格原点：统一转 -90 并落到胶囊底面
+	if (USkeletalMeshComponent* MeshComp = GetMesh())
+	{
+		MeshComp->SetRelativeLocationAndRotation(
+			FVector(0.f, 0.f, -GetCapsuleComponent()->GetScaledCapsuleHalfHeight()),
+			FRotator(0.f, -90.f, 0.f));
+	}
 }
 
 void AGeCharacterBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const

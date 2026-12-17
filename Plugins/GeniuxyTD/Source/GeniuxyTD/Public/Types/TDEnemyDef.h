@@ -8,6 +8,9 @@
 #include "TDEnemyDef.generated.h"
 
 class ATDEnemyBase;
+class UAnimationAsset;
+class UMaterialInterface;
+class USkeletalMesh;
 
 // 前置声明必须放在命名空间外面：写在 namespace 里会新建一个同名的「不完整类型」
 struct FTDEnemyDef;
@@ -22,7 +25,7 @@ namespace TDEnemyDefs
 }
 
 /**
- * 敌人定义表（`DT_Actor_Enemy`）的一行：这一型敌人「叫什么、用哪个类生成」。
+ * 敌人定义表（`DT_Actor_Enemy`）的一行：这一型敌人「叫什么、用哪个类生成、长什么样」。
  *
  * 数值不在这里：血量 / 移速 / 赏金 / 到终点扣几点基地血都在 `DT_EnemyBaseStats` 或类上，按 `EnemyTag` 认行。
  * 行为也不在这里（飞行走直线之类）：表里只放「换类 / 换资产就能改」的东西，不放行为开关。
@@ -43,4 +46,16 @@ struct FTDEnemyDef : public FTableRowBase
 	/** 备注 / 以后的敌人名（HUD、伤害飘字会用它）：目前没有代码读，填着给人和下个会话看 */
 	UPROPERTY(EditAnywhere)
 	FText DisplayName;
+
+	/** 敌人骨骼网格：留空就还是占位圆柱 */
+	UPROPERTY(EditAnywhere)
+	TSoftObjectPtr<USkeletalMesh> BodyMesh;
+
+	/** 整身材质：留空用网格自带的（换色皮走这里） */
+	UPROPERTY(EditAnywhere)
+	TSoftObjectPtr<UMaterialInterface> BodyMaterial;
+
+	/** 移动循环动画（走 / 跑，必须是不带根运动的原地动画）：留空就不播 */
+	UPROPERTY(EditAnywhere)
+	TSoftObjectPtr<UAnimationAsset> MoveAnimation;
 };

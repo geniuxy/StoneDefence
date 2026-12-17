@@ -1,13 +1,18 @@
 #include "Characters/Enemies/TDEnemyBase.h"
 
 #include "Actors/Tower/TDTowerBase.h"
+#include "Animation/AnimationAsset.h"
 #include "Components/CapsuleComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Frameworks/GameStates/TDGameStateBase.h"
 #include "Frameworks/PlayerStates/TDPlayerStateBase.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "Materials/MaterialInterface.h"
 #include "Path/TDPathFollowComponent.h"
 #include "Tags/TDTags.h"
+#include "Types/TDEnemyDef.h"
 #include "Utils/GeDebugHelper.h"
 #include "Utils/TDTagHelper.h"
 #include "UObject/ConstructorHelpers.h"
@@ -60,10 +65,50 @@ void ATDEnemyBase::BeginPlay()
 	// 位移全部由推进组件直接摆位置，CharacterMovement 只留胶囊当碰撞体
 	GetCharacterMovement()->DisableMovement();
 
+	// 服务器是 Spawn 时写好的 tag，客户端拿到的是复制下来的：
+	// 两端都在这里查同一行、各自套外观（网格不复制）
+	ApplyEnemyAppearance();
+
 	// 塔只认 Tag 不认类
 	TDTagHelper::AddLooseTag(this, TDTags::TD_Enemy);
 
 	PathFollow->OnPathFinished.AddUObject(this, &ATDEnemyBase::HandlePathFinished);
+}
+
+/**********************************************************************/
+/*                             Appearance                             */
+/**********************************************************************/
+
+void ATDEnemyBase::ApplyEnemyAppearance()
+{
+	const FTDEnemyDef* EnemyDef = TDEnemyDefs::Find(CharacterTag);
+	if (!EnemyDef)
+	{
+		return;
+	}
+
+	if (USkeletalMesh* LoadedMesh = EnemyDef->BodyMesh.LoadSynchronous())
+	{
+		GetMesh()->SetSkeletalMesh(LoadedMesh);
+	}
+
+	if (UMaterialInterface* Material = EnemyDef->BodyMaterial.LoadSynchronous())
+	{
+		GetMesh()->SetMaterial(0, Material);
+	}
+
+	// 单节点循环播放（和塔的待机动画一个路子）：敌人位移不走 CharacterMovement，
+	// UGeAnimInstanceBase 拿到的速度恒为 0，状态机等 12.24 再接 ABP
+	if (UAnimationAsset* Animation = EnemyDef->MoveAnimation.LoadSynchronous())
+	{
+		if (GetMesh()->GetSkeletalMeshAsset())
+		{
+			GetMesh()->PlayAnimation(Animation, true);
+		}
+	}
+
+	// 表里配了网格（或蓝图自带网格）就让占位圆柱让位
+	PlaceholderMesh->SetVisibility(GetMesh()->GetSkeletalMeshAsset() == nullptr);
 }
 
 /**********************************************************************/

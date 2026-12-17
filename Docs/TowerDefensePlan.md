@@ -101,7 +101,7 @@
 | 12.15 | 二 | 2h | ①`UTDCardDeckComponent`：手牌、费用、冷却、用后进冷却/弃牌 ②卡牌数据表：冷却、对应塔 tag（费用读塔表 BaseGold） | 点卡扣费、卡变灰、冷却能转回来 | [✓] 12-14（提前写完，用户实测通过） |
 | 12.16 | 三 | 2h | ①卡牌→建造联动：点卡进放置模式、Esc 退卡、放完扣费 ②费用增长（击杀/时间）+ 钱不够提示 | 全程只用卡牌建塔，不用调试命令 | [✓] 12-15（提前写完，用户实测通过；时间收入默认 5s / +10） |
 | 12.17 | 四 | 2h | ①CommonUI HUD：金币、基地血、波次 ②卡牌栏（含冷却遮罩） | HUD 数值与实际一致，卡牌栏能点 | [✓] 12-16（提前完成，用户实测通过；卡牌栏美术编排留 12.23） |
-| 12.18 | 五 | 2h | ①塔详情面板：升级·出售 ②鼠标/数字键操作收口 | 纯鼠标+数字键能完整玩一局 | [ ] ______________ |
+| 12.18 | 五 | 2h | ①塔详情面板：升级·出售 ②鼠标/数字键操作收口 | 纯鼠标+数字键能完整玩一局 | [✓] 12-17（用户实测通过；塔详情面板升级·出售 + 选中/悬停收口） |
 
 ### P3 配置与 AI（12.19 – 12.22，10h）
 
@@ -225,9 +225,9 @@
    `ATDEnemyBase(const FObjectInitializer& ObjectInitializer) : Super(ObjectInitializer)`。
 9. 控制器里别用 `SpawnLocation` 当局部变量名：`APlayerController` 自己有这个成员，MSVC 按 `/W4 + 警告当错误` 直接拦（C4458）。
 10. **塔 / NPC 的能力必须是 `NetExecutionPolicy = ServerOnly`**。没有 PlayerController 的宿主，`AbilityActorInfo->IsLocallyControlled()`
-   会落到 `IsNetAuthority()`（看 `ActorInfo->OwnerActor` 的 role）；而引擎默认的 `LocalPredicted` 在
-   `HasNetworkAuthorityToActivateTriggeredAbility` 里只看「本地控制」，判假就**静默丢掉事件触发**
-   （`HandleGameplayEvent` 返回 0、没有任何日志，`CanActivateAbility` 根本不会被调用）。12.11 的「塔打不出子弹」就是这个。
+      会落到 `IsNetAuthority()`（看 `ActorInfo->OwnerActor` 的 role）；而引擎默认的 `LocalPredicted` 在
+      `HasNetworkAuthorityToActivateTriggeredAbility` 里只看「本地控制」，判假就**静默丢掉事件触发**
+      （`HandleGameplayEvent` 返回 0、没有任何日志，`CanActivateAbility` 根本不会被调用）。12.11 的「塔打不出子弹」就是这个。
 11. 能力统一用 `InstancedPerActor`（已写进 `UGeGameplayAbilityBase` 构造）：非实例化时 `bIsActive` 挂在 **CDO** 上，
     只要有一次激活漏调 `EndAbility`，同类能力在所有宿主上一起变哑，而且没有任何日志。
 12. `UDataTable` **没有** `IsDataValid`（不像 `UPrimaryDataAsset`），行结构只有 `OnPostDataImport` / `OnDataTableChanged`
@@ -659,7 +659,8 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 
 **欠账（12.13 收工时仍留着的）**
 - `FTDWaveDef` 已接上（见下面的收工小节）；波号重复 / 缺号还没有专门的检查，`FindNext` 只能容忍缺号。
-- 三种敌人都没配骨骼网格（场上还是占位圆柱），美术留 12.24；软引用配置等过一遍资产再加。
+- ~~三种敌人都没配骨骼网格（场上还是占位圆柱）~~ → 12.18 后补里已给 `FTDEnemyDef` 加 `BodyMesh` / `BodyMaterial` /
+  `MoveAnimation`，重启编辑器后在 `DT_Actor_Enemy` 里配；状态机 / 混合动画仍留 12.24。
 - 想单独试快速 / 飞行：把 `BP_PlayerController_TD` 的 `DebugEnemyTag` 改成 `TD.Enemy.Fast` / `.Flying` 再按 `4`
   （`DebugEnemyClass` 已删，类从 `DT_Actor_Enemy` 查）。
 
@@ -899,6 +900,23 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
   ③ 编辑器开着时命令行 build 报 `Live Coding is active`，关掉编辑器后正常编一次，把补丁里的改动落回主 DLL；
   ④ 编辑器关着也能改表：`UnrealEditor-Win64-DebugGame-Cmd.exe <uproject> -run=pythonscript -script=<py> -unattended -nosplash -nullrhi`
   （数据表操作全在 Python 里做，日志看 `Saved/Logs/StoneDefence.log`）；P4 的 UpdateStatus 会刷一堆 "not in client view" 错误不影响脚本执行。
+
+**12.18 后补：敌人模型也走表（12.19 前置，已改代码，待重启编辑器填表）**
+- `FTDEnemyDef` 学 `FTDTowerDef` 加了三个软引用：`BodyMesh`（骨骼网格，留空仍是占位圆柱）、
+  `BodyMaterial`（整身材质，留空用网格自带的，换色皮走这里）、`MoveAnimation`（走 / 跑循环动画，留空不播）。
+- `ATDEnemyBase::BeginPlay` 按 `CharacterTag` 查 `DT_Actor_Enemy` 套外观，服务器 / 客户端各自套（网格不复制），
+  有了网格就隐藏 `PlaceholderMesh`。
+- 骨骼网格的 -90 yaw 和落脚点（Z 落到胶囊底面；Mannequin / Paragon 小兵都朝 +Y、脚底在原点）统一提到
+  `AGeCharacterBase` 构造函数里，所有角色共用。
+- **动画先用单节点 `PlayAnimation` 循环播**（和塔的待机动画一个路子），不建 ABP：敌人位移走路径推进组件、
+  没走 CharacterMovement，`UGeAnimInstanceBase` 读到的速度恒为 0，速度驱动的 ABP 现在拿不到输入；
+  状态机（Idle/Move/Attack/Hit/Death + 混合）仍按原计划 12.24 再接 ABP。
+  Paragon 小兵的动画都是 `enable_root_motion=false` 的原地动画，单节点播正合适（骨架要跟网格对上：
+  Melee / Ranged 共用 `Minion_Lane_Core_Skeleton`，Siege / Super 各用各的）。
+- 待办：编辑器重启后把 `DT_Actor_Enemy` 3 行的 `BodyMesh` / `MoveAnimation` 指到 `Content/ParagonMinions`
+  （Down_Minions 的 Melee / Ranged / Siege / Super 各一个 Dawn；换色用 Dusk 同名网格 —— Dusk 没有自己的
+  Skeleton，依赖 Down_Minions；飞行兵没有飞行小兵动画，先留空）。
+- 踩坑：`ACharacter` 自带成员 `Mesh`，局部变量别叫 `Mesh`（C4458 按错误报）。
 
 **下次第一条（12.19）**：敌人 AI 状态机（Move → 到点 → 攻击基地/自爆）+ 受击反馈。
 
