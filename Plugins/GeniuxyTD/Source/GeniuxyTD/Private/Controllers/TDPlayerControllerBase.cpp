@@ -424,7 +424,7 @@ ATDTowerBase* ATDPlayerControllerBase::FindTowerAtCursor()
 void ATDPlayerControllerBase::UpdateHoverCursor()
 {
 	// 放塔时左键是确认落塔，不提示选塔；服务器 / 非本地控制器没有光标
-	const bool bHovering = !GhostTower && IsLocalController() && FindTowerAtCursor() != nullptr;
+	const bool bHovering = !GhostTower && !GetSelectedTower() && IsLocalController() && FindTowerAtCursor() != nullptr;
 	if (bHovering == bHoveringSelectableTower)
 	{
 		return;
