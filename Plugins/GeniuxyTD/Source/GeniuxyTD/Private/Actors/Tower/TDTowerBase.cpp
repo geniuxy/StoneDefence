@@ -1,5 +1,6 @@
 #include "Actors/Tower/TDTowerBase.h"
 
+#include "Abilities/GameplayAbility.h"
 #include "Abilities/GameplayAbilityTypes.h"
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AttributeSets/GeAttributeSetBase.h"
@@ -27,6 +28,7 @@
 #include "Path/TDPathFollowComponent.h"
 #include "Path/TDPathSpline.h"
 #include "Tags/EventTags.h"
+#include "Types/TDTowerUpgradeDef.h"
 #include "Tags/TDTags.h"
 #include "Utils/GeDebugHelper.h"
 #include "Utils/TDTagHelper.h"
@@ -34,6 +36,9 @@
 
 namespace
 {
+	/** 出售返还比例（占总投入）：12.18 定 70%，配置收口时挪进表 */
+	constexpr float SellRefundRatio = 0.7f;
+
 	/** 把 Mesh 所有材质槽换成 NewMaterial */
 	void ApplyToMesh(UMeshComponent* Mesh, UMaterialInterface* NewMaterial)
 	{
@@ -485,7 +490,19 @@ void ATDTowerBase::GrantTowerAbilities(const FTDTowerDef& TowerDef)
 		return;
 	}
 
-	// 塔不认识 GA 类：按 tag 查能力表拿到实现类，再让 ASC 现在授予
+	GrantedAbilityClasses = ResolveTowerAbilityClasses(TowerDef);
+
+	// 出生这批只往 BasicAbilities 里排，真正的授予由随后的 ServerSideInit → GiveInitialAbilities 做
+	for (const TSubclassOf<UGameplayAbility>& AbilityClass : GrantedAbilityClasses)
+	{
+		AbilitySystemComp->AddBasicAbility(AbilityClass);
+	}
+}
+
+TArray<TSubclassOf<UGameplayAbility>> ATDTowerBase::ResolveTowerAbilityClasses(const FTDTowerDef& TowerDef) const
+{
+	// 塔不认识 GA 类：按 tag 查能力表拿到实现类
+	TArray<TSubclassOf<UGameplayAbility>> AbilityClasses;
 	for (const FGameplayTag& AbilityTag : TowerDef.BasicAbilityTags)
 	{
 		const FGeAbilityDef* AbilityDef = GeAbilityDefs::Find(AbilityTag);
@@ -499,9 +516,74 @@ void ATDTowerBase::GrantTowerAbilities(const FTDTowerDef& TowerDef)
 			continue;
 		}
 
-		// 只往 BasicAbilities 里排，真正的授予由随后的 ServerSideInit → GiveInitialAbilities 做
-		AbilitySystemComp->AddBasicAbility(AbilityDef->AbilityClass);
+		AbilityClasses.Add(AbilityDef->AbilityClass);
 	}
+
+	return AbilityClasses;
+}
+
+void ATDTowerBase::RefreshTowerAbilities(const FTDTowerDef& TowerDef)
+{
+	if (!HasAuthority() || bGhost || !AbilitySystemComp)
+	{
+		return;
+	}
+
+	const TArray<TSubclassOf<UGameplayAbility>> NewClasses = ResolveTowerAbilityClasses(TowerDef);
+
+	// 差量替换：只清「旧有、新没有」的，只授「新有、旧没有」的；两级共用的那条 GA 原样保留，
+	// 不然 ClearAbility 会把正在激活的它 End 掉（冷却 GE 虽然还在 ASC 上，但实例状态会重置）
+	TArray<TSubclassOf<UGameplayAbility>> ClassesToRemove;
+	for (const TSubclassOf<UGameplayAbility>& OldClass : GrantedAbilityClasses)
+	{
+		if (!NewClasses.Contains(OldClass))
+		{
+			ClassesToRemove.Add(OldClass);
+		}
+	}
+
+	if (ClassesToRemove.Num() > 0)
+	{
+		// 先拷贝再遍历：ClearAbility 会改 ActivatableAbilities 数组
+		const TArray<FGameplayAbilitySpec> GrantedSpecs = AbilitySystemComp->GetActivatableAbilities();
+		for (const FGameplayAbilitySpec& Spec : GrantedSpecs)
+		{
+			if (!Spec.Ability)
+			{
+				continue;
+			}
+
+			const TSubclassOf<UGameplayAbility> SpecClass(Spec.Ability->GetClass());
+			if (ClassesToRemove.Contains(SpecClass))
+			{
+				AbilitySystemComp->ClearAbility(Spec.Handle);
+			}
+		}
+	}
+
+	for (const TSubclassOf<UGameplayAbility>& NewClass : NewClasses)
+	{
+		if (!GrantedAbilityClasses.Contains(NewClass))
+		{
+			AbilitySystemComp->GrantAbilityByClass(NewClass);
+		}
+	}
+
+	GrantedAbilityClasses = NewClasses;
+}
+
+void ATDTowerBase::ApplyTowerDefLook(const FTDTowerDef& TowerDef)
+{
+	TargetingStrategy = TowerDef.TargetingStrategy;
+	TargetScanInterval = FMath::Max(TowerDef.TargetScanInterval, 0.01f);
+	// 表里没配事件就保留 C++ 默认（单个 Ge.Event.Shoot）
+	if (!TowerDef.AttackAbilitiesEventTags.IsEmpty())
+	{
+		TriggerFireEventTags = TowerDef.AttackAbilitiesEventTags;
+	}
+
+	ApplyTowerAppearance(TowerDef);
+	ApplyTowerDefValues(TowerDef);
 }
 
 void ATDTowerBase::ApplyTowerDef()
@@ -534,25 +616,232 @@ void ATDTowerBase::ApplyTowerDef()
 		return;
 	}
 
-	TargetingStrategy = TowerDef->TargetingStrategy;
-	TargetScanInterval = FMath::Max(TowerDef->TargetScanInterval, 0.01f);
-	// 表里没配事件就保留 C++ 默认（单个 Ge.Event.Shoot）
-	if (!TowerDef->AttackAbilitiesEventTags.IsEmpty())
-	{
-		TriggerFireEventTags = TowerDef->AttackAbilitiesEventTags;
-	}
+	ApplyTowerDefLook(*TowerDef);
 
-	ApplyTowerAppearance(*TowerDef);
-
-	// 授权能力：塔只认 tag（表里 BasicGATags → DT_AbilityDefs 的 AbilityClass）；Ghost 服务器上不存在，不授予
+	// 出生这批能力只排队一次（ServerSideInit 授予）；升级换级由 RefreshTowerAbilities 做差量替换
 	if (HasAuthority() && !bGhost)
 	{
 		GrantTowerAbilities(*TowerDef);
 	}
 
-	ApplyTowerDefValues(*TowerDef);
-
 	bTowerDefApplied = true;
+}
+
+/**********************************************************************/
+/*                            Tower Level                             */
+/**********************************************************************/
+
+int32 ATDTowerBase::GetTowerLevel() const
+{
+	return TDTowerUpgradeDefs::GetLevelNumber(ActorTag);
+}
+
+int32 ATDTowerBase::GetMaxLevel() const
+{
+	return TDTowerUpgradeDefs::GetMaxLevel(ActorTag);
+}
+
+int32 ATDTowerBase::GetUpgradeCost() const
+{
+	const FTDTowerUpgradeDef* Upgrade = TDTowerUpgradeDefs::Find(ActorTag);
+	return Upgrade ? FMath::Max(0, Upgrade->UpgradeCost) : 0;
+}
+
+int32 ATDTowerBase::GetInvestedGold() const
+{
+	const FGameplayTag RootTag = TDTowerUpgradeDefs::FindRootTag(ActorTag);
+	int32 Total = GetCost(RootTag);
+
+	// 沿升级链把已经走过的升级费累加上去（表很小，两端各自算，结果一致）
+	FGameplayTag Cursor = RootTag;
+	for (int32 Step = 0; Step < 32 && Cursor != ActorTag; ++Step)
+	{
+		const FTDTowerUpgradeDef* Upgrade = TDTowerUpgradeDefs::Find(Cursor);
+		if (!Upgrade || !Upgrade->ToTag.IsValid())
+		{
+			break;
+		}
+
+		Total += FMath::Max(0, Upgrade->UpgradeCost);
+		Cursor = Upgrade->ToTag;
+	}
+
+	return Total;
+}
+
+int32 ATDTowerBase::GetSellRefund() const
+{
+	return FMath::RoundToInt(GetInvestedGold() * SellRefundRatio);
+}
+
+bool ATDTowerBase::CanUpgrade(FString* OutReason) const
+{
+	if (bGhost)
+	{
+		if (OutReason)
+		{
+			*OutReason = TEXT("预览中的塔不能升级");
+		}
+		return false;
+	}
+
+	const FTDTowerUpgradeDef* Upgrade = TDTowerUpgradeDefs::Find(ActorTag);
+	if (!Upgrade || !Upgrade->ToTag.IsValid())
+	{
+		if (OutReason)
+		{
+			*OutReason = TEXT("已满级");
+		}
+		return false;
+	}
+
+	const ATDPlayerStateBase* PlayerState = GetOwnerPlayerState();
+	if (!PlayerState)
+	{
+		if (OutReason)
+		{
+			*OutReason = TEXT("这座塔没有归属玩家");
+		}
+		return false;
+	}
+
+	if (!PlayerState->CanAfford(Upgrade->UpgradeCost))
+	{
+		if (OutReason)
+		{
+			*OutReason = FString::Printf(TEXT("金币不够（需要 %d，现有 %d）"), Upgrade->UpgradeCost, PlayerState->GetGold());
+		}
+		return false;
+	}
+
+	return true;
+}
+
+void ATDTowerBase::RequestUpgrade()
+{
+	FString Reason;
+	if (!CanUpgrade(&Reason))
+	{
+		Debug::Print(FString::Printf(TEXT("[Tower] 不能升级：%s"), *Reason), TEXT("TD.Tower.Level"), 3.f, FColor::Red);
+		return;
+	}
+
+	ServerRequestUpgrade();
+}
+
+void ATDTowerBase::RequestSell()
+{
+	if (bGhost)
+	{
+		return;
+	}
+
+	if (!GetOwnerPlayerState())
+	{
+		Debug::Print(TEXT("[Tower] 这座塔没有归属玩家，不能出售"), TEXT("TD.Tower.Level"), 3.f, FColor::Red);
+		return;
+	}
+
+	ServerRequestSell();
+}
+
+void ATDTowerBase::ServerRequestUpgrade_Implementation()
+{
+	// 客户端已经预判过，但金币是复制下来的可能过期，服务器必须再判一遍
+	FString Reason;
+	if (!CanUpgrade(&Reason))
+	{
+		Debug::Print(FString::Printf(TEXT("[Tower] 服务器拒绝升级：%s"), *Reason),
+			TEXT("TD.Tower.Level.Server"), 3.f, FColor::Red);
+		return;
+	}
+
+	ATDPlayerStateBase* PlayerState = GetOwnerPlayerState();
+	const FTDTowerUpgradeDef* Upgrade = TDTowerUpgradeDefs::Find(ActorTag);
+	if (!PlayerState || !Upgrade)
+	{
+		return;
+	}
+
+	const int32 Cost = FMath::Max(0, Upgrade->UpgradeCost);
+	PlayerState->ServerTrySpendGold(Cost);
+	if (!ApplyUpgradeLevel(*Upgrade))
+	{
+		PlayerState->ServerAddGold(Cost);
+		Debug::Print(TEXT("[Tower] 升级数据缺失，金币已退回"), TEXT("TD.Tower.Level.Server"), 3.f, FColor::Red);
+		return;
+	}
+
+	Debug::Print(FString::Printf(TEXT("[Tower] %s 升到 %d 级（花费 %d）"), *GetName(), GetTowerLevel(), Cost),
+		TEXT("TD.Tower.Level.Server"), 3.f, FColor::Green);
+}
+
+void ATDTowerBase::ServerRequestSell_Implementation()
+{
+	if (bGhost)
+	{
+		return;
+	}
+
+	ATDPlayerStateBase* PlayerState = GetOwnerPlayerState();
+	if (!PlayerState)
+	{
+		Debug::Print(TEXT("[Tower] 出售失败：没有归属玩家"), TEXT("TD.Tower.Level.Server"), 3.f, FColor::Orange);
+		return;
+	}
+
+	const int32 Refund = GetSellRefund();
+	PlayerState->ServerAddGold(Refund);
+	Debug::Print(FString::Printf(TEXT("[Tower] 出售 %s，返还 %d"), *GetName(), Refund),
+		TEXT("TD.Tower.Level.Server"), 3.f, FColor::Green);
+
+	// 格子占用由 EndPlay 的 ReleaseOccupation 释放；塔没了以后控制器下一帧清掉选中
+	Destroy();
+}
+
+void ATDTowerBase::HandleActorTagChanged()
+{
+	// 客户端收到新身份 tag（服务器自己改完也会直接调它）：按新 tag 重套外观，属性等属性集复制
+	if (bGhost || !HasActorBegunPlay())
+	{
+		return;
+	}
+
+	if (const FTDTowerDef* TowerDef = TDTowerDefs::Find(ActorTag))
+	{
+		ApplyTowerDefLook(*TowerDef);
+	}
+
+	OnTowerChanged.Broadcast();
+}
+
+bool ATDTowerBase::ApplyUpgradeLevel(const FTDTowerUpgradeDef& UpgradeDef)
+{
+	const FTDTowerDef* NextTowerDef = TDTowerDefs::Find(UpgradeDef.ToTag);
+	if (!NextTowerDef || !AbilitySystemComp)
+	{
+		return false;
+	}
+
+	// 属性的身份 tag 换成新级；属性行缺了就换回旧 tag（外观也跟着还原），别留下半升级状态
+	const FGameplayTag OldTag = ActorTag;
+	SetActorTag(UpgradeDef.ToTag);
+	if (!AbilitySystemComp->ReinitializeBaseAttributes())
+	{
+		SetActorTag(OldTag);
+		if (const FTDTowerDef* OldTowerDef = TDTowerDefs::Find(OldTag))
+		{
+			ApplyTowerDefLook(*OldTowerDef);
+		}
+		return false;
+	}
+
+	// 升级不掉血，属性按新等级重置后把当前血量拉满
+	AbilitySystemComp->ApplyFullStatsEffect();
+	// 新等级可以配自己的 GA（BasicAbilityTags）：按新表做差量替换，同一套就不重授
+	RefreshTowerAbilities(*NextTowerDef);
+	HandleActorTagChanged();
+	return true;
 }
 
 /**********************************************************************/
@@ -588,6 +877,11 @@ int32 ATDTowerBase::GetCost(FGameplayTag InTowerTag) const
 	}
 
 	return 0;
+}
+
+float ATDTowerBase::GetAttackDamage() const
+{
+	return AttributeSet ? AttributeSet->GetAttackDamage() : 0;
 }
 
 float ATDTowerBase::GetAttackRange() const

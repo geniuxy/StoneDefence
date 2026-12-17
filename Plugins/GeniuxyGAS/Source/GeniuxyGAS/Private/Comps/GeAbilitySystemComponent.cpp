@@ -61,6 +61,19 @@ void UGeAbilitySystemComponent::AddBasicAbility(
 	Entry.InputID = InInputID;
 }
 
+FGameplayAbilitySpecHandle UGeAbilitySystemComponent::GrantAbilityByClass(
+	TSubclassOf<UGameplayAbility> AbilityClass, int32 Level, EAbilityInputID InInputID)
+{
+	if (!AbilityClass || !GetOwner() || !GetOwner()->HasAuthority())
+	{
+		return FGameplayAbilitySpecHandle();
+	}
+
+	// 和初始能力同一条路：引擎只在 GiveAbility 里按 AbilityTriggers 建「事件→能力」映射，授予前先刷一次
+	SyncAbilityTriggersBeforeGrant(AbilityClass.Get());
+	return GiveAbility(FGameplayAbilitySpec(AbilityClass, Level, (int32)InInputID, nullptr));
+}
+
 void UGeAbilitySystemComponent::ApplyFullStatsEffect()
 {
 	AuthApplyGameplayEffect(UGE_FullStats::StaticClass());
@@ -167,12 +180,31 @@ void UGeAbilitySystemComponent::InitializeBaseAttributes()
 		return;
 	}
 
+	ApplyBaseStatRow(ResolveIdentityTag());
+}
+
+bool UGeAbilitySystemComponent::ReinitializeBaseAttributes()
+{
+	if (!AbilitySystemGenerics || !AbilitySystemGenerics->GetBaseStatDataTable() ||
+		!GetOwner() || !GetOwner()->HasAuthority())
+	{
+		return false;
+	}
+
+	return ApplyBaseStatRow(ResolveIdentityTag());
+}
+
+FGameplayTag UGeAbilitySystemComponent::ResolveIdentityTag() const
+{
 	// 行是「身份 tag → 数值」：身份问 owner（塔的 ActorTag / 角色的 CharacterTag 都由 IGeActorIdentity 暴露），
-	// ASC 不存副本；直接读 GetRowMap 的指针就行，别拿 Key 去 FindRow 查第二遍
-	UDataTable* BaseStatDataTable = AbilitySystemGenerics->GetBaseStatDataTable();
+	// ASC 不存副本
 	const IGeActorIdentity* Identity = Cast<IGeActorIdentity>(GetOwner());
-	const FGameplayTag IdentityTag = Identity ? Identity->GetIdentityTag() : FGameplayTag();
-	const FBaseStats* BaseStats = FindBaseStatRow(BaseStatDataTable, IdentityTag);
+	return Identity ? Identity->GetIdentityTag() : FGameplayTag();
+}
+
+bool UGeAbilitySystemComponent::ApplyBaseStatRow(const FGameplayTag& IdentityTag)
+{
+	const FBaseStats* BaseStats = FindBaseStatRow(AbilitySystemGenerics->GetBaseStatDataTable(), IdentityTag);
 	if (!BaseStats)
 	{
 		// 没行 = 全 0 属性（0 血、0 射程、免费塔），而且不会崩，所以必须打出来。
@@ -184,7 +216,7 @@ void UGeAbilitySystemComponent::InitializeBaseAttributes()
 			TEXT("GAS.MissingStatRow"),
 			8.f,
 			FColor::Orange);
-		return;
+		return false;
 	}
 
 	SetNumericAttributeBase(UGeAttributeSetBase::GetMaxHealthAttribute(), BaseStats->BaseMaxHealth);
@@ -210,6 +242,8 @@ void UGeAbilitySystemComponent::InitializeBaseAttributes()
 			UGeAttributeSetHero::GetIntelligenceGrowthRateAttribute(), BaseStats->IntelligenceGrowthRate
 		);
 	}
+
+	return true;
 }
 
 void UGeAbilitySystemComponent::InitializeBaseGameplayEffects()

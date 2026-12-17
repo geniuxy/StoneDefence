@@ -1,4 +1,4 @@
-﻿// Copyright Epic Games, Inc. All Rights Reserved.
+// Copyright Epic Games, Inc. All Rights Reserved.
 
 #pragma once
 
@@ -6,6 +6,7 @@
 #include "Actors/TDActorBase.h"
 #include "TDGridVolume.generated.h"
 
+class APlayerController;
 class ATDPathSpline;
 class ATDBuildPlatform;
 
@@ -97,8 +98,12 @@ public:
 	/*                           光标与高亮                               */
 	/**********************************************************************/
 public:
-	/** 光标下的格子；没有光标 / 视线与网格平面平行 / 落在网格外都返回 false */
-	bool GetCellUnderCursor(FIntPoint& OutCell) const;
+	/**
+	 * 光标下的格子；没有光标 / 视线与网格平面平行 / 落在网格外都返回 false。
+	 * CursorOwner = 按谁的光标算（放置 / 选塔由控制器传自己）；不传就取本机的第一个本地玩家。
+	 * 不能拿 GetFirstPlayerController：联机 listen server 里它可能是别的客户端的服务器侧 PC，没有本机光标。
+	 */
+	bool GetCellUnderCursor(FIntPoint& OutCell, const APlayerController* CursorOwner = nullptr) const;
 
 	/** 放置流程接管高亮时关掉网格自带的悬停块，免得和 Ghost 的方块叠在一起 */
 	void SetHoverMarkerEnabled(bool bEnabled);

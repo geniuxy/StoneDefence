@@ -13,12 +13,17 @@ class ATDPathSpline;
 class ATDPlayerStateBase;
 class UAnimationAsset;
 class UBoxComponent;
+class UGameplayAbility;
 class UGeAbilitySystemComponent;
 class UGeAttributeSetBase;
 class UMaterialInterface;
 class USceneComponent;
 class USkeletalMeshComponent;
 class UStaticMeshComponent;
+struct FTDTowerUpgradeDef;
+
+/** 塔的等级 / 数值变化（升级成功或客户端收到复制）：HUD 面板绑它刷新，不轮询 */
+DECLARE_MULTICAST_DELEGATE(FOnTDTowerChanged);
 
 /**
  * 塔的公共根：塔身与武器装配、格子落位、索敌、转头、调试射程圈。
@@ -124,11 +129,20 @@ protected:
 	/** 表里的外观：网格 / 材质 / 待机动画（软引用，套用时同步加载，塔生成不频繁） */
 	void ApplyTowerAppearance(const FTDTowerDef& TowerDef);
 
-	/** 表里的 BasicGATags → 能力表的 AbilityClass → 现在就授予（只在服务器、非 Ghost） */
+	/** 出生时按表里的 BasicGATags → 能力表的 AbilityClass 排队，等 ServerSideInit 统一授予（只在服务器、非 Ghost） */
 	void GrantTowerAbilities(const FTDTowerDef& TowerDef);
 
 private:
-	/** 按当前 ActorTag 取表并套用，只生效一次；取不到就保留下面的 C++ 默认值（表还没建也能进 PIE） */
+	/** 表里的 BasicGATags → 能力表的 AbilityClass；缺行打橙字跳过 */
+	TArray<TSubclassOf<UGameplayAbility>> ResolveTowerAbilityClasses(const FTDTowerDef& TowerDef) const;
+
+	/** 升级换级后按新表做能力差量替换：旧能力 ClearAbility、新能力 GrantAbilityByClass（只在服务器） */
+	void RefreshTowerAbilities(const FTDTowerDef& TowerDef);
+
+	/** 按当前 ActorTag 把外观 / 开火事件 / 索敌 / 子类独有字段套一遍：升级换 tag 时也走这一条 */
+	void ApplyTowerDefLook(const FTDTowerDef& TowerDef);
+
+	/** 按当前 ActorTag 取表并套用，只生效一次（出生这批能力排队也在这里）；取不到就保留 C++ 默认值 */
 	void ApplyTowerDef();
 
 	/** 索敌策略：表里覆盖，默认「最前」 */
@@ -138,6 +152,53 @@ private:
 	float TargetScanInterval = 0.2f;
 
 	/**********************************************************************/
+	/*                            Tower Level                             */
+	/**********************************************************************/
+public:
+	/** 当前等级（1 起）：按升级链从 1 级 tag 数出来。别叫 GetLevel：AActor 那个返回 ULevel* */
+	int32 GetTowerLevel() const;
+
+	/** 升级链一共几级（没配升级行就是 1） */
+	int32 GetMaxLevel() const;
+
+	/** 升到下一级要花的金币（已满级返回 0） */
+	int32 GetUpgradeCost() const;
+
+	/** 已投入金币 = 1 级造价 + 已付的升级费；出售按它算返还 */
+	int32 GetInvestedGold() const;
+
+	/** 出售返还 = 已投入 × 70% */
+	int32 GetSellRefund() const;
+
+	/** 能不能升级；不能就填 OutReason（已满级 / 金币不够 / 没归属） */
+	bool CanUpgrade(FString* OutReason = nullptr) const;
+
+	/** 面板按钮入口：本地预判后发 Server RPC；真正的校验 / 扣钱 / 生效都在服务器 */
+	void RequestUpgrade();
+	void RequestSell();
+
+	/** 等级 / 数值变了（升级成功或客户端收到复制）：HUD 面板绑它刷新，不轮询 */
+	FOnTDTowerChanged OnTowerChanged;
+
+protected:
+	/**
+	 * 客户端只能请求：塔的 Owner 是造它的控制器，服务器按 Owner 链校验归属。
+	 * 升级顺序和放塔一样：先校验 → 再扣钱 → 再生效，生效失败把金币退回。
+	 */
+	UFUNCTION(Server, Reliable)
+	void ServerRequestUpgrade();
+
+	UFUNCTION(Server, Reliable)
+	void ServerRequestSell();
+
+	/** 身份 tag 变了（客户端收到复制）：按新 tag 重套外观，属性等属性集复制 */
+	virtual void HandleActorTagChanged() override;
+
+private:
+	/** 服务器升级生效：换 ActorTag → 按新身份重读属性 → 重套外观与索敌；缺行返回 false（调用方回滚金币） */
+	bool ApplyUpgradeLevel(const FTDTowerUpgradeDef& UpgradeDef);
+
+	/**********************************************************************/
 	/*                            Data Access                             */
 	/**********************************************************************/
 public:
@@ -145,12 +206,13 @@ public:
 	FORCEINLINE AActor* GetCurrentTarget() const { return CurrentTarget.Get(); }
 	FORCEINLINE FIntPoint GetPlacementCell() const { return PlacementCell; }
 
-	/** 造这座塔的玩家：赏金按击杀者归属，以后升级/出售鉴权也能用（塔的 Owner 就是造它的控制器） */
+	/** 造这座塔的玩家：赏金按击杀者归属，升级/出售也用它做归属校验（塔的 Owner 就是造它的控制器） */
 	ATDPlayerStateBase* GetOwnerPlayerState() const;
 
 	/** 造价读基础属性表的 `BaseGold`（先按身份 tag、再退回按类）：客户端也能算，不依赖 ASC 初始化。实塔还没生成时问 CDO */
 	int32 GetCost(FGameplayTag InTowerTag) const;
 
+	float GetAttackDamage() const;
 	float GetAttackRange() const;
 	float GetAttackInterval() const;
 	float GetTurnSpeed() const;
@@ -232,6 +294,10 @@ private:
 	/** 表已经套过了：能力不能重复排进 BasicAbilities（GiveAbility 不去重），所以这条兼作幂等标记 */
 	UPROPERTY(Transient)
 	bool bTowerDefApplied = false;
+
+	/** 当前等级由塔表授予的能力类：升级换级时按它清掉旧的，只做差量替换 */
+	UPROPERTY(Transient)
+	TArray<TSubclassOf<UGameplayAbility>> GrantedAbilityClasses;
 
 	/** 距下次索敌还剩多久 */
 	float ScanCooldown = 0.f;

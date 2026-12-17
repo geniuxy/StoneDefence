@@ -13,3 +13,8 @@ void AGeActorBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLife
 
 	DOREPLIFETIME(AGeActorBase, ActorTag);
 }
+
+void AGeActorBase::OnRep_ActorTag()
+{
+	HandleActorTagChanged();
+}

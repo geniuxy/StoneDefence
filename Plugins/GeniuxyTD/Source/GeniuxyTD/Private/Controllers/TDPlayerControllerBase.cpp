@@ -7,6 +7,7 @@
 #include "Blueprint/UserWidget.h"
 #include "Card/TDCardDeckComponent.h"
 #include "Characters/Enemies/TDEnemyBase.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Framework/Application/SlateApplication.h"
@@ -15,13 +16,54 @@
 #include "Grid/TDGridVolume.h"
 #include "InputCoreTypes.h"
 #include "Materials/MaterialInterface.h"
+#include "Rendering/DrawElementTypes.h"
 #include "Tags/TDTags.h"
 #include "Types/TDTowerDef.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Utils/GeDebugHelper.h"
 #include "Utils/GeInputHelper.h"
 #include "Wave/TDWaveSubsystem.h"
+#include "Widgets/SLeafWidget.h"
 #include "Widgets/TDWidgetGameMain.h"
+#include "Widgets/TDWidgetTowerDetail.h"
+
+namespace
+{
+	/** 悬停在可选中塔上的提示光标：淡绿色箭头，热点和系统光标一样在左上角 */
+	class SHoverTowerCursor : public SLeafWidget
+	{
+	public:
+		SLATE_BEGIN_ARGS(SHoverTowerCursor) {}
+		SLATE_END_ARGS()
+
+		void Construct(const FArguments& InArgs) {}
+
+		virtual FVector2D ComputeDesiredSize(float LayoutScaleMultiplier) const override
+		{
+			return FVector2D(16.f, 20.f);
+		}
+
+		virtual int32 OnPaint(
+			const FPaintArgs& Args,
+			const FGeometry& AllottedGeometry,
+			const FSlateRect& MyCullingRect,
+			FSlateWindowElementList& OutDrawElements,
+			int32 LayerId,
+			const FWidgetStyle& InWidgetStyle,
+			bool bParentEnabled) const override
+		{
+			const FLinearColor Color(0.55f, 1.f, 0.55f, 0.95f);
+			const TArray<FVector2f> ArrowPoints = {
+				FVector2f(0.f, 0.f), FVector2f(0.f, 16.f), FVector2f(4.f, 12.f),
+				FVector2f(7.f, 19.f), FVector2f(10.f, 17.5f), FVector2f(7.f, 10.5f),
+				FVector2f(12.f, 10.5f), FVector2f(0.f, 0.f),
+			};
+			FSlateDrawElement::MakeLines(OutDrawElements, LayerId, AllottedGeometry.ToPaintGeometry(), ArrowPoints,
+				ESlateDrawEffect::None, Color, true, 1.8f);
+			return LayerId + 1;
+		}
+	};
+}
 
 ATDPlayerControllerBase::ATDPlayerControllerBase()
 {
@@ -30,6 +72,9 @@ ATDPlayerControllerBase::ATDPlayerControllerBase()
 
 	// HUD 默认用纯 C++ 的那棵控件树；要换 WBP 子类在蓝图里把 GameWidgetClass 指过去
 	GameWidgetClass = UTDWidgetGameMain::StaticClass();
+
+	// 塔详情面板同理：蓝图里把 TowerPanelClass 指到 BP_Widget_TowerDetail
+	TowerPanelClass = UTDWidgetTowerDetail::StaticClass();
 
 	// 调试刷怪默认走小兵那一行；快速 / 飞行在蓝图里改 tag 就行
 	DebugEnemyTag = TDTags::TD_Enemy_Minion;
@@ -65,6 +110,7 @@ void ATDPlayerControllerBase::BeginPlay()
 	}
 
 	CreateGameWidget();
+	CreateTowerPanel();
 }
 
 void ATDPlayerControllerBase::SetupInputComponent()
@@ -76,9 +122,10 @@ void ATDPlayerControllerBase::SetupInputComponent()
 		return;
 	}
 
-	InputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &ATDPlayerControllerBase::HandleConfirmClicked);
-	InputComponent->BindKey(EKeys::RightMouseButton, IE_Pressed, this, &ATDPlayerControllerBase::CancelTowerPlacement);
-	InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ATDPlayerControllerBase::CancelTowerPlacement);
+	// 左键：放塔 / 选塔；右键和 Esc：取消放置 / 取消选中（都在 HandleXxx 里分流）
+	InputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &ATDPlayerControllerBase::HandleLeftClick);
+	InputComponent->BindKey(EKeys::RightMouseButton, IE_Pressed, this, &ATDPlayerControllerBase::HandleCancelInput);
+	InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ATDPlayerControllerBase::HandleCancelInput);
 
 	InputComponent->BindKey(EKeys::One, IE_Pressed, this, &ATDPlayerControllerBase::HandleUseCardOne);
 	InputComponent->BindKey(EKeys::Two, IE_Pressed, this, &ATDPlayerControllerBase::HandleUseCardTwo);
@@ -96,6 +143,14 @@ void ATDPlayerControllerBase::PlayerTick(float DeltaTime)
 	{
 		UpdatePlacement();
 	}
+
+	// 被选中的塔卖掉了 / 被销毁了：清掉选中，面板跟着收起
+	if (!SelectedTower.IsExplicitlyNull() && !SelectedTower.IsValid())
+	{
+		SetSelectedTower(nullptr);
+	}
+
+	UpdateHoverCursor();
 }
 
 /**********************************************************************/
@@ -114,6 +169,23 @@ void ATDPlayerControllerBase::CreateGameWidget()
 	if (GameWidget)
 	{
 		GameWidget->AddToViewport();
+	}
+}
+
+void ATDPlayerControllerBase::CreateTowerPanel()
+{
+	// 只给本地玩家建：面板跟着选中塔显隐，没选中时自己收起
+	if (!IsLocalController() || TowerPanel)
+	{
+		return;
+	}
+
+	TowerPanel = CreateWidget<UTDWidgetTowerDetail>(
+		this, TowerPanelClass ? TowerPanelClass.Get() : UTDWidgetTowerDetail::StaticClass()
+	);
+	if (TowerPanel)
+	{
+		TowerPanel->AddToViewport();
 	}
 }
 
@@ -136,6 +208,8 @@ bool ATDPlayerControllerBase::StartTowerPlacement(const FGameplayTag& CardTag)
 	}
 
 	DestroyGhost();
+	// 进放置模式就取消选中：面板和 Ghost 同时出现会抢同一块屏幕
+	SetSelectedTower(nullptr);
 
 	if (!ResolveGrid())
 	{
@@ -280,6 +354,112 @@ ATDTowerBase* ATDPlayerControllerBase::SpawnTowerOnServer(FGameplayTag TowerTag,
 }
 
 /**********************************************************************/
+/*                          Tower Selection                           */
+/**********************************************************************/
+
+void ATDPlayerControllerBase::SetSelectedTower(ATDTowerBase* NewTower)
+{
+	// 取消选中也算「变了」：塔被销毁后弱指针只剩空值，得能广播出去让面板收起
+	const bool bSame = NewTower ? SelectedTower.Get() == NewTower : SelectedTower.IsExplicitlyNull();
+	if (bSame)
+	{
+		return;
+	}
+
+	SelectedTower = NewTower;
+	OnTowerSelectionChanged.Broadcast();
+}
+
+ATDTowerBase* ATDPlayerControllerBase::FindTowerAtCursor()
+{
+	FVector RayOrigin;
+	FVector RayDir;
+	if (!DeprojectMousePositionToWorld(RayOrigin, RayDir))
+	{
+		return nullptr;
+	}
+
+	UWorld* World = GetWorld();
+	if (!World)
+	{
+		return nullptr;
+	}
+
+	// 点塔按包围盒算，不按「光标下的地面格」：透视相机下点塔身/塔顶，射线打到地面的位置会偏到
+	// 后面的格子（越靠屏幕边缘偏得越多），按格位找就会点不中
+	const FVector RayEnd = RayOrigin + RayDir * 200000.f;
+	ATDTowerBase* BestTower = nullptr;
+	float BestTime = TNumericLimits<float>::Max();
+
+	for (TActorIterator<ATDTowerBase> It(World); It; ++It)
+	{
+		ATDTowerBase* Candidate = *It;
+		if (!IsValid(Candidate) || Candidate->IsGhost())
+		{
+			continue;
+		}
+
+		// bNonColliding = true：塔身/武器都没开碰撞，包围盒得连网格一起算
+		const FBox Bounds = Candidate->GetComponentsBoundingBox(true);
+		if (!Bounds.IsValid)
+		{
+			continue;
+		}
+
+		FVector HitLocation;
+		FVector HitNormal;
+		float HitTime = 0.f;
+		if (FMath::LineExtentBoxIntersection(
+				Bounds, RayOrigin, RayEnd, FVector::ZeroVector, HitLocation, HitNormal, HitTime)
+			&& HitTime < BestTime)
+		{
+			BestTime = HitTime;
+			BestTower = Candidate;
+		}
+	}
+
+	return BestTower;
+}
+
+void ATDPlayerControllerBase::UpdateHoverCursor()
+{
+	// 放塔时左键是确认落塔，不提示选塔；服务器 / 非本地控制器没有光标
+	const bool bHovering = !GhostTower && IsLocalController() && FindTowerAtCursor() != nullptr;
+	if (bHovering == bHoveringSelectableTower)
+	{
+		return;
+	}
+
+	bHoveringSelectableTower = bHovering;
+	SetHoverCursorEnabled(bHovering);
+}
+
+void ATDPlayerControllerBase::SetHoverCursorEnabled(bool bEnabled)
+{
+	UWorld* World = GetWorld();
+	UGameViewportClient* GameViewport = World ? World->GetGameViewport() : nullptr;
+	if (!GameViewport)
+	{
+		return;
+	}
+
+	if (bEnabled)
+	{
+		if (!HoverCursorWidget.IsValid())
+		{
+			HoverCursorWidget = SNew(SHoverTowerCursor);
+		}
+
+		GameViewport->SetSoftwareCursorWidget(EMouseCursor::Default, HoverCursorWidget);
+		return;
+	}
+
+	// 传空控件移除 Default 的映射，光标恢复系统默认
+	TSharedPtr<SWidget> NoCursor;
+	GameViewport->SetSoftwareCursorWidget(EMouseCursor::Default, NoCursor);
+}
+
+/**********************************************************************/
 /*                            Input & Tick                            */
 /**********************************************************************/
 
@@ -291,7 +471,7 @@ void ATDPlayerControllerBase::UpdatePlacement()
 	}
 
 	FIntPoint Cell;
-	if (!CachedGrid->GetCellUnderCursor(Cell))
+	if (!CachedGrid->GetCellUnderCursor(Cell, this))
 	{
 		SetGhostPlaceable(false, TEXT("网格外"));
 		return;
@@ -306,6 +486,24 @@ void ATDPlayerControllerBase::UpdatePlacement()
 	FString Reason;
 	const bool bPlaceable = EvaluatePlacement(Cell, Reason);
 	SetGhostPlaceable(bPlaceable, Reason);
+}
+
+void ATDPlayerControllerBase::HandleLeftClick()
+{
+	if (GhostTower)
+	{
+		HandleConfirmClicked();
+		return;
+	}
+
+	// 没在放塔：点塔选中它，点空处 / 网格外清空选中
+	ATDTowerBase* Tower = FindTowerAtCursor();
+	SetSelectedTower(Tower);
+
+	if (Tower)
+	{
+		Debug::Print(FString::Printf(TEXT("[Tower] 选中 %s"), *Tower->GetName()), TEXT("TD.Tower.Select"), 2.f, FColor::Cyan);
+	}
 }
 
 void ATDPlayerControllerBase::HandleConfirmClicked()
@@ -342,6 +540,17 @@ void ATDPlayerControllerBase::HandleConfirmClicked()
 
 	// Ghost 只是预览：真塔由服务器生成，这里必须销毁。原地转真身只有本机看得见
 	DestroyGhost();
+}
+
+void ATDPlayerControllerBase::HandleCancelInput()
+{
+	if (GhostTower)
+	{
+		CancelTowerPlacement();
+		return;
+	}
+
+	SetSelectedTower(nullptr);
 }
 
 void ATDPlayerControllerBase::HandleUseCardKey(int32 Index)

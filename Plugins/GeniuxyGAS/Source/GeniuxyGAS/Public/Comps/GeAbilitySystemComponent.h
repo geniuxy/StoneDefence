@@ -25,11 +25,25 @@ public:
 
 	void ServerSideInit();
 
+	/**
+	 * 身份 tag 换了（例如塔升级换级）之后按新身份重读基础属性表：只写基础值，不填当前血量。
+	 * 返回有没有找到属性行（找不到时属性保持原值）；只在服务器有效，客户端靠属性复制。
+	 */
+	bool ReinitializeBaseAttributes();
+
 	/** 直接指定 PA：给不走蓝图配置的宿主用（例如塔/敌人在 C++ 构造函数里塞自己那份 PA 的 CDO） */
 	void SetAbilitySystemGenerics(UPA_AbilitySystemGenerics* InGenerics);
 
 	/** 追加一条初始能力：C++ 塔 / 敌人类在构造函数里用它指定自己的攻击能力，不用建蓝图 */
 	void AddBasicAbility(
+		TSubclassOf<UGameplayAbility> AbilityClass, int32 Level = 1, EAbilityInputID InInputID = EAbilityInputID::None
+	);
+
+	/**
+	 * 运行时授予一条能力：和初始能力走同一条路（授予前先按 DT_AbilityDefs 刷一次触发事件）。
+	 * 给「换身份后能力也换」的宿主用（例如塔升级换级），只在服务器有效；返回句柄，失败返回空句柄。
+	 */
+	FGameplayAbilitySpecHandle GrantAbilityByClass(
 		TSubclassOf<UGameplayAbility> AbilityClass, int32 Level = 1, EAbilityInputID InInputID = EAbilityInputID::None
 	);
 
@@ -60,6 +74,12 @@ private:
 
 	/** 找自己那一行：行键只有身份 tag（`IGeActorIdentity` 报上来的那个），没设 tag 就是找不到 */
 	const FBaseStats* FindBaseStatRow(const UDataTable* Table, const FGameplayTag& InActorTag) const;
+
+	/** 宿主当前的身份 tag（`IGeActorIdentity` 报上来的那个） */
+	FGameplayTag ResolveIdentityTag() const;
+
+	/** 把某个身份 tag 的属性行写进属性集的基础值；找不到行返回 false（不动属性） */
+	bool ApplyBaseStatRow(const FGameplayTag& IdentityTag);
 
 	void HealthUpdated(const FOnAttributeChangeData& ChangeData);
 	void EnergyUpdated(const FOnAttributeChangeData& ChangeData);

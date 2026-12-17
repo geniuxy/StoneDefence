@@ -51,6 +51,10 @@ struct FTDTowerDef : public FTableRowBase
 	UPROPERTY(EditAnywhere, meta = (Categories = "TD.Tower"))
 	FGameplayTag TowerTag;
 
+	/** 塔详情面板的显示名：留空就退回用身份 tag 当名字 */
+	UPROPERTY(EditAnywhere)
+	FText DisplayName;
+
 	/** 生成用的塔类：调试快捷键 / 以后从卡牌建塔，都按 tag 找它 */
 	UPROPERTY(EditAnywhere)
 	TSubclassOf<ATDTowerBase> TowerClass;

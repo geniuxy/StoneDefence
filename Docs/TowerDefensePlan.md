@@ -840,8 +840,67 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
   `UTDWidgetBlueprintBuilder` 留着——Content 不进版本库，WBP 丢了还能用它重搭（不想留可删，连 `Build.cs` 的
   `UnrealEd` / `UMGEditor` editor 依赖一起删）。
 
-**下次第一条（12.18）**：塔详情面板（升级·出售）+ 鼠标 / 数字键收口；HUD 入口在 `ATDPlayerControllerBase::GetGameWidget()`，
-塔面板照 12.17 的控件写法（WBP 子类 + `BindWidget` + 绑数据源委托）。
+**12.18 塔等级表 + 升级 / 出售 + 选中（代码 + 资产都已完成，待 PIE 实测）**
+- **等级 = 身份 tag（一级一行，复用两张现成的表，不另起重复结构）**：
+  `DT_Actor_Tower`（`FTDTowerDef`）和 `DT_TowerBaseStats`（`FBaseStats`）**结构不改**，每级各占一行、行键是该级身份 tag
+  （1 级 `TD.Tower.Mage.Single`、2 级 `TD.Tower.Mage.Single.L2`）；外观 / 能力 / 数值都按 tag 查表，不再有「留空沿用上一级」。
+  能力也按级可不同：升级时按新级 `BasicAbilityTags` 做**差量**替换——只清「旧有、新没有」的（`ClearAbility`）、
+  只授「新有、旧没有」的（`GrantAbilityByClass`），两级共用的那条 GA 原样保留（`ClearAbility` 会把它 End 掉、重置实例状态）；
+  冷却不受影响：冷却 GE 是挂在塔 ASC 上的限时 GE（带冷却 tag），不随 ability spec 清掉，`CheckCooldown` 还是看 tag。
+  开火事件 `AttackAbilitiesEventTags` 每次套表按新行刷新；出生那一批仍走 `BasicAbilities` 排队 → `ServerSideInit` 授予。
+  升级关系单独一张 3 列小表 `DT_TowerUpgrade`（`FTDTowerUpgradeDef`：`FromTag` / `ToTag` / `UpgradeCost`，键列 `FromTag`），
+  `FromTag→ToTag` 接成链：加等级 = 两张表各加一行 + 升级表加一行，代码不用动。
+  等级 tag 只当数据表行键、代码不写死，登记在 `Config/DefaultGameplayTags.ini`（`+GameplayTagList=` 那几行）。
+- **一个塔不重 Spawn，原地升级**：服务器把塔的 `ActorTag` 换成 `ToTag`（`ActorTag` 本来就复制），
+  然后按新 tag 重套 `FTDTowerDef`（模型 / 材质 / 动画 / 索敌 / 炮口，换完网格再盖材质，反过来会被 `SetSkeletalMesh` 冲掉）
+  并让 ASC `ReinitializeBaseAttributes()` 按新身份重读 `FBaseStats` 写属性 + `ApplyFullStatsEffect()` 把血拉满。
+  客户端收到新 `ActorTag` 后走 `AGeActorBase::OnRep_ActorTag` → `HandleActorTagChanged()` 自己重套外观（属性等属性集复制）。
+  取等级的接口叫 `GetTowerLevel()`（别叫 `GetLevel`：`AActor::GetLevel()` 返回 `ULevel*`），等级 / 满级 / 卖价都沿升级链数出来。
+- **升级 / 出售顺序**：和放塔一致「先校验 → 再扣钱 → 再生效」，`ServerRequestUpgrade` / `ServerRequestSell` 挂在塔上
+  （塔的 Owner 是造它的控制器，天然归属校验）；升级缺 `FTDTowerDef` / 属性行时把金币原样退回并换回旧 tag；
+  出售返还 **已投入（1 级 `BaseGold` + 升级链上已付的 `UpgradeCost`）× 70%**（`SellRefundRatio` 常量，12.20 挪表），
+  `Destroy()` 后 EndPlay 的 `ReleaseOccupation` 自动退格。
+- **上游加的两个通用能力**（都不是塔防专用）：`AGeActorBase::ActorTag` 加 `ReplicatedUsing=OnRep_ActorTag` +
+  `virtual HandleActorTagChanged()`（身份 tag 变了宿主自己重套）；`UGeAbilitySystemComponent::ReinitializeBaseAttributes()`
+  （按当前身份重读基础属性表，缺行返回 false 不动属性）。
+- **选中与面板**：控制器 `SelectedTower` + `OnTowerSelectionChanged`；左键在放塔时确认落塔，否则 `FindTowerAtCursor`
+  选最近的塔，点空处 / 右键 / Esc / 进放置模式都清选中；被选中塔销毁后
+  `PlayerTick` 用 `IsExplicitlyNull()` + `IsValid()` 判失效并清掉（弱指针失效后 `Get()` 是空，不能只看它）。
+  光标落格 `ATDGridVolume::GetCellUnderCursor` 不再用 `World->GetFirstPlayerController()`（listen server 的
+  `PlayerControllerList` 里混着各客户端的服务器侧 PC，第一个不一定是本机玩家，`DeprojectMousePositionToWorld`
+  拿不到 `ULocalPlayer` 就返回 false）：改成由调用方（控制器）传自己的 `this`，网格自己的悬停高亮不传时
+  取 `GetFirstLocalPlayerFromController()`；不是本地控制器一律返回 false。
+  **点塔命中按塔的包围盒算**（`GetComponentsBoundingBox(true)` + `FMath::LineExtentBoxIntersection`，取最近的一座），
+  不再按「光标下的地面格」：透视相机（弹簧臂 2000、pitch -65°）下点塔身 / 塔顶时，光标射线落到地面会偏到
+  后面的格子，越靠屏幕边缘偏得越多（中间好点、右下角点不中就是这个原因）。
+  悬停提示：`PlayerTick` 里 `UpdateHoverCursor` 用同一个命中判断，没在放塔且悬停到塔 → 光标换成淡绿色箭头
+  （`SHoverTowerCursor` + `UGameViewportClient::SetSoftwareCursorWidget(Default, ...)`），离开恢复系统默认。
+- **面板**：`UTDWidgetTowerDetail`（`BindWidget`：`TowerNameText` / `LevelText` / `StatsText` / `UpgradeButton` / `SellButton`，
+  按钮是 `UGeCommonButtonBase`，用它的 `OnClicked()` 非 Dynamic 事件）；控制器建它（`TowerPanelClass`，和 `GameWidget` 分开建，
+  没选中时自己 `Collapsed`）；绑控制器选中 / `PlayerState::OnGoldChanged` / 塔 `OnTowerChanged` 三份委托，不轮询。
+  面板位置跟着选中单位的屏幕位置：**优先右下，放不下依次左下 / 右上 / 左上**，四个都放不下夹回视口
+  （`NativeTick` 里 `ProjectWorldLocationToWidgetPosition` + WBP 里 `TowerPanelRoot` 的 `CanvasPanelSlot`，
+  `TowerPanelRoot` 用 `GetWidgetFromName` 运行时取，不加 BindWidget 不用重编 WBP；位置没变就不写 slot）。
+  **踩坑**：面板显示用 `SelfHitTestInvisible`（UUserWidget 默认就是它），写成 `Visible` 会让铺满全屏的根
+  CanvasPanel 把整屏世界点击全吞掉 —— 选中一座塔之后其他塔就点不动了；只有 Border / 按钮自身可点。
+- **资产（命令里用 Python 建好了）**：`DT_Actor_Tower` / `DT_TowerBaseStats` 各加了 3 行 2 级（tag 加 `.L2`，
+  升级价 75、伤害约 ×1.5、射程 ×1.1、间隔 ×0.8，外观先照抄 1 级）；`DT_TowerUpgrade` 3 行（L1 → L2，75 金）；
+  `DT_TowerLevel` 已删；`Config/DefaultGameplayTags.ini` 登记了 3 个 `.L2` tag（不登记的话 FGameplayTag 导入会被清成空）；
+  `DT_Actor_Tower` 三行补了 `DisplayName`（单体 / 减速 / 溅射法师塔）；
+  `BP_Button_TowerAction`（父类 `UGeCommonButtonBase`，根是 `CommonButtonTextBlock`）+ `BP_Widget_TowerDetail`
+  （父类 `UTDWidgetTowerDetail`，`CanvasPanel` → 右上角 `Border` → `VerticalBox`：3 个文本 + 2 个按钮）；
+  `BP_PlayerController_TD` 的 `TowerPanelClass` 已指到 `BP_Widget_TowerDetail`。
+- **建 WBP 靠 `UTDWidgetBlueprintBuilder`**（`#if WITH_EDITOR`，模块 Build.cs 的 UnrealEd / UMGEditor 依赖只在编辑期加）：
+  5.4 的 Python 拿不到 `UWidgetTree`，WBP 的树只能 C++ 建。
+  踩坑：① WBP 刚 `create_asset` 会立刻编一次，那时树还是空的会报 BindWidget 警告，搭完树后再 `compile_blueprint` 一次就干净；
+  ② 编辑器开着时新加的 C++ 类走后 `LiveCoding.Compile` 补丁生效，但 Python 的 `unreal` 模块还没这个类型，
+  要用 `unreal.find_object(None, "/Script/GeniuxyTD.Default__TDWidgetBlueprintBuilder").call_method("BuildTowerDetailTree", (wbp, btn_class))`
+  走 CDO + 反射调用（`call_method` 用 C++ 函数名，不是 python 蛇形名）；重启编辑器后 `unreal.TDWidgetBlueprintBuilder` 就正常了。
+  ③ 编辑器开着时命令行 build 会报 `Live Coding is active`，关掉编辑器后要正常编一次，把补丁里的改动落回主 DLL；
+  ④ 编辑器关着也能改表：`UnrealEditor-Win64-DebugGame-Cmd.exe <uproject> -run=pythonscript -script=<py> -unattended -nosplash -nullrhi`
+  （数据表操作全在 Python 里做，日志看 `Saved/Logs/StoneDefence.log`）；P4 的 UpdateStatus 会刷一堆 "not in client view" 错误不影响脚本执行。
+
+**下次第一条（12.19）**：敌人 AI 状态机（Move → 到点 → 攻击基地/自爆）+ 受击反馈。
 
 ## 九、以后再做（demo 收尾后）
 
@@ -881,6 +940,19 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 `ProjectileSpeed` 现在是 `AGeProjectileBase` 上的 `EditDefaultsOnly` 类配置；`FGeProjectileParams` 不再带 `Speed`，
 `GA_Shoot` 也没有 `ShootProjectileSpeed`。**发射方不再决定飞多快**：要不同速度就做不同的子弹类（或蓝图子类）。
 如果以后要「塔的属性影响弹速」，给 `FGeProjectileParams` 加一个**可选** `Speed`（0 = 用子弹默认值），别给子弹挂 ASC。
+
+### UI Subsystem：把 UI 的创建 / 管理从控制器里搬出来（demo 内容全部完成后、有空再做）
+
+- **现状（欠账）**：UI 控件和控件类都直接记在 `ATDPlayerControllerBase` 上 —— `GameWidget` / `GameWidgetClass`、
+  `TowerPanel` / `TowerPanelClass`；每加一块 UI 就往控制器里加一组成员，控制器越来越像 UI 管理器。
+- **目标**：做一个 UI 相关的 Subsystem 统管：按配置创建 / 持有 / 显隐控件、UI 之间的开关互斥（塔面板 ↔ 放置 Ghost、
+  以后的结算面板 / 暂停菜单等）、重开一局统一清掉；`ATDPlayerControllerBase` 只保留「世界点击 / 选中」这类输入职责，
+  不再直接持有各控件类。
+- **动手前要定**：Subsystem 放哪一层 —— **`ULocalPlayerSubsystem`** 最贴合（UI 本来就是本地玩家一份，PIE 多客户端各一份），
+  `UWorldSubsystem` 不行（服务器也有、只有一个）；控件仍由本地 PlayerController 的 `CreateWidget` 建并挂在它身上，
+  Subsystem 只做登记 / 调度 / 生命周期，**不接管各控件自己的数据绑定**；控件类清单放 Subsystem 自己的配置，
+  别再往控制器上堆 `T*Class`。
+- **时机**：demo 收尾（12.26–12.27 交付）之后有余力再做，不要为了它返工现有 HUD / 塔面板的数据绑定逻辑。
 
 ## 十、12.12 收尾欠账：代码已就绪，只差配数据
 

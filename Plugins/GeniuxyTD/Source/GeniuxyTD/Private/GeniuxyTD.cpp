@@ -5,6 +5,7 @@
 #include "Types/TDCardDef.h"
 #include "Types/TDEnemyDef.h"
 #include "Types/TDTowerDef.h"
+#include "Types/TDTowerUpgradeDef.h"
 #include "Types/TDWaveDef.h"
 #include "Utils/GeDataTableHelper.h"
 
@@ -35,6 +36,12 @@ void FGeniuxyTDModule::StartupModule()
 		FName(TDCardDefs::TableId),
 		TEXT("/Game/_Blueprints/Data/Card/DT_Card.DT_Card"),
 		TEXT("CardTag"));
+
+	// 塔升级关系表：每行一条「当前级身份 tag → 下一级身份 tag」，键列 FromTag、行名建议也写成它
+	GeDataTable::RegisterTable(
+		FName(TDTowerUpgradeDefs::TableId),
+		TEXT("/Game/_Blueprints/Data/ActorDefs/DT_TowerUpgrade.DT_TowerUpgrade"),
+		TEXT("FromTag"));
 }
 
 void FGeniuxyTDModule::ShutdownModule()

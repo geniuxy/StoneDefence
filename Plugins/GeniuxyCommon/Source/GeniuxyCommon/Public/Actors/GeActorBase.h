@@ -31,9 +31,23 @@ protected:
 	 * 要复制：生成方可能在 Spawn 时才按表定它，而客户端要靠同一个 tag 自己查同一行
 	 * （网格这类资产本来就不复制，只能两端各自套）
 	 */
-	UPROPERTY(EditDefaultsOnly, Replicated)
+	UPROPERTY(EditDefaultsOnly, ReplicatedUsing = OnRep_ActorTag)
 	FGameplayTag ActorTag;
 
 public:
 	DATA_ACCESSOR(FGameplayTag, ActorTag)
+
+	/**********************************************************************/
+	/*                          Identity Tag                              */
+	/**********************************************************************/
+protected:
+	/** 身份 tag 变了（客户端收到复制）时重套跟身份绑定的内容 */
+	UFUNCTION()
+	void OnRep_ActorTag();
+
+	/**
+	 * 身份 tag 变了之后由宿主重套与身份绑定的数据（外观等）；默认什么都不做。
+	 * 服务器自己改 tag 时（如塔升级换级）直接在改完后调它，不用等 OnRep。
+	 */
+	virtual void HandleActorTagChanged() {}
 };

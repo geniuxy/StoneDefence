@@ -1,6 +1,7 @@
-﻿#include "Grid/TDGridVolume.h"
+#include "Grid/TDGridVolume.h"
 
 #include "DrawDebugHelpers.h"
+#include "Engine/LocalPlayer.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Path/TDPathSpline.h"
@@ -287,7 +288,7 @@ FVector ATDGridVolume::GetCellBuildLocation(const FIntPoint& Cell)
 /*                           光标与高亮                               */
 /**********************************************************************/
 
-bool ATDGridVolume::GetCellUnderCursor(FIntPoint& OutCell) const
+bool ATDGridVolume::GetCellUnderCursor(FIntPoint& OutCell, const APlayerController* CursorOwner) const
 {
 	const UWorld* World = GetWorld();
 	if (!World || !World->IsGameWorld())
@@ -295,8 +296,17 @@ bool ATDGridVolume::GetCellUnderCursor(FIntPoint& OutCell) const
 		return false;
 	}
 
-	APlayerController* PC = World->GetFirstPlayerController();
+	// 谁的光标：优先用调用方给的本地控制器；网格自己的悬停高亮不传时找本机的本地玩家。
+	// 不能用 GetFirstPlayerController：listen server 的 PlayerControllerList 里还混着各客户端的服务器侧 PC
+	const APlayerController* PC = CursorOwner;
 	if (!PC)
+	{
+		if (const ULocalPlayer* LocalPlayer = World->GetFirstLocalPlayerFromController())
+		{
+			PC = LocalPlayer->PlayerController;
+		}
+	}
+	if (!PC || !PC->IsLocalController())
 	{
 		return false;
 	}

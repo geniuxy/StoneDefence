@@ -12,9 +12,14 @@
 class ATDGridVolume;
 class ATDPlayerStateBase;
 class ATDTowerBase;
+class SWidget;
 class UMaterialInterface;
 class UTDCardDeckComponent;
 class UTDWidgetGameMain;
+class UTDWidgetTowerDetail;
+
+/** 选中塔变了（选中 / 取消选中 / 被选中的塔没了）：HUD 塔详情面板绑它 */
+DECLARE_MULTICAST_DELEGATE(FOnTDTowerSelectionChanged);
 
 /**
  * TD 的控制器：进 GameAndUI、接管放置流程（Ghost 预览 → 校验 → 扣钱 → 落格）。
@@ -50,9 +55,15 @@ public:
 	/** 本机的 UMG HUD；只有本地玩家有，数据源由 HUD 自己绑 */
 	UTDWidgetGameMain* GetGameWidget() const { return GameWidget; }
 
+	/** 本机的塔详情面板；只有本地玩家有，跟着选中塔显隐 */
+	UTDWidgetTowerDetail* GetTowerPanel() const { return TowerPanel; }
+
 private:
 	/** 本地玩家才建 HUD（UMG 控件，不走 AHUD） */
 	void CreateGameWidget();
+
+	/** 本地玩家才建塔详情面板（和 HUD 分开建，没选中塔时面板自己收起） */
+	void CreateTowerPanel();
 
 	/**********************************************************************/
 	/*                           Placement Flow                           */
@@ -78,13 +89,40 @@ private:
 	ATDTowerBase* SpawnTowerOnServer(FGameplayTag TowerTag, const FIntPoint& Cell);
 
 	/**********************************************************************/
+	/*                          Tower Selection                           */
+	/**********************************************************************/
+public:
+	/** 当前选中的塔；没选中返回 nullptr */
+	ATDTowerBase* GetSelectedTower() const { return SelectedTower.Get(); }
+
+	/** 选中变化（选中 / 取消选中 / 被选中的塔没了）：HUD 塔详情面板绑它，不轮询 */
+	FOnTDTowerSelectionChanged OnTowerSelectionChanged;
+
+private:
+	void SetSelectedTower(ATDTowerBase* NewTower);
+
+	/** 光标射线打到包围盒的那座塔（最近的一个），找不到返回 nullptr */
+	ATDTowerBase* FindTowerAtCursor();
+
+	/** 没在放塔时：悬停在可选中塔上就换淡绿色光标，离开就换回系统默认 */
+	void UpdateHoverCursor();
+
+	void SetHoverCursorEnabled(bool bEnabled);
+
+	/**********************************************************************/
 	/*                            Input & Tick                            */
 	/**********************************************************************/
 private:
 	/** 每帧把 Ghost 吸到光标格并刷新红绿 */
 	void UpdatePlacement();
 
+	/** 左键收口：在放塔就确认落塔，否则点塔选中 / 点空处取消选中 */
+	void HandleLeftClick();
+
 	void HandleConfirmClicked();
+
+	/** 右键 / Esc 收口：在放塔就取消放置，否则取消选中 */
+	void HandleCancelInput();
 
 	/** 数字键 1/2/3 = 选第 N 张卡进放置模式（HUD 卡牌栏以后也走同一个入口） */
 	void HandleUseCardKey(int32 Index);
@@ -171,6 +209,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "TD|UI")
 	TSubclassOf<UTDWidgetGameMain> GameWidgetClass;
 
+	/** 塔详情面板类：默认纯 C++ 的 UTDWidgetTowerDetail，换 WBP 子类在蓝图里指过来 */
+	UPROPERTY(EditDefaultsOnly, Category = "TD|UI")
+	TSubclassOf<UTDWidgetTowerDetail> TowerPanelClass;
+
 	/**********************************************************************/
 	/*                           Runtime State                            */
 	/**********************************************************************/
@@ -197,4 +239,17 @@ private:
 	/** 本机的 HUD 控件（只有本地玩家建） */
 	UPROPERTY(Transient)
 	TObjectPtr<UTDWidgetGameMain> GameWidget;
+
+	/** 本机的塔详情面板（只有本地玩家建） */
+	UPROPERTY(Transient)
+	TObjectPtr<UTDWidgetTowerDetail> TowerPanel;
+
+	/** 当前选中的塔：点塔选中，点空处 / 右键 / Esc / 开建造都清掉 */
+	UPROPERTY(Transient)
+	TWeakObjectPtr<ATDTowerBase> SelectedTower;
+
+	/** 悬停可选中塔时的淡绿色光标（Slate 控件，第一次用时建） */
+	TSharedPtr<SWidget> HoverCursorWidget;
+
+	bool bHoveringSelectableTower = false;
 };

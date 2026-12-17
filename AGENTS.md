@@ -3,6 +3,10 @@
 给在本仓库里工作的 AI / 人的项目级约定。更具体的约定优先于通用约定。
 
 - **进度、每日计划、踩过的坑**在 `Docs/TowerDefensePlan.md`（开工先读它，收工更新它）。
+- **`Content/` 下的资产（`Content/_Blueprints/**`、DataTable、WBP 等）由用户本地用 P4V 管理**：它们不在 git 里，
+  但不会丢、换机器也能拿到。**不要以「Content 不进版本库 / 资产换机器就丢」为由回避或反复强调**，
+  需要建资产（WBP、数据表）时正常在编辑器里建即可：**优先用 MCP（`ue_mcp_reconnect` 后走 `mcp__unreal__*`，
+  如编辑器 Python / 控制台）建，连不上再用编辑器 Python**。
 
 ## 语言
 
@@ -42,6 +46,9 @@
   跨玩法复用的（`Ge_Stats_*` / `Ge_Event_*` / `Ge_Montage_*` / `Ge_Ability_*`）放 `Plugins/GeniuxyCommon/.../Tags/`，
   塔防独有的（`TD_*`，根是 `TD.*`）放 `Plugins/GeniuxyTD/.../Tags/TDTags.h`，主项目专属的（`Sd_*`）放 `Source/StoneDefence/Public/Tags/`。
   不同模块的 `Tags/` 下**不要出现同名头文件**：`#include "Tags/XxxTags.h"` 按模块搜索顺序解析，撞名会拿到另一个模块的。
+  例外：**只当数据表行键、代码不认的 tag（如塔等级 `TD.Tower.Mage.Single.L2`）**登记在 `Config/DefaultGameplayTags.ini`
+  （`+GameplayTagList=(Tag="...")`），这样加等级只改表 + ini、不用编 C++；不登记的 tag 在 FGameplayTag 导入/赋值时会被清成空。
+  代码里 `HasTag(TDTags::xxx)` 用到的仍必须是 native tag。
 - GE 的 SetByCaller 键放 `Plugins/GeniuxyCommon/.../Tags/DataTags.h`（`Ge_Data_*`）：GE 在 GeniuxyGAS、
   调用方可能在任意玩法模块，两边都只依赖 Common；别塞进 `TDTags`，GAS 不能反向依赖 TD。
 - 通用 GE 写 C++ 类放 `GeniuxyGAS/.../Effects/`（如 `UGE_Damage`），别建蓝图资产：
