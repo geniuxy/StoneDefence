@@ -24,6 +24,7 @@
 #include "Utils/GeInputHelper.h"
 #include "Wave/TDWaveSubsystem.h"
 #include "Widgets/SLeafWidget.h"
+#include "Widgets/TDWidgetDebugPanel.h"
 #include "Widgets/TDWidgetGameMain.h"
 #include "Widgets/TDWidgetTowerDetail.h"
 
@@ -76,6 +77,9 @@ ATDPlayerControllerBase::ATDPlayerControllerBase()
 	// 塔详情面板同理：蓝图里把 TowerPanelClass 指到 BP_Widget_TowerDetail
 	TowerPanelClass = UTDWidgetTowerDetail::StaticClass();
 
+	// 调试总表同理：蓝图里把 DebugPanelClass 指到 BP_Widget_DebugPanel
+	DebugPanelClass = UTDWidgetDebugPanel::StaticClass();
+
 	// 调试刷怪默认走小兵那一行；快速 / 飞行在蓝图里改 tag 就行
 	DebugEnemyTag = TDTags::TD_Enemy_Minion;
 
@@ -111,6 +115,7 @@ void ATDPlayerControllerBase::BeginPlay()
 
 	CreateGameWidget();
 	CreateTowerPanel();
+	CreateDebugPanel();
 }
 
 void ATDPlayerControllerBase::SetupInputComponent()
@@ -133,6 +138,7 @@ void ATDPlayerControllerBase::SetupInputComponent()
 	InputComponent->BindKey(EKeys::Four, IE_Pressed, this, &ATDPlayerControllerBase::HandleDebugSpawnEnemy);
 	InputComponent->BindKey(EKeys::Five, IE_Pressed, this, &ATDPlayerControllerBase::HandleDebugDamageBase);
 	InputComponent->BindKey(EKeys::Six, IE_Pressed, this, &ATDPlayerControllerBase::HandleDebugStartWave);
+	InputComponent->BindKey(EKeys::F1, IE_Pressed, this, &ATDPlayerControllerBase::HandleToggleDebugPanel);
 }
 
 void ATDPlayerControllerBase::PlayerTick(float DeltaTime)
@@ -718,5 +724,53 @@ void ATDPlayerControllerBase::ServerRequestStartWave_Implementation()
 	if (UTDWaveSubsystem* Waves = GetWorld() ? GetWorld()->GetSubsystem<UTDWaveSubsystem>() : nullptr)
 	{
 		Waves->StartNextWave();
+	}
+}
+
+/**********************************************************************/
+/*                            Debug Panel                             */
+/**********************************************************************/
+
+void ATDPlayerControllerBase::CreateDebugPanel()
+{
+	// 只给本地玩家建：总表只是给眼睛看的调试信息
+	if (!IsLocalController() || DebugPanel)
+	{
+		return;
+	}
+
+	DebugPanel = CreateWidget<UTDWidgetDebugPanel>(
+		this, DebugPanelClass ? DebugPanelClass.Get() : UTDWidgetDebugPanel::StaticClass());
+	if (DebugPanel)
+	{
+		DebugPanel->AddToViewport();
+		DebugPanel->SetVisibility(ESlateVisibility::Collapsed);
+	}
+}
+
+void ATDPlayerControllerBase::HandleToggleDebugPanel()
+{
+	if (!DebugPanel)
+	{
+		return;
+	}
+
+	if (DebugPanel->GetVisibility() == ESlateVisibility::Collapsed)
+	{
+		// 打开时重读一遍表：调试时可能刚在编辑器里改完表重新编译
+		DebugPanel->RefreshSummary();
+		// 自己不挡点击，但里面的滚动框要能命中（滚轮翻内容）
+		DebugPanel->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+		// 打开就抢焦点；点面板里也会重新抢
+		DebugPanel->TakeFocus();
+	}
+	else
+	{
+		DebugPanel->SetVisibility(ESlateVisibility::Collapsed);
+		// 关掉后把键盘焦点还给视口，1/2/3/6 这些按键还能用
+		if (FSlateApplication::IsInitialized())
+		{
+			FSlateApplication::Get().SetAllUserFocusToGameViewport();
+		}
 	}
 }

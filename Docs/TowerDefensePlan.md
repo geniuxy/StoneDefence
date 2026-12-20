@@ -107,8 +107,8 @@
 
 | 日期 | 周 | 时长 | 任务（做完什么） | 完成标准 | 完成（打勾/写日期） |
 | --- | --- | --- | --- | --- | --- |
-| 12.19 | 六 | 3h | ①敌人 AI 状态机：Move → 到点 → 攻击基地/自爆 ②~~飞行敌人走直线不跟样条~~（12.13 已提前做完：`ATDEnemyFlying`）③受击反馈：闪红/硬直 | 两种移动模式都正确，状态切换上屏可见 | [ ] ______________ |
-| 12.20 | 日 | 3h | ①配置收口：塔等级/敌人/波次/卡牌全走表，缺行报错 ②一张总表看全部数值 ③提前开波奖励 | 只改表就能重配一版数值 | [ ] ______________ |
+| 12.19 | 六 | 3h | ①敌人 AI 状态机：Move → 到点 → 攻击基地/自爆 ②~~飞行敌人走直线不跟样条~~（12.13 已提前做完：`ATDEnemyFlying`）③受击反馈：闪红/硬直 | 两种移动模式都正确，状态切换上屏可见 | [✓] 12-20（僵直改成 `UGE_Stagger` / 闪红挂 `UGE_DamageStagger.GameplayCues`，已收尾） |
+| 12.20 | 日 | 3h | ①配置收口：塔等级/敌人/波次/卡牌全走表，缺行报错 ②一张总表看全部数值 ③提前开波奖励 | 只改表就能重配一版数值 | [✓] 12-20（全局数值收进 `UTDGameSettings`、F1 调试总表面板、随时提前开波给金币） |
 | 12.21 | 一 | 2h | ①10 波难度曲线 + 基地血/金币产出平衡 ②结算面板 + 重开 | 10 波能跑完，能赢也能输，重开不残留 | [ ] ______________ |
 | 12.22 | 二 | 2h | ①暂停 / 2 倍速 ②基地受击反馈 + 失败流程 | 失败后能完整重来一局 | [ ] ______________ |
 
@@ -918,9 +918,9 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
   Skeleton，依赖 Down_Minions；飞行兵没有飞行小兵动画，先留空）。
 - 踩坑：`ACharacter` 自带成员 `Mesh`，局部变量别叫 `Mesh`（C4458 按错误报）。
 
-**12.19 进度（敌人 AI 状态机 + 受击反馈，已编过，待 PIE 实测）**
-- 状态机在 `ATDEnemyBase` 里（不挂 AIController）：`ETDEnemyState { Moving, Attacking, Exploding }`，`EnemyState` 用
-  `ReplicatedUsing=OnRep_EnemyState` 复制；切换走 `SetEnemyState`（服务器直接打屏、客户端 OnRep 打屏，key `TD.Enemy.State`）。
+**12.19 进度（敌人 AI 状态机 + 受击反馈，已收尾）**
+- 状态机在 `ATDEnemyBase` 里（不挂 AIController）：`ETDEnemyState { Moving, Attacking, Exploding }`（枚举在 `TDEnemyDef.h`），
+  `EnemyState` 用 `Replicated` 复制（客户端暂不读，留给以后按状态切表现）；切换走 `SetEnemyState`（调试打屏已删）。
 - 到点行为配在 `DT_Actor_Enemy` 的 `ArriveBehavior`（`ETDEnemyArriveBehavior`）：`AttackBase` = 停在终点，先等一个
   `AttackInterval` 再由 Tick 打第一下（不立刻打），之后按属性集的 `AttackInterval` 周期性打（伤害 = 属性集的 `AttackDamage`，都来自 `DT_EnemyBaseStats` 的
   `BaseAttackDamage` / `BaseAttackInterval`，3 行已补成 1 / 1s；属性 ≤ 0 就不打，不会刷屏）、期间仍算波次存活；
@@ -946,14 +946,77 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
   （原来的 `TDTags::TD_Cue_Enemy_Hit` 删了）。减速塔的 `UGE_DamageSlow` 只有伤害 + 减速，既没有僵直也没有闪红 cue。
 - 资产：新建 `/Game/_Blueprints/Materials/M_TDHitFlash`；顺带修了 `TD.Enemy.Fast` 的 `MoveAnimation`——原来指到
   `Animations/Siege`（Siege 骨架，和 Core 骨架的网格对不上、播不了），改成 `Animations/Ranged/Jog_Fwd_NonCombat_A`。
-- 怎么验：`4` 刷怪看屏幕：出生 `状态 → 移动` → 到终点 `状态 → 攻击基地`（基地血按 1s 掉）或快速兵 `状态 → 自爆`；
-  塔打到时闪红 + 短暂停步。
+- 怎么验：`4` 刷怪：走到终点后基地血按属性表的 `AttackInterval` 往下掉（快速兵到点自爆消失）；塔打到时
+  敌人闪红 + 短暂停步（僵直期间不移动 / 不攻击）。
 
 - 波次节奏挪出代码：新增 `UTDWaveSettings`（`Plugins/GeniuxyTD/.../Public/Wave/TDWaveSettings.h`，UDeveloperSettings，
   **Project Settings → Game → TD Wave**），配 `bAutoStartFirstWave` / `FirstWaveDelay` / `BetweenWavesDelay`，
   存 `Config/DefaultGame.ini` 的 `[/Script/GeniuxyTD.TDWaveSettings]`；`UTDWaveSubsystem` 里原来那三个写死字段已删。
+  （12.20 已改名 `UTDGameSettings` 并挪到 `Public/DeveloperSettings/`，见下面 12.20 进度。）
 
-**下次第一条（12.19 收尾）**：PIE 实测以上流程（含快速兵自爆 / 飞行兵到点），过关后勾 12.19 那行。
+**收尾清理（12.19）**
+- 删多余通道：`OnRep_EnemyState`（空壳，属性改回纯 `Replicated`）、`ATDEnemyBase::ApplyHitFeedback` / `ApplyHitFlash`、
+  `ATDProjectileBase::ApplyHitFlashTo` + `HitStunDuration`、`TDTags::TD_Cue_Enemy_Hit`、`UGE_Stagger::GetStaggerSeconds`
+  （闪红时长回到 cue 自己的 `FlashDuration`）；未用 include 一并删（`TDEnemyBase.cpp` / `TDProjectileBase.cpp` 等）。
+- 术语统一成「僵直」（`TDEnemyFlying.cpp` / `TDPathFollowComponent.cpp` / `TDCharacterBase.h` 的注释）；
+  `GA_Shoot_Single.h` / `GA_Shoot_Splash.h` 注释补上命中 GE 也换成了 `UGE_DamageStagger`；
+  `TDEnemyDef.h` 写明数值都在 `DT_EnemyBaseStats`（含攻击力 / 攻击间隔）。
+
+**下次第一条（12.20）**：配置收口——塔等级 / 敌人 / 波次 / 卡牌全走表、缺行报错；一张总表看全部数值；提前开波奖励。
+
+### 12.20 进度
+
+**① 配置收口（全局数值收进 `UTDGameSettings`）**
+- `UTDWaveSettings` 改名 **`UTDGameSettings`**（`Public/DeveloperSettings/TDGameSettings.h`，
+  Project Settings → Game → TD Game），ini 段改成 `[/Script/GeniuxyTD.TDGameSettings]`。
+- 新增 `StartingGold` / `PassiveIncomeInterval` / `PassiveIncomeAmount` / `SellRefundRatio` / `MaxBaseHealth`；
+  原来散在 `ATDPlayerStateBase`（3 个 EditDefaultsOnly）、`ATDGameStateBase`（`MaxBaseHealth`）和
+  `TDTowerBase.cpp` 的 `SellRefundRatio` 常量都删了，统一 `GetDefault<UTDGameSettings>()` 读。
+- 四张表（塔等级 / 敌人 / 波次 / 卡牌）走表 + 缺行报错在前几天已做完，这一项没动。
+- 反射变更（删了 4 个蓝图可配属性 + 改了 ini 段名）：**需重启编辑器**。
+- 怎么验：Project Settings → Game → TD Game 改起始金币 / 基地血 / 出售返还 / 被动收入，重进 PIE 看金币、基地血、面板卖价跟着变。
+
+**② 一张总表看全部数值（游戏内调试面板）**
+- 新增 `UTDWidgetDebugPanel`（`Widgets/TDWidgetDebugPanel.h/.cpp`）：`BuildSummaryText()` 从各表实时拼
+  多行文本（全局配置 / 塔 / 塔属性 / 升级 / 敌人 / 敌人属性 / 波次 / 卡牌 / 能力），`RefreshSummary()` 重读表刷新；
+  表是静态数据，只在打开面板时重读，不逐帧刷。
+- 控制器：**F1 开关**（`HandleToggleDebugPanel`），默认收起；`DebugPanelClass` 默认 `UTDWidgetDebugPanel`，
+  `BP_PlayerController_TD` 已指到 `BP_Widget_DebugPanel`。
+- 打开面板会自动抢键盘焦点（`SetVisibility(SelfHitTestInvisible)` + `TakeFocus()`），点面板里也会重新抢
+  （`NativeOnMouseButtonDown` 吃掉这次点击，不漏到世界）；`PanelBorder` / `PanelScroll` / `StatsText` 都是
+  `BindWidget` 绑上来的，`NativeConstruct` 把边框 / 滚动框从 HitTestInvisible 改回可命中（边框 `Visible`，内边距也不漏），
+  滚轮才能翻内容；关掉时把焦点还给视口。
+- 滚轮屏蔽：滚动框滚到头事件会冒泡回 `UTDWidgetDebugPanel::NativeOnMouseWheel`，那里一律 `FReply::Handled()`
+  吃掉，不冒泡到视口去缩放相机（光标在面板外时滚轮照常缩放）。
+- 资产：`/Game/_Blueprints/Widgets/TD/BP_Widget_DebugPanel`（Canvas → Border → ScrollBox → `StatsText`，
+  左上角 1000×760 固定尺寸可滚动），已存盘（P4 未提交）。WBP 树用一次性 C++ 工具 `UTDWidgetBlueprintBuilder`
+  搭的（5.4 的 Python 拿不到 UWidgetTree），搭完该工具已删、`Build.cs` 的 UnrealEd / UMGEditor 依赖也删了。
+- 怎么验：进 `TDMap` 按 F1 → 左上角出现总表；再按 F1 收起；改表后重进 PIE 再按 F1 显示新值。
+
+**③ 提前开波奖励**
+- `UTDWaveSubsystem` 支持叠波：`StartNextWave()` 不再拒绝「当前波还没打完」，数字键 6 任何时刻都能立刻开下一波；
+  每条在出的波各自带一个 `FTimerHandle`（`ActiveWaves` 数组，元素 `FActiveWave` 定义在 `Types/TDWaveDef.h`，
+  是子系统内部运行时状态、不是表行），出完自己的组才摘掉，全摘完才转 `Clearing` 等清场。
+- 奖励发给所有玩家（`GameState->PlayerArray` 里每个 `ATDPlayerStateBase::ServerAddGold`）：
+  波间 / 首波前倒计时期间提前开 = 省下的等待秒数（`WaveTimer` 剩余）× `UTDGameSettings::EarlyWaveGoldPerSecond`（默认 2 金/秒）；
+  当前波还在出兵 / 清场时抢开没有倒计时 = 一次性 `EarlyWaveInstantBonus`（默认 10 金）。
+  自动开波（定时器到点，`StartNextWave(false)`）不算提前、不给奖励。
+- 最后一波还在打时按 6 不再提前判胜（要 `ActiveWaves` 空且存活 0 才走 `FinishAllWaves`）。
+- 怎么验：波间倒计时（5s）里按 6 → 立刻开下一波 + 屏幕「提前 x.xs 开第 n 波，每人奖励 m 金」且金币对得上；
+  出兵中按 6 → 两波同时出怪 + 屏幕「抢开第 n 波，每人奖励 m 金」（= `EarlyWaveInstantBonus`），HUD 显示最新一波。
+
+**12.20 收尾清理（UTDWaveSubsystem 简化）**
+- 合并小函数（私有 16 → 12 个）：`StartNextWave(bool bManualStart = true)` 收掉 `StartNextWaveInternal` / `StartNextWaveFromTimer`，
+  `StartWave` 并进 `StartNextWave`；`HandleAllGroupsSpawned` 并进 `TryFinishWave`（转「清场中」、过波都在这收口）；
+  `FinishAllWaves` 并进 `FinishCurrentWave`（没下一波直接判胜）；`SyncWaveInfoToGameState` 并进 `SetWaveState`
+  （写 State + 广播 + 同步镜像一处）；新增 `ClearAllTimers` 给 `Deinitialize` / 判胜共用。
+- `TryFinishWave` 加守卫：不在开波流程里（调试刷的怪离场 / 已判胜）不触发清场，免得刷怪死光被当成清场开下一波。
+
+**12.20 补：金币 HUD 延迟 1 秒（净是 `APlayerState` 的默认复制频率）**
+- 现象：PIE 是 `PlayNetMode=PIE_Client`（1 客户端），按 6 / 放塔后金币要 ~1s 才在 HUD 上变。
+- 原因：金币挂在 `ATDPlayerStateBase`，而引擎 `APlayerState` 构造函数把 `NetUpdateFrequency = 1`（给计分板留的低频默认值），
+  属性复制最多 1 秒一次；服务器逻辑其实立刻改了，客户端 `OnRep_Gold` 要等复制。基地血 / 波次在 GameState（AActor 默认 100Hz）所以不慢。
+- 修：`ATDPlayerStateBase` 构造函数里 `NetUpdateFrequency = 30.f`（对 HUD 足够顺滑，又不像 100 那么费）。
 
 ## 九、以后再做（demo 收尾后）
 

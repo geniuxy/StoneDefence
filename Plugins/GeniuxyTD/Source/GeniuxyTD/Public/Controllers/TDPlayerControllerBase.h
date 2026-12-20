@@ -15,6 +15,7 @@ class ATDTowerBase;
 class SWidget;
 class UMaterialInterface;
 class UTDCardDeckComponent;
+class UTDWidgetDebugPanel;
 class UTDWidgetGameMain;
 class UTDWidgetTowerDetail;
 
@@ -168,7 +169,7 @@ private:
 	/** 数字键 5：直接扣基地血，验判负流程（刷满 20 只怪走完太慢） */
 	void HandleDebugDamageBase();
 
-	/** 数字键 6：立刻开下一波（12.20 的「提前开波」将来也走这条） */
+	/** 数字键 6：立刻开下一波（提前开波也走这条） */
 	void HandleDebugStartWave();
 
 	/** 开波要改的是本局共享状态，服务器才认，所以同样由控制器转一手 */
@@ -189,6 +190,26 @@ protected:
 
 	UPROPERTY(EditDefaultsOnly, Category = "TD|Debug", meta = (ClampMin = "1"))
 	int32 DebugBaseDamageAmount = 5;
+
+	/**********************************************************************/
+	/*                            Debug Panel                             */
+	/**********************************************************************/
+private:
+	/** 本地玩家才建调试总表面板（F1 开关，默认收起） */
+	void CreateDebugPanel();
+
+	/** F1：开关调试总表；打开时重读一次表 */
+	void HandleToggleDebugPanel();
+
+protected:
+	/** 调试总表面板类：默认纯 C++ 的 UTDWidgetDebugPanel，换 WBP 子类在蓝图里指过来 */
+	UPROPERTY(EditDefaultsOnly, Category = "TD|Debug")
+	TSubclassOf<UTDWidgetDebugPanel> DebugPanelClass;
+
+private:
+	/** 本机的调试总表面板（只有本地玩家建） */
+	UPROPERTY(Transient)
+	TObjectPtr<UTDWidgetDebugPanel> DebugPanel;
 
 	/**********************************************************************/
 	/*                               Config                               */

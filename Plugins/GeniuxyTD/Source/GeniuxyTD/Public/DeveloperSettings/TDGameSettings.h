@@ -35,6 +35,10 @@ public:
 	UPROPERTY(Config, EditAnywhere, Category = "Wave", meta = (ClampMin = "0.0"))
 	float EarlyWaveGoldPerSecond = 2.f;
 
+	/** 当前波还没打完（出兵 / 清场中）就抢开下一波的一次性金币奖励（发给所有玩家）；0 = 不给 */
+	UPROPERTY(Config, EditAnywhere, Category = "Wave", meta = (ClampMin = "0"))
+	int32 EarlyWaveInstantBonus = 10;
+
 	/**********************************************************************/
 	/*                              Economy                               */
 	/**********************************************************************/
