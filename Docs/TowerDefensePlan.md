@@ -921,14 +921,29 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 **12.19 进度（敌人 AI 状态机 + 受击反馈，已编过，待 PIE 实测）**
 - 状态机在 `ATDEnemyBase` 里（不挂 AIController）：`ETDEnemyState { Moving, Attacking, Exploding }`，`EnemyState` 用
   `ReplicatedUsing=OnRep_EnemyState` 复制；切换走 `SetEnemyState`（服务器直接打屏、客户端 OnRep 打屏，key `TD.Enemy.State`）。
-- 到点行为配在 `DT_Actor_Enemy` 的 `ArriveBehavior`（`ETDEnemyArriveBehavior`）：`AttackBase` = 停在终点立刻打一下基地
-  （`BaseDamage`），之后每 `AttackInterval`（1s）打一下、期间仍算波次存活；`Explode` = 到点一次伤害后销毁（不结算赏金，
-  已通知波次离场）。`TD.Enemy.Fast` 已设成 `自爆`，其余默认 `攻击基地`；飞行兵走 `FinishFlight → HandlePathFinished`
-  同一入口。`ATDEnemyFlying` 的 Tick 仍会先跑基类 Tick（硬直倒计时 / 周期攻击都在基类）。
-- 受击反馈：`ATDEnemyBase::BeginPlay` 绑 ASC 的 Health 变化委托（两端都会回调，只认掉血）：服务器记 `HitStunDuration`（0.2s）
-  硬直，`ATDCharacterBase::GetEffectiveMoveSpeed()` 在硬直期间压成 0，走 / 飞两种推进都据此停步（也停攻击）；
-  两端都发 `GameplayCue.TD.Enemy.Hit`（`TDTags::TD_Cue_Enemy_Hit`）→ 原生 Notify `UTDGameplayCue_EnemyHit`
-  （`GeniuxyTD::StartupModule` 登记）给网格盖叠加材质 `M_TDHitFlash`（无光照加色红，0.12s 后摘掉）。
+- 到点行为配在 `DT_Actor_Enemy` 的 `ArriveBehavior`（`ETDEnemyArriveBehavior`）：`AttackBase` = 停在终点，先等一个
+  `AttackInterval` 再由 Tick 打第一下（不立刻打），之后按属性集的 `AttackInterval` 周期性打（伤害 = 属性集的 `AttackDamage`，都来自 `DT_EnemyBaseStats` 的
+  `BaseAttackDamage` / `BaseAttackInterval`，3 行已补成 1 / 1s；属性 ≤ 0 就不打，不会刷屏）、期间仍算波次存活；
+  `Explode` = 到点一次伤害后销毁（不结算赏金，已通知波次离场）。`ATDEnemyBase` 原来的 `BaseDamage` / `AttackInterval`
+  类字段已删。`TD.Enemy.Fast` 已设成 `自爆`，其余默认 `攻击基地`；飞行兵走 `FinishFlight → HandlePathFinished`
+  同一入口。`ATDEnemyFlying` 的 Tick 仍会先跑基类 Tick（僵直判定 / 周期攻击都在基类）。
+- **僵直改成 GE（和 `UGE_Slow` 一个路子，名字叫 `UGE_Stagger`，不是 GE_Stun）**：`GeniuxyGAS/.../Effects/GrantTag/GE_Stagger`，
+  Duration 型（0.2s，和 `UGE_Slow` 一样是 GE cpp 里的文件内常量，不对外暴露）+ 按目标限 1 层、再中刷新时长，授予 `Ge.Stats.Staggered`
+  （`StatsTags::Ge_Stats_Staggered`，Common）；「这发子弹会不会把敌人打僵直」由命中 GE 的
+  `OnApplicationGameplayEffects` 决定：`UGE_DamageStagger`（伤害 + `UGE_Stagger` + 闪红 cue）给单体 / 溅射塔的
+  `GA_Shoot_*` 当 `ProjectileHitEffect`；减速塔的 `UGE_DamageSlow` 只有伤害 + 减速，不带僵直（要的话在它的
+  AdditionalEffects 里自己加一条 `UGE_Stagger`）；以后轮到 `GE_Stun`（眩晕状态 + 眩晕动画）时另起，不和僵直混。
+  敌人侧：`ATDCharacterBase::IsStaggered()` 读标签，`ATDEnemyBase::GetEffectiveMoveSpeed()` 僵直时按 0（走 / 飞推进据此停步），
+  Tick 僵直期间也不推进攻击冷却；原来的 `HitStunRemaining` 计时器、`ApplyHitFeedback` 的硬直部分、子弹的
+  `HitStunDuration` 字段都删了（僵直时长以后要按塔 / 按子弹调就做 `UGE_Stagger` 子类覆盖）。
+- 受击闪红改挂在 **GE 的 `GameplayCues`** 上（只挂 `UGE_DamageStagger`，基础 `UGE_Damage` 不带，免得主项目
+  英雄受伤也闪）：`UGE_DamageStagger` 构造函数里 `GameplayCues.Add(Ge_Cue_HitFlash)`（tag 放 Common
+  `CueTags::Ge_Cue_HitFlash` = `GameplayCue.Ge.HitFlash`）；Instant GE 应用完由 GAS 自动 `Executed` 多播到目标两端
+  （`InvokeGameplayCueExecuted_FromSpec`，和原 `NetMulticast_PlayLocalCue` 是同一路 ASC 多播），子弹 / 敌人的手写
+  `ApplyHitFlash` 整段删了（`TDSplashProjectile` 给每个溅射目标各 apply 一次 spec，也就各自闪一次）；
+  `UTDGameplayCue_EnemyHit` 不再读 `RawMagnitude`（GE 没配 `MagnitudeAttribute`，它是 0），闪红时长直接用
+  cue 自己的 `FlashDuration`（默认 0.2s，和僵直默认值对齐，cue 不再 include GE_Stagger.h）；TD 模块 `StartupModule` 把 Notify 登记到 `CueTags::Ge_Cue_HitFlash`
+  （原来的 `TDTags::TD_Cue_Enemy_Hit` 删了）。减速塔的 `UGE_DamageSlow` 只有伤害 + 减速，既没有僵直也没有闪红 cue。
 - 资产：新建 `/Game/_Blueprints/Materials/M_TDHitFlash`；顺带修了 `TD.Enemy.Fast` 的 `MoveAnimation`——原来指到
   `Animations/Siege`（Siege 骨架，和 Core 骨架的网格对不上、播不了），改成 `Animations/Ranged/Jog_Fwd_NonCombat_A`。
 - 怎么验：`4` 刷怪看屏幕：出生 `状态 → 移动` → 到终点 `状态 → 攻击基地`（基地血按 1s 掉）或快速兵 `状态 → 自爆`；

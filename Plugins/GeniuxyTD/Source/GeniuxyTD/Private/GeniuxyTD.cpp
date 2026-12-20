@@ -3,7 +3,7 @@
 #include "GeniuxyTD.h"
 
 #include "Cues/TDGameplayCue_EnemyHit.h"
-#include "Tags/TDTags.h"
+#include "Tags/CueTags.h"
 #include "Types/TDCardDef.h"
 #include "Types/TDEnemyDef.h"
 #include "Types/TDTowerDef.h"
@@ -46,8 +46,9 @@ void FGeniuxyTDModule::StartupModule()
 		TEXT("/Game/_Blueprints/Data/ActorDefs/DT_TowerUpgrade.DT_TowerUpgrade"),
 		TEXT("FromTag"));
 
-	// 敌人受击闪红：原生 Notify 不在 GameplayCueNotifyPaths 里，得登记进 runtime cue set
-	GeGameplayCue::RegisterNativeNotify(TDTags::TD_Cue_Enemy_Hit, UTDGameplayCue_EnemyHit::StaticClass());
+	// 敌人受击闪红：原生 Notify 不在 GameplayCueNotifyPaths 里，得登记进 runtime cue set；
+	// cue tag 用 Common 的 Ge_Cue_HitFlash（UGE_Damage 的 GameplayCues 里挂了它）
+	GeGameplayCue::RegisterNativeNotify(CueTags::Ge_Cue_HitFlash, UTDGameplayCue_EnemyHit::StaticClass());
 }
 
 void FGeniuxyTDModule::ShutdownModule()

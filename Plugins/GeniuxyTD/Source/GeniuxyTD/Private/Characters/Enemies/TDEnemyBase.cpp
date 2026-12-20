@@ -2,13 +2,11 @@
 
 #include "Actors/Tower/TDTowerBase.h"
 #include "Animation/AnimationAsset.h"
-#include "Comps/GeAbilitySystemComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
-#include "Effects/GrantTag/GE_Stagger.h"
 #include "Frameworks/GameStates/TDGameStateBase.h"
 #include "Frameworks/PlayerStates/TDPlayerStateBase.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -17,7 +15,6 @@
 #include "Path/TDPathFollowComponent.h"
 #include "Tags/TDTags.h"
 #include "Utils/GeDebugHelper.h"
-#include "Utils/GeGameplayCueHelper.h"
 #include "Utils/TDTagHelper.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Wave/TDWaveSubsystem.h"
@@ -205,32 +202,6 @@ void ATDEnemyBase::ApplyBaseDamageOnce()
 	if (ATDGameStateBase* TDGameState = GetWorld() ? GetWorld()->GetGameState<ATDGameStateBase>() : nullptr)
 	{
 		TDGameState->ServerApplyBaseDamage(Damage);
-	}
-}
-
-/**********************************************************************/
-/*                            Hit Feedback                            */
-/**********************************************************************/
-
-void ATDEnemyBase::ApplyHitFlash()
-{
-	if (!HasAuthority())
-	{
-		return;
-	}
-
-	// 闪红时长 = 僵直 GE 的时长：要不要僵直由命中 GE 决定，但闪红每次都播
-	const float FlashDuration = UGE_Stagger::GetStaggerSeconds();
-
-	// 闪红借敌人自己的 ASC 多播，各端用同一个时长播（服务器本地也执行）
-	if (UGeAbilitySystemComponent* ASC = GetAbilitySystemComponent())
-	{
-		ASC->NetMulticast_PlayLocalCue(TDTags::TD_Cue_Enemy_Hit, GetActorLocation(), FlashDuration);
-	}
-	else
-	{
-		GeGameplayCue::ExecuteLocal(this, TDTags::TD_Cue_Enemy_Hit,
-			GeGameplayCue::MakeParams(this, GetActorLocation(), FlashDuration));
 	}
 }
 

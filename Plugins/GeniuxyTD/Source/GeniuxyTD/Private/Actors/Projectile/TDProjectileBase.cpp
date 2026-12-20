@@ -4,7 +4,6 @@
 #include "Actors/Projectile/TDProjectileBase.h"
 
 #include "AbilitySystemBlueprintLibrary.h"
-#include "Characters/Enemies/TDEnemyBase.h"
 #include "Comps/GeAbilitySystemComponent.h"
 #include "Tags/CueTags.h"
 #include "Tags/TDTags.h"
@@ -41,7 +40,6 @@ void ATDProjectileBase::HandleHit(AActor* HitActor)
 {
 	Super::HandleHit(HitActor);
 
-	ApplyHitFlashTo(HitActor);
 	PlayImpactCue(HitActor);
 }
 
@@ -120,20 +118,4 @@ void ATDProjectileBase::PlayImpactCue(AActor* HitActor)
 	// 没有 ASC 的目标（调试假人）就只在本机播，别为了表现给谁多挂一套 ASC
 	GeGameplayCue::ExecuteLocal(IsValid(HitActor) ? HitActor : this, CueTags::Ge_Cue_Debug_Impact,
 		GeGameplayCue::MakeParams(GetCauser(), Where, Magnitude, -MoveDir));
-}
-
-/**********************************************************************/
-/*                            Hit Feedback                            */
-/**********************************************************************/
-
-void ATDProjectileBase::ApplyHitFlashTo(AActor* Victim)
-{
-	ATDEnemyBase* Enemy = Cast<ATDEnemyBase>(Victim);
-	// 这一发已经打死的就不用再闪红了（伤害结算里敌人可能已经 Destroy）
-	if (!IsValid(Enemy) || Enemy->IsDead())
-	{
-		return;
-	}
-
-	Enemy->ApplyHitFlash();
 }

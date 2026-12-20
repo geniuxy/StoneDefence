@@ -23,8 +23,7 @@ UTDGameplayCue_EnemyHit::UTDGameplayCue_EnemyHit()
 
 bool UTDGameplayCue_EnemyHit::OnExecute_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters) const
 {
-	// 闪红时长 = 硬直时长，都由子弹决定（RawMagnitude 传过来）；0 就不闪
-	const float FlashDuration = Parameters.RawMagnitude;
+	// 表现时长归表现自己：不依赖 UGE_Stagger，两边默认值都是 0.2s
 	if (FlashDuration <= 0.f)
 	{
 		return false;
