@@ -110,12 +110,13 @@ void ATDPlayerStateBase::OnRep_Gold()
 
 void ATDPlayerStateBase::TickPassiveIncome(float DeltaSeconds)
 {
-	const UTDGameSettings* Settings = GetDefault<UTDGameSettings>();
-	if (!HasAuthority() || Settings->PassiveIncomeInterval <= 0.f || Settings->PassiveIncomeAmount <= 0)
+	// 配置的有效性只在 BeginPlay 判过一次（没配就不开 Tick），这里只留防手开的权威判断
+	if (!HasAuthority())
 	{
 		return;
 	}
 
+	const UTDGameSettings* Settings = GetDefault<UTDGameSettings>();
 	PassiveIncomeElapsed += DeltaSeconds;
 	// 用 while：卡帧一次跨过多个周期也照补，不会少给
 	while (PassiveIncomeElapsed >= Settings->PassiveIncomeInterval)

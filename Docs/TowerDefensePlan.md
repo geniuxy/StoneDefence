@@ -982,7 +982,7 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
   表是静态数据，只在打开面板时重读，不逐帧刷。
 - 控制器：**F1 开关**（`HandleToggleDebugPanel`），默认收起；`DebugPanelClass` 默认 `UTDWidgetDebugPanel`，
   `BP_PlayerController_TD` 已指到 `BP_Widget_DebugPanel`。
-- 打开面板会自动抢键盘焦点（`SetVisibility(SelfHitTestInvisible)` + `TakeFocus()`），点面板里也会重新抢
+- 打开面板会自动抢键盘焦点（`SetVisibility(SelfHitTestInvisible)` + `SetFocus()`），点面板里也会重新抢
   （`NativeOnMouseButtonDown` 吃掉这次点击，不漏到世界）；`PanelBorder` / `PanelScroll` / `StatsText` 都是
   `BindWidget` 绑上来的，`NativeConstruct` 把边框 / 滚动框从 HitTestInvisible 改回可命中（边框 `Visible`，内边距也不漏），
   滚轮才能翻内容；关掉时把焦点还给视口。
@@ -1011,12 +1011,37 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
   `FinishAllWaves` 并进 `FinishCurrentWave`（没下一波直接判胜）；`SyncWaveInfoToGameState` 并进 `SetWaveState`
   （写 State + 广播 + 同步镜像一处）；新增 `ClearAllTimers` 给 `Deinitialize` / 判胜共用。
 - `TryFinishWave` 加守卫：不在开波流程里（调试刷的怪离场 / 已判胜）不触发清场，免得刷怪死光被当成清场开下一波。
+- 删掉当天留下的死代码：`UTDWaveSubsystem::OnWaveChanged` 原生多播（12.17 起 HUD 改看 GameState 镜像后已无订阅者）、
+  无调用方的 `GetCurrentWaveIndex` / `GetTotalWaveCount` / `GetWaveState` / `GetAliveCount`（HUD 读 GameState 镜像、
+  表行数直接 `TDWaveDefs::GetWaveCount()`）；`IsWaveInProgress` 只子系统自己用，改成 private。
+  `UTDWidgetDebugPanel::TakeFocus`（只是 `SetFocus()` 的一行包装）删掉，调用方直接用 `SetFocus()`；
+  `ATDPlayerStateBase::TickPassiveIncome` 里重复的配置有效性判断删掉（BeginPlay 没配就不开 Tick）。
 
-**12.20 补：金币 HUD 延迟 1 秒（净是 `APlayerState` 的默认复制频率）**
+**12.20 补：金币 HUD 延迟 1 秒（原因是 `APlayerState` 的默认复制频率）**
 - 现象：PIE 是 `PlayNetMode=PIE_Client`（1 客户端），按 6 / 放塔后金币要 ~1s 才在 HUD 上变。
 - 原因：金币挂在 `ATDPlayerStateBase`，而引擎 `APlayerState` 构造函数把 `NetUpdateFrequency = 1`（给计分板留的低频默认值），
   属性复制最多 1 秒一次；服务器逻辑其实立刻改了，客户端 `OnRep_Gold` 要等复制。基地血 / 波次在 GameState（AActor 默认 100Hz）所以不慢。
 - 修：`ATDPlayerStateBase` 构造函数里 `NetUpdateFrequency = 30.f`（对 HUD 足够顺滑，又不像 100 那么费）。
+
+### 12.20 收工
+
+**做完（已提交：`e806ba0` 配置收口、`419a766` F1 调试面板、`d104725` 波次简化 + 抢开奖励 + PlayerState 提速）**
+- ① 全局数值收进 `UTDGameSettings`（起始金币 / 被动收入 / 出售返还 / 基地血 / 波次节奏 / 提前开波两项奖励）；
+  塔等级 / 敌人 / 波次 / 卡牌四张表走表已完成
+- ② F1 调试总表面板：`UTDWidgetDebugPanel`（BindWidget 绑 `PanelBorder` / `PanelScroll` / `StatsText`）+
+  `Content/_Blueprints/Widgets/TD/BP_Widget_DebugPanel`；打开 / 点击抢焦点，滚轮翻内容且不吃相机缩放
+- ③ 提前开波：按 6 任何时刻都能叠波；倒计时里按剩余秒数给奖励、出兵 / 清场中抢开给一次性奖励，都发给所有玩家
+- 当天修的两个坑：`APlayerState` 默认 `NetUpdateFrequency = 1` 让客户端金币 HUD 晚 1 秒（改 30Hz）；
+  调试面板全 `HitTestInvisible` 导致滚轮穿透去缩放相机（改可命中 + `NativeOnMouseWheel` 吃掉）
+- 收尾清理：波次子系统私有函数 16 → 12；删没有调用方的 `OnWaveChanged` 等 5 个接口；`TakeFocus`、Tick 里的重复配置判断
+
+**待做（用户侧）**
+- P4：提交新增的 `Content/_Blueprints/Widgets/TD/BP_Widget_DebugPanel.uasset` 和改动的 `BP_PlayerController_TD.uasset`
+- 收尾清理这批改动已暂存未提交（`Docs/TowerDefensePlan.md` 与几个源文件）
+
+**明天第一条（12.21）**
+- ① 10 波难度曲线（`DT_Wave` / `DT_EnemyBaseStats`）+ 基地血 / 金币产出平衡（`UTDGameSettings`）
+- ② 结算面板 + 重开：10 波能跑完，能赢也能输，重开不残留
 
 ## 九、以后再做（demo 收尾后）
 

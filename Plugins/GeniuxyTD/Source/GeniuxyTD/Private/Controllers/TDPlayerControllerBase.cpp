@@ -762,7 +762,7 @@ void ATDPlayerControllerBase::HandleToggleDebugPanel()
 		// 自己不挡点击，但里面的滚动框要能命中（滚轮翻内容）
 		DebugPanel->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
 		// 打开就抢焦点；点面板里也会重新抢
-		DebugPanel->TakeFocus();
+		DebugPanel->SetFocus();
 	}
 	else
 	{

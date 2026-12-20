@@ -90,7 +90,7 @@ bool UTDWaveSubsystem::StartNextWave(bool bManualStart)
 
 	Debug::Print(
 		FString::Printf(TEXT("[Wave] 第 %d / %d 波开始 · %d 组"),
-			CurrentWaveIndex, GetTotalWaveCount(), NextWave->SpawnGroups.Num()),
+			CurrentWaveIndex, TDWaveDefs::GetWaveCount(), NextWave->SpawnGroups.Num()),
 		TEXT("TD.Wave.State"), 4.f, FColor::Cyan);
 	SetWaveState(ETDWaveState::Spawning);
 
@@ -103,15 +103,9 @@ bool UTDWaveSubsystem::StartNextWave(bool bManualStart)
 	return true;
 }
 
-int32 UTDWaveSubsystem::GetTotalWaveCount() const
-{
-	return TDWaveDefs::GetWaveCount();
-}
-
 void UTDWaveSubsystem::SetWaveState(ETDWaveState NewState)
 {
 	State = NewState;
-	OnWaveChanged.Broadcast(State);
 
 	// HUD 在客户端：服务器写 GameState 的镜像，复制下去后 HUD 绑 OnWaveMirrorChanged 刷新
 	if (ATDGameStateBase* GameState = GetWorld() ? GetWorld()->GetGameState<ATDGameStateBase>() : nullptr)

@@ -116,22 +116,13 @@ void UTDWidgetDebugPanel::NativeConstruct()
 }
 
 /**********************************************************************/
-/*                               Focus                                */
-/**********************************************************************/
-
-void UTDWidgetDebugPanel::TakeFocus()
-{
-	SetFocus();
-}
-
-/**********************************************************************/
 /*                               Input                                */
 /**********************************************************************/
 
 FReply UTDWidgetDebugPanel::NativeOnMouseButtonDown(const FGeometry& InGeometry, const FPointerEvent& InMouseEvent)
 {
 	// 点面板里任意处就抢回焦点（滚轮翻内容）；吃掉这次点击，别漏到世界里去
-	TakeFocus();
+	SetFocus();
 	return FReply::Handled();
 }
 

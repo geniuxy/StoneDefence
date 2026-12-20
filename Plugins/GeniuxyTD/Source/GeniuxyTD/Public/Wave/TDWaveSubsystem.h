@@ -8,14 +8,11 @@
 
 class ATDEnemyBase;
 
-/** 波次状态变了（开波 / 清场 / 胜利）：服务器侧钩子，HUD 看 ATDGameStateBase 的复制镜像 */
-DECLARE_MULTICAST_DELEGATE_OneParam(FOnTDWaveChanged, ETDWaveState /*NewState*/);
-
 /**
  * 波次调度：按 `DT_Wave` 出兵、清场进下一波。
  * 用 WorldSubsystem 而不是 Actor——省掉摆进关卡和生命周期管理，换关卡自动重建。
  *
- * **只跑在服务器！**：客户端既不出兵也不推进状态，靠复制下来的敌人和（以后的）HUD 复制值看进度。
+ * **只跑在服务器！**：客户端既不出兵也不推进状态，靠复制下来的敌人和 GameState 的波次镜像看进度。
  * **存活计数的唯一所有者**：怪出场 / 离场都只经 `NotifyEnemySpawned` / `NotifyEnemyRemoved` 加减，
  * 别处不要自己数——调试刷怪也要走这里，不然清场永远判不掉。
  */
@@ -41,21 +38,11 @@ public:
 	 */
 	bool StartNextWave(bool bManualStart = true);
 
-	/** 当前波号；0 = 还没开过波 */
-	int32 GetCurrentWaveIndex() const { return CurrentWaveIndex; }
-
-	/** 波次表里一共几波（HUD 的「3 / 10」用） */
-	int32 GetTotalWaveCount() const;
-
-	ETDWaveState GetWaveState() const { return State; }
-
-	/** 出兵中或等清场：HUD 用它区分「这波还没打完」 */
+private:
+	/** 出兵中或等清场：抢开奖励、清场判定都看它 */
 	bool IsWaveInProgress() const { return State == ETDWaveState::Spawning || State == ETDWaveState::Clearing; }
 
-	FOnTDWaveChanged OnWaveChanged;
-
-private:
-	/** 波次状态唯一入口：写 State、广播、同步 GameState 的复制镜像（HUD 在客户端靠它刷新） */
+	/** 波次状态唯一入口：写 State、同步 GameState 的复制镜像（HUD 在客户端靠它刷新） */
 	void SetWaveState(ETDWaveState NewState);
 
 	/** 提前开波奖励发给所有玩家：抢开（当前波没打完）给一次性奖励，否则按省下的等待秒数算（只在服务器调） */
@@ -80,8 +67,6 @@ public:
 
 	/** 离场 -1：被打死、走到终点都算离场；清场判定也在这里触发 */
 	void NotifyEnemyRemoved(AActor* Enemy);
-
-	int32 GetAliveCount() const { return AliveCount; }
 
 private:
 	void PrintAliveCount(const FString& Action, const AActor* Enemy) const;
