@@ -83,6 +83,9 @@ public:
 	float GetMoveSpeed() const;
 	float GetTurnSpeed() const;
 
+	/** 实际移速：受击硬直这类临时状态在子类里压成 0；推进组件 / 飞行推进统一问这个，不直接读属性 */
+	virtual float GetEffectiveMoveSpeed() const { return GetMoveSpeed(); }
+
 	/** 赏金挂在属性集的 Gold 上：只表示「这只怪值多少钱」，玩家金币仍在 PlayerState */
 	float GetBounty() const;
 };

@@ -103,8 +103,8 @@ void ATDEnemyFlying::AdvanceOnServer(float DeltaSeconds)
 		return;
 	}
 
-	// 速度只认属性集：减速 GE 改完下一帧就生效
-	TraveledDistance = FMath::Min(TraveledDistance + GetMoveSpeed() * DeltaSeconds, TotalDistance);
+	// 速度只认属性集：减速 GE 改完下一帧就生效；受击硬直由 GetEffectiveMoveSpeed 压成 0
+	TraveledDistance = FMath::Min(TraveledDistance + GetEffectiveMoveSpeed() * DeltaSeconds, TotalDistance);
 	ApplyFlightLocation(TraveledDistance);
 
 	if (TraveledDistance >= TotalDistance)

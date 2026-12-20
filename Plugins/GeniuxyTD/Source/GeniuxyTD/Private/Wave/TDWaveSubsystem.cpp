@@ -10,15 +10,17 @@
 #include "Types/TDEnemyDef.h"
 #include "Types/TDWaveDef.h"
 #include "Utils/GeDebugHelper.h"
+#include "Wave/TDWaveSettings.h"
 
 void UTDWaveSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 
 	// 自动开第一波：只排一次定时器，出兵逻辑和手动开波完全一样
-	if (bAutoStartFirstWave && IsServerSide())
+	const UTDWaveSettings* Settings = GetDefault<UTDWaveSettings>();
+	if (Settings->bAutoStartFirstWave && IsServerSide())
 	{
-		SetWaveTimer(FirstWaveDelay);
+		SetWaveTimer(Settings->FirstWaveDelay);
 	}
 }
 
@@ -289,7 +291,7 @@ void UTDWaveSubsystem::FinishCurrentWave()
 		return;
 	}
 
-	SetWaveTimer(BetweenWavesDelay);
+	SetWaveTimer(GetDefault<UTDWaveSettings>()->BetweenWavesDelay);
 }
 
 void UTDWaveSubsystem::FinishAllWaves()

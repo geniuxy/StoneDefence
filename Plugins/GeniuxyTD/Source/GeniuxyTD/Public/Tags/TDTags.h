@@ -27,4 +27,7 @@ namespace TDTags
 	GENIUXYTD_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(TD_Card_Mage_Single);
 	GENIUXYTD_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(TD_Card_Mage_Splash);
 	GENIUXYTD_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(TD_Card_Mage_Slow);
+
+	/* 敌人受击闪红：cue 根必须是引擎约定的 GameplayCue.*，表现由 GeniuxyTD 的原生 Notify 决定 */
+	GENIUXYTD_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(TD_Cue_Enemy_Hit);
 }

@@ -2,12 +2,15 @@
 
 #include "GeniuxyTD.h"
 
+#include "Cues/TDGameplayCue_EnemyHit.h"
+#include "Tags/TDTags.h"
 #include "Types/TDCardDef.h"
 #include "Types/TDEnemyDef.h"
 #include "Types/TDTowerDef.h"
 #include "Types/TDTowerUpgradeDef.h"
 #include "Types/TDWaveDef.h"
 #include "Utils/GeDataTableHelper.h"
+#include "Utils/GeGameplayCueHelper.h"
 
 #define LOCTEXT_NAMESPACE "FGeniuxyTDModule"
 
@@ -42,6 +45,9 @@ void FGeniuxyTDModule::StartupModule()
 		FName(TDTowerUpgradeDefs::TableId),
 		TEXT("/Game/_Blueprints/Data/ActorDefs/DT_TowerUpgrade.DT_TowerUpgrade"),
 		TEXT("FromTag"));
+
+	// 敌人受击闪红：原生 Notify 不在 GameplayCueNotifyPaths 里，得登记进 runtime cue set
+	GeGameplayCue::RegisterNativeNotify(TDTags::TD_Cue_Enemy_Hit, UTDGameplayCue_EnemyHit::StaticClass());
 }
 
 void FGeniuxyTDModule::ShutdownModule()

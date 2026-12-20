@@ -15,6 +15,16 @@ class USkeletalMesh;
 // 前置声明必须放在命名空间外面：写在 namespace 里会新建一个同名的「不完整类型」
 struct FTDEnemyDef;
 
+/** 到终点后的行为：表里唯一的行为开关，走法差异（飞行走直线）仍由敌人类决定 */
+UENUM()
+enum class ETDEnemyArriveBehavior : uint8
+{
+	/** 停在终点周期性攻击基地，被打死才算离场 */
+	AttackBase UMETA(DisplayName = "攻击基地"),
+	/** 到点自爆：一次性造成伤害后消失 */
+	Explode UMETA(DisplayName = "自爆"),
+};
+
 /** 数据表注册 ID：Project Settings → Ge Data Tables 里那一条的 TableId */
 namespace TDEnemyDefs
 {
@@ -28,7 +38,7 @@ namespace TDEnemyDefs
  * 敌人定义表（`DT_Actor_Enemy`）的一行：这一型敌人「叫什么、用哪个类生成、长什么样」。
  *
  * 数值不在这里：血量 / 移速 / 赏金 / 到终点扣几点基地血都在 `DT_EnemyBaseStats` 或类上，按 `EnemyTag` 认行。
- * 行为也不在这里（飞行走直线之类）：表里只放「换类 / 换资产就能改」的东西，不放行为开关。
+ * 行为只放一个「到终点干什么」（`ArriveBehavior`）；走法差异（飞行走直线）仍由敌人类决定。
  */
 USTRUCT()
 struct FTDEnemyDef : public FTableRowBase
@@ -58,4 +68,8 @@ struct FTDEnemyDef : public FTableRowBase
 	/** 移动循环动画（走 / 跑，必须是不带根运动的原地动画）：留空就不播 */
 	UPROPERTY(EditAnywhere)
 	TSoftObjectPtr<UAnimationAsset> MoveAnimation;
+
+	/** 到终点后的行为：攻击基地（周期性）/ 自爆（一次性） */
+	UPROPERTY(EditAnywhere)
+	ETDEnemyArriveBehavior ArriveBehavior = ETDEnemyArriveBehavior::AttackBase;
 };

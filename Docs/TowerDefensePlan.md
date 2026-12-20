@@ -918,7 +918,27 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
   Skeleton，依赖 Down_Minions；飞行兵没有飞行小兵动画，先留空）。
 - 踩坑：`ACharacter` 自带成员 `Mesh`，局部变量别叫 `Mesh`（C4458 按错误报）。
 
-**下次第一条（12.19）**：敌人 AI 状态机（Move → 到点 → 攻击基地/自爆）+ 受击反馈。
+**12.19 进度（敌人 AI 状态机 + 受击反馈，已编过，待 PIE 实测）**
+- 状态机在 `ATDEnemyBase` 里（不挂 AIController）：`ETDEnemyState { Moving, Attacking, Exploding }`，`EnemyState` 用
+  `ReplicatedUsing=OnRep_EnemyState` 复制；切换走 `SetEnemyState`（服务器直接打屏、客户端 OnRep 打屏，key `TD.Enemy.State`）。
+- 到点行为配在 `DT_Actor_Enemy` 的 `ArriveBehavior`（`ETDEnemyArriveBehavior`）：`AttackBase` = 停在终点立刻打一下基地
+  （`BaseDamage`），之后每 `AttackInterval`（1s）打一下、期间仍算波次存活；`Explode` = 到点一次伤害后销毁（不结算赏金，
+  已通知波次离场）。`TD.Enemy.Fast` 已设成 `自爆`，其余默认 `攻击基地`；飞行兵走 `FinishFlight → HandlePathFinished`
+  同一入口。`ATDEnemyFlying` 的 Tick 仍会先跑基类 Tick（硬直倒计时 / 周期攻击都在基类）。
+- 受击反馈：`ATDEnemyBase::BeginPlay` 绑 ASC 的 Health 变化委托（两端都会回调，只认掉血）：服务器记 `HitStunDuration`（0.2s）
+  硬直，`ATDCharacterBase::GetEffectiveMoveSpeed()` 在硬直期间压成 0，走 / 飞两种推进都据此停步（也停攻击）；
+  两端都发 `GameplayCue.TD.Enemy.Hit`（`TDTags::TD_Cue_Enemy_Hit`）→ 原生 Notify `UTDGameplayCue_EnemyHit`
+  （`GeniuxyTD::StartupModule` 登记）给网格盖叠加材质 `M_TDHitFlash`（无光照加色红，0.12s 后摘掉）。
+- 资产：新建 `/Game/_Blueprints/Materials/M_TDHitFlash`；顺带修了 `TD.Enemy.Fast` 的 `MoveAnimation`——原来指到
+  `Animations/Siege`（Siege 骨架，和 Core 骨架的网格对不上、播不了），改成 `Animations/Ranged/Jog_Fwd_NonCombat_A`。
+- 怎么验：`4` 刷怪看屏幕：出生 `状态 → 移动` → 到终点 `状态 → 攻击基地`（基地血按 1s 掉）或快速兵 `状态 → 自爆`；
+  塔打到时闪红 + 短暂停步。
+
+- 波次节奏挪出代码：新增 `UTDWaveSettings`（`Plugins/GeniuxyTD/.../Public/Wave/TDWaveSettings.h`，UDeveloperSettings，
+  **Project Settings → Game → TD Wave**），配 `bAutoStartFirstWave` / `FirstWaveDelay` / `BetweenWavesDelay`，
+  存 `Config/DefaultGame.ini` 的 `[/Script/GeniuxyTD.TDWaveSettings]`；`UTDWaveSubsystem` 里原来那三个写死字段已删。
+
+**下次第一条（12.19 收尾）**：PIE 实测以上流程（含快速兵自爆 / 飞行兵到点），过关后勾 12.19 那行。
 
 ## 九、以后再做（demo 收尾后）
 

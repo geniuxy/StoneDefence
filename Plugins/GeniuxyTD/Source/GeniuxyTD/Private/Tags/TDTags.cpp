@@ -14,4 +14,6 @@ namespace TDTags
 	UE_DEFINE_GAMEPLAY_TAG(TD_Card_Mage_Single, "TD.Card.Mage.Single");
 	UE_DEFINE_GAMEPLAY_TAG(TD_Card_Mage_Splash, "TD.Card.Mage.Splash");
 	UE_DEFINE_GAMEPLAY_TAG(TD_Card_Mage_Slow, "TD.Card.Mage.Slow");
+
+	UE_DEFINE_GAMEPLAY_TAG(TD_Cue_Enemy_Hit, "GameplayCue.TD.Enemy.Hit");
 }

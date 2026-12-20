@@ -130,17 +130,4 @@ private:
 
 	FTimerHandle SpawnTimer;
 	FTimerHandle WaveTimer;
-
-	/**********************************************************************/
-	/*                              Tuning                                */
-	/**********************************************************************/
-private:
-	/** 进关自动开第一波（省一次点击；手动开波也走 StartNextWave） */
-	bool bAutoStartFirstWave = true;
-
-	/** 进关到第一波的准备时间（秒） */
-	float FirstWaveDelay = 5.f;
-
-	/** 两波之间的准备时间（秒） */
-	float BetweenWavesDelay = 5.f;
 };
