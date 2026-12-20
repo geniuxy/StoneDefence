@@ -48,6 +48,7 @@ void ATDSplashProjectile::HandleHit(AActor* HitActor)
 
 		// 同一份 spec 复用：GAS 会给每个目标拷一份再抓属性，护甲各算各的
 		SourceASC->ApplyGameplayEffectSpecToTarget(*HitEffectSpecHandle.Data, TargetASC);
+		ApplyHitFlashTo(Victim);
 		++SplashHits;
 	}
 

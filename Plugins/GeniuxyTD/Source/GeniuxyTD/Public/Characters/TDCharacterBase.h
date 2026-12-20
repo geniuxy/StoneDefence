@@ -63,6 +63,9 @@ private:
 public:
 	bool IsDead() const;
 
+	/** 僵直中：Ge.Stats.Staggered 由 UGE_Stagger 挂上，GE 到期自动摘 */
+	bool IsStaggered() const;
+
 protected:
 	/** 血量归零时只会调一次；子类在这里结算（掉金币、通知波次、销毁） */
 	virtual void OnDeath(AActor* Killer);
@@ -82,6 +85,8 @@ public:
 	float GetMaxHealth() const;
 	float GetMoveSpeed() const;
 	float GetTurnSpeed() const;
+	float GetAttackDamage() const;
+	float GetAttackInterval() const;
 
 	/** 实际移速：受击硬直这类临时状态在子类里压成 0；推进组件 / 飞行推进统一问这个，不直接读属性 */
 	virtual float GetEffectiveMoveSpeed() const { return GetMoveSpeed(); }

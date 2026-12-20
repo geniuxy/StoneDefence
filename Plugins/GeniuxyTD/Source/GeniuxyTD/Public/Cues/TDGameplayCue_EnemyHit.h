@@ -9,8 +9,8 @@
 class UMaterialInterface;
 
 /**
- * 敌人受击闪红：给目标网格盖一层叠加材质，`FlashDuration` 后拿掉。
- * 挂在 `TDTags::TD_Cue_Enemy_Hit` 上，由敌人掉血时两端各自本地播；12.24 换真美术改这里即可。
+ * 敌人受击闪红：给目标网格盖一层叠加材质，时长取 cue 的 `RawMagnitude`（子弹传过来的硬直时长）。
+ * 挂在 `TDTags::TD_Cue_Enemy_Hit` 上，由敌人 `ApplyHitFeedback` 多播到各端；12.24 换真美术改这里即可。
  */
 UCLASS()
 class GENIUXYTD_API UTDGameplayCue_EnemyHit : public UGeGameplayCueNotify_Static
@@ -29,8 +29,4 @@ protected:
 	/** 叠加用的闪红材质：留空 / 目标没有骨骼网格时退回基类的红球占位 */
 	UPROPERTY(EditDefaultsOnly, Category = "TD|Cue")
 	TObjectPtr<UMaterialInterface> FlashMaterial;
-
-	/** 闪多久（秒） */
-	UPROPERTY(EditDefaultsOnly, Category = "TD|Cue", meta = (ClampMin = "0.0"))
-	float FlashDuration = 0.12f;
 };

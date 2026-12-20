@@ -25,6 +25,18 @@ enum class ETDEnemyArriveBehavior : uint8
 	Explode UMETA(DisplayName = "自爆"),
 };
 
+/** 敌人 AI 状态：沿路径走到终点，再按表里的到点行为打基地或自爆 */
+UENUM()
+enum class ETDEnemyState : uint8
+{
+	/** 沿路径推进（走路走样条、飞行走直线） */
+	Moving,
+	/** 到终点：原地周期性攻击基地 */
+	Attacking,
+	/** 到终点自爆：只存在一瞬，随后销毁 */
+	Exploding,
+};
+
 /** 数据表注册 ID：Project Settings → Ge Data Tables 里那一条的 TableId */
 namespace TDEnemyDefs
 {

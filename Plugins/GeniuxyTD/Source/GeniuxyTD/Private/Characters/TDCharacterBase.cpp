@@ -91,6 +91,11 @@ bool ATDCharacterBase::IsDead() const
 	return AbilitySystemComp && AbilitySystemComp->HasMatchingGameplayTag(StatsTags::Ge_Stats_Dead);
 }
 
+bool ATDCharacterBase::IsStaggered() const
+{
+	return AbilitySystemComp && AbilitySystemComp->HasMatchingGameplayTag(StatsTags::Ge_Stats_Staggered);
+}
+
 void ATDCharacterBase::OnDeath(AActor* Killer)
 {
 	Debug::Print(FString::Printf(TEXT("[Damage] %s 死亡（未在子类里处理）"), *GetName()),
@@ -138,6 +143,16 @@ float ATDCharacterBase::GetMoveSpeed() const
 float ATDCharacterBase::GetTurnSpeed() const
 {
 	return AttributeSet ? AttributeSet->GetTurnSpeed() : 0.f;
+}
+
+float ATDCharacterBase::GetAttackDamage() const
+{
+	return AttributeSet ? AttributeSet->GetAttackDamage() : 0.f;
+}
+
+float ATDCharacterBase::GetAttackInterval() const
+{
+	return AttributeSet ? AttributeSet->GetAttackInterval() : 0.f;
 }
 
 float ATDCharacterBase::GetBounty() const

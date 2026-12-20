@@ -23,6 +23,13 @@ UTDGameplayCue_EnemyHit::UTDGameplayCue_EnemyHit()
 
 bool UTDGameplayCue_EnemyHit::OnExecute_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters) const
 {
+	// 闪红时长 = 硬直时长，都由子弹决定（RawMagnitude 传过来）；0 就不闪
+	const float FlashDuration = Parameters.RawMagnitude;
+	if (FlashDuration <= 0.f)
+	{
+		return false;
+	}
+
 	USkeletalMeshComponent* Mesh =
 		IsValid(MyTarget) ? MyTarget->FindComponentByClass<USkeletalMeshComponent>() : nullptr;
 	if (!FlashMaterial || !Mesh || !Mesh->GetSkeletalMeshAsset())
@@ -32,7 +39,7 @@ bool UTDGameplayCue_EnemyHit::OnExecute_Implementation(AActor* MyTarget, const F
 
 	Mesh->SetOverlayMaterial(FlashMaterial);
 
-	// 用世界定时器 + 弱引用让存档期间销毁的 Mesh 安全跳过；连续命中时后一次会把材质重新盖上
+	// 用世界定时器 + 弱引用让中途销毁的 Mesh 安全跳过；连续命中时后一次会把材质重新盖上
 	if (UWorld* World = Mesh->GetWorld())
 	{
 		TWeakObjectPtr<USkeletalMeshComponent> WeakMesh(Mesh);
@@ -43,7 +50,7 @@ bool UTDGameplayCue_EnemyHit::OnExecute_Implementation(AActor* MyTarget, const F
 			{
 				WeakMesh->SetOverlayMaterial(nullptr);
 			}
-		}), FMath::Max(FlashDuration, 0.01f), false);
+		}), FlashDuration, false);
 	}
 
 	return true;

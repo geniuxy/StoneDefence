@@ -2,18 +2,22 @@
 
 #include "Actors/Tower/TDTowerBase.h"
 #include "Animation/AnimationAsset.h"
+#include "Comps/GeAbilitySystemComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/World.h"
+#include "Effects/GrantTag/GE_Stagger.h"
 #include "Frameworks/GameStates/TDGameStateBase.h"
 #include "Frameworks/PlayerStates/TDPlayerStateBase.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Materials/MaterialInterface.h"
+#include "Net/UnrealNetwork.h"
 #include "Path/TDPathFollowComponent.h"
 #include "Tags/TDTags.h"
-#include "Types/TDEnemyDef.h"
 #include "Utils/GeDebugHelper.h"
+#include "Utils/GeGameplayCueHelper.h"
 #include "Utils/TDTagHelper.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Wave/TDWaveSubsystem.h"
@@ -21,7 +25,10 @@
 ATDEnemyBase::ATDEnemyBase(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
 {
-	// ACharacter 的构造函数把这条默认设成 true；12.19 挂上 AIController 后它会跟推进组件抢旋转
+	// 状态机（僵直判定 / 到点周期攻击）在 Tick 里推进
+	PrimaryActorTick.bCanEverTick = true;
+
+	// 朝向由推进组件 / 飞行自己算，别让控制器转向抢（以后挂 AIController 也一样）
 	bUseControllerRotationYaw = false;
 
 	// 位置由推进组件两端各自算（服务器推进距离、客户端插值），别再复制 Transform，不然两边抢着写位置
@@ -75,6 +82,43 @@ void ATDEnemyBase::BeginPlay()
 	PathFollow->OnPathFinished.AddUObject(this, &ATDEnemyBase::HandlePathFinished);
 }
 
+void ATDEnemyBase::Tick(float DeltaSeconds)
+{
+	Super::Tick(DeltaSeconds);
+
+	// 状态推进只在服务器：客户端看复制下来的状态和属性表现
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	// 僵直：GE（UGE_Stagger）挂的标签期间不推进也不攻击，GE 到期自动恢复
+	if (IsStaggered())
+	{
+		return;
+	}
+
+	if (EnemyState != ETDEnemyState::Attacking)
+	{
+		return;
+	}
+
+	BaseAttackCooldown -= DeltaSeconds;
+	if (BaseAttackCooldown <= 0.f)
+	{
+		// 攻击节奏只认属性表（DT_EnemyBaseStats 的 BaseAttackInterval）
+		BaseAttackCooldown = FMath::Max(GetAttackInterval(), 0.05f);
+		ApplyBaseDamageOnce();
+	}
+}
+
+void ATDEnemyBase::GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const
+{
+	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
+
+	DOREPLIFETIME(ATDEnemyBase, EnemyState);
+}
+
 /**********************************************************************/
 /*                             Appearance                             */
 /**********************************************************************/
@@ -109,6 +153,85 @@ void ATDEnemyBase::ApplyEnemyAppearance()
 
 	// 表里配了网格（或蓝图自带网格）就让占位圆柱让位
 	PlaceholderMesh->SetVisibility(GetMesh()->GetSkeletalMeshAsset() == nullptr);
+}
+
+/**********************************************************************/
+/*                             AI State                               */
+/**********************************************************************/
+
+void ATDEnemyBase::SetEnemyState(ETDEnemyState NewState)
+{
+	if (EnemyState == NewState)
+	{
+		return;
+	}
+
+	EnemyState = NewState;
+}
+
+void ATDEnemyBase::OnRep_EnemyState()
+{
+}
+
+void ATDEnemyBase::HandleArrived()
+{
+	// 到点行为查表：缺行按「攻击基地」处理（不同行可以一型打基地、一型自爆）
+	const FTDEnemyDef* EnemyDef = TDEnemyDefs::Find(CharacterTag);
+	const bool bExplode = EnemyDef && EnemyDef->ArriveBehavior == ETDEnemyArriveBehavior::Explode;
+
+	if (bExplode)
+	{
+		SetEnemyState(ETDEnemyState::Exploding);
+		ApplyBaseDamageOnce();
+		NotifyWaveRemoved();
+		Destroy();
+		return;
+	}
+
+	// 停在终点打基地：进状态先等一个 AttackInterval，第一下由 Tick 到点再打
+	SetEnemyState(ETDEnemyState::Attacking);
+	BaseAttackCooldown = FMath::Max(GetAttackInterval(), 0.05f);
+}
+
+void ATDEnemyBase::ApplyBaseDamageOnce()
+{
+	// 伤害只认属性表（DT_EnemyBaseStats 的 BaseAttackDamage）；没配就算 0，打不动基地也别刷屏
+	const int32 Damage = FMath::RoundToInt(GetAttackDamage());
+	if (Damage <= 0)
+	{
+		return;
+	}
+
+	if (ATDGameStateBase* TDGameState = GetWorld() ? GetWorld()->GetGameState<ATDGameStateBase>() : nullptr)
+	{
+		TDGameState->ServerApplyBaseDamage(Damage);
+	}
+}
+
+/**********************************************************************/
+/*                            Hit Feedback                            */
+/**********************************************************************/
+
+void ATDEnemyBase::ApplyHitFlash()
+{
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	// 闪红时长 = 僵直 GE 的时长：要不要僵直由命中 GE 决定，但闪红每次都播
+	const float FlashDuration = UGE_Stagger::GetStaggerSeconds();
+
+	// 闪红借敌人自己的 ASC 多播，各端用同一个时长播（服务器本地也执行）
+	if (UGeAbilitySystemComponent* ASC = GetAbilitySystemComponent())
+	{
+		ASC->NetMulticast_PlayLocalCue(TDTags::TD_Cue_Enemy_Hit, GetActorLocation(), FlashDuration);
+	}
+	else
+	{
+		GeGameplayCue::ExecuteLocal(this, TDTags::TD_Cue_Enemy_Hit,
+			GeGameplayCue::MakeParams(this, GetActorLocation(), FlashDuration));
+	}
 }
 
 /**********************************************************************/
@@ -147,16 +270,7 @@ void ATDEnemyBase::HandlePathFinished()
 		return;
 	}
 
-	if (ATDGameStateBase* TDGameState = GetWorld() ? GetWorld()->GetGameState<ATDGameStateBase>() : nullptr)
-	{
-		TDGameState->ServerApplyBaseDamage(BaseDamage);
-	}
-
-	Debug::Print(FString::Printf(TEXT("[Enemy] 到达终点，基地 -%d"), BaseDamage),
-		TEXT("TD.Enemy.Arrive"), 3.f, FColor::Red);
-
-	NotifyWaveRemoved();
-	Destroy();
+	HandleArrived();
 }
 
 /**********************************************************************/
