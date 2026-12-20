@@ -12,6 +12,10 @@ ATDPlayerStateBase::ATDPlayerStateBase()
 	PrimaryActorTick.bCanEverTick = true;
 	// 只有服务器要 Tick（时间被动收入）；BeginPlay 里按配置开，没配就不跑
 	PrimaryActorTick.bStartWithTickEnabled = false;
+
+	// APlayerState 默认 NetUpdateFrequency = 1（引擎给计分板留的）：金币复制到客户端最多晚 1 秒，
+	// HUD 看起来就是按一下隔一秒才变。金币是高频变化的状态，提到 30Hz
+	NetUpdateFrequency = 30.f;
 }
 
 void ATDPlayerStateBase::BeginPlay()

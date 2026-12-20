@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DataTable.h"
+#include "Engine/TimerHandle.h"
 #include "GameplayTagContainer.h"
 #include "TDWaveDef.generated.h"
 
@@ -36,6 +37,15 @@ struct FTDWaveInfo
 
 	UPROPERTY()
 	ETDWaveState State = ETDWaveState::Idle;
+};
+
+/** 服务器侧一条还在出兵中的波次状态（叠波时多条并存）：子系统按它推进分组，各自带一个定时器 */
+struct FActiveWave
+{
+	int32 WaveIndex = 0;
+	int32 GroupIndex = 0;
+	int32 RemainingInGroup = 0;
+	FTimerHandle SpawnTimer;
 };
 
 /** 数据表注册 ID：Project Settings → Ge Data Tables 里那一条的 TableId */

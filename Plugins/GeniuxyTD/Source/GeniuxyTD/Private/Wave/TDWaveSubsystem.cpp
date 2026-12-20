@@ -1,23 +1,26 @@
 #include "Wave/TDWaveSubsystem.h"
 
 #include "Characters/Enemies/TDEnemyBase.h"
+#include "DeveloperSettings/TDGameSettings.h"
 #include "Engine/World.h"
 #include "Frameworks/GameModes/TDGameMode.h"
 #include "Frameworks/GameStates/TDGameStateBase.h"
+#include "Frameworks/PlayerStates/TDPlayerStateBase.h"
 #include "GameFramework/Actor.h"
+#include "GameFramework/GameStateBase.h"
+#include "GameFramework/PlayerState.h"
 #include "Path/TDPathSpline.h"
 #include "TimerManager.h"
 #include "Types/TDEnemyDef.h"
 #include "Types/TDWaveDef.h"
 #include "Utils/GeDebugHelper.h"
-#include "Wave/TDWaveSettings.h"
 
 void UTDWaveSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 {
 	Super::Initialize(Collection);
 
-	// 自动开第一波：只排一次定时器，出兵逻辑和手动开波完全一样
-	const UTDWaveSettings* Settings = GetDefault<UTDWaveSettings>();
+	// 自动开第一波：只排一次定时器，到点走和手动开波同一套逻辑（不算提前、不发奖励）
+	const UTDGameSettings* Settings = GetDefault<UTDGameSettings>();
 	if (Settings->bAutoStartFirstWave && IsServerSide())
 	{
 		SetWaveTimer(Settings->FirstWaveDelay);
@@ -26,12 +29,7 @@ void UTDWaveSubsystem::Initialize(FSubsystemCollectionBase& Collection)
 
 void UTDWaveSubsystem::Deinitialize()
 {
-	if (const UWorld* World = GetWorld())
-	{
-		World->GetTimerManager().ClearTimer(SpawnTimer);
-		World->GetTimerManager().ClearTimer(WaveTimer);
-	}
-
+	ClearAllTimers();
 	Super::Deinitialize();
 }
 
@@ -45,18 +43,10 @@ bool UTDWaveSubsystem::DoesSupportWorldType(const EWorldType::Type WorldType) co
 /*                            Wave Control                            */
 /**********************************************************************/
 
-bool UTDWaveSubsystem::StartNextWave()
+bool UTDWaveSubsystem::StartNextWave(bool bManualStart)
 {
 	if (!IsServerSide())
 	{
-		return false;
-	}
-
-	if (IsWaveInProgress())
-	{
-		Debug::Print(
-			FString::Printf(TEXT("[Wave] 第 %d 波还没打完，开不了下一波"), CurrentWaveIndex),
-			TEXT("TD.Wave.State"), 3.f, FColor::Yellow);
 		return false;
 	}
 
@@ -66,8 +56,7 @@ bool UTDWaveSubsystem::StartNextWave()
 	{
 		if (CurrentWaveIndex > 0)
 		{
-			// 最后一波之后没有更多行：这是正常结局，不是错误
-			FinishAllWaves();
+			Debug::Print(TEXT("[Wave] 已经是最后一波了"), TEXT("TD.Wave.State"), 3.f, FColor::Yellow);
 		}
 		else
 		{
@@ -76,13 +65,97 @@ bool UTDWaveSubsystem::StartNextWave()
 		return false;
 	}
 
-	StartWave(NextWave->WaveIndex);
+	// 抢开（当前波还在出兵 / 清场）没有倒计时，给一次性奖励；波间 / 首波前按 WaveTimer 剩余秒数算
+	const bool bMidWave = IsWaveInProgress();
+	float SavedSeconds = 0.f;
+	if (bManualStart && !bMidWave)
+	{
+		if (const UWorld* World = GetWorld())
+		{
+			SavedSeconds = FMath::Max(0.f, World->GetTimerManager().GetTimerRemaining(WaveTimer));
+		}
+	}
+
+	CurrentWaveIndex = NextWave->WaveIndex;
+
+	// 手动开波 / 提前开波都要作废「自动开下一波」的定时器，否则连着开两波
+	if (UWorld* World = GetWorld())
+	{
+		World->GetTimerManager().ClearTimer(WaveTimer);
+	}
+
+	// 不等上一波清场：这一波直接加进出兵队列（叠波）
+	FActiveWave& NewWave = ActiveWaves.AddDefaulted_GetRef();
+	NewWave.WaveIndex = CurrentWaveIndex;
+
+	Debug::Print(
+		FString::Printf(TEXT("[Wave] 第 %d / %d 波开始 · %d 组"),
+			CurrentWaveIndex, GetTotalWaveCount(), NextWave->SpawnGroups.Num()),
+		TEXT("TD.Wave.State"), 4.f, FColor::Cyan);
+	SetWaveState(ETDWaveState::Spawning);
+
+	StartNextGroup(CurrentWaveIndex);
+
+	if (bManualStart)
+	{
+		AwardEarlyWaveBonus(SavedSeconds, bMidWave);
+	}
 	return true;
 }
 
 int32 UTDWaveSubsystem::GetTotalWaveCount() const
 {
 	return TDWaveDefs::GetWaveCount();
+}
+
+void UTDWaveSubsystem::SetWaveState(ETDWaveState NewState)
+{
+	State = NewState;
+	OnWaveChanged.Broadcast(State);
+
+	// HUD 在客户端：服务器写 GameState 的镜像，复制下去后 HUD 绑 OnWaveMirrorChanged 刷新
+	if (ATDGameStateBase* GameState = GetWorld() ? GetWorld()->GetGameState<ATDGameStateBase>() : nullptr)
+	{
+		GameState->SyncWaveInfoOnServer(CurrentWaveIndex, State);
+	}
+}
+
+void UTDWaveSubsystem::AwardEarlyWaveBonus(float SavedSeconds, bool bMidWave) const
+{
+	const UTDGameSettings* Settings = GetDefault<UTDGameSettings>();
+	const int32 Bonus = bMidWave
+		? Settings->EarlyWaveInstantBonus
+		: FMath::RoundToInt(SavedSeconds * Settings->EarlyWaveGoldPerSecond);
+	if (Bonus <= 0)
+	{
+		return;
+	}
+
+	const UWorld* World = GetWorld();
+	AGameStateBase* GameState = World ? World->GetGameState() : nullptr;
+	if (!GameState)
+	{
+		return;
+	}
+
+	for (APlayerState* PlayerState : GameState->PlayerArray)
+	{
+		if (ATDPlayerStateBase* TDPlayerState = Cast<ATDPlayerStateBase>(PlayerState))
+		{
+			TDPlayerState->ServerAddGold(Bonus);
+		}
+	}
+
+	if (bMidWave)
+	{
+		Debug::Print(FString::Printf(TEXT("[Wave] 抢开第 %d 波，每人奖励 %d 金"), CurrentWaveIndex, Bonus),
+			TEXT("TD.Wave.Early"), 4.f, FColor::Green);
+	}
+	else
+	{
+		Debug::Print(FString::Printf(TEXT("[Wave] 提前 %.1fs 开第 %d 波，每人奖励 %d 金"), SavedSeconds, CurrentWaveIndex, Bonus),
+			TEXT("TD.Wave.Early"), 4.f, FColor::Green);
+	}
 }
 
 /**********************************************************************/
@@ -175,97 +248,99 @@ void UTDWaveSubsystem::PrintAliveCount(const FString& Action, const AActor* Enem
 /*                            Spawn Flow                              */
 /**********************************************************************/
 
-void UTDWaveSubsystem::StartWave(int32 WaveIndex)
+FActiveWave* UTDWaveSubsystem::FindActiveWave(int32 WaveIndex)
 {
-	const FTDWaveDef* WaveDef = TDWaveDefs::FindByIndex(WaveIndex);
-	if (!WaveDef)
+	for (FActiveWave& Wave : ActiveWaves)
 	{
-		return;
+		if (Wave.WaveIndex == WaveIndex)
+		{
+			return &Wave;
+		}
 	}
 
-	CurrentWaveIndex = WaveIndex;
-	GroupIndex = 0;
-	RemainingInGroup = 0;
-	State = ETDWaveState::Spawning;
-
-	// 手动开波（数字键 6 / 以后的提前开波）必须作废「自动开下一波」的定时器，否则连着开两波
-	if (UWorld* World = GetWorld())
-	{
-		World->GetTimerManager().ClearTimer(WaveTimer);
-	}
-
-	const int32 TotalGroups = WaveDef->SpawnGroups.Num();
-	Debug::Print(
-		FString::Printf(TEXT("[Wave] 第 %d / %d 波开始 · %d 组"), WaveIndex, GetTotalWaveCount(), TotalGroups),
-		TEXT("TD.Wave.State"), 4.f, FColor::Cyan);
-
-	OnWaveChanged.Broadcast(State);
-	SyncWaveInfoToGameState();
-	StartNextGroup();
+	return nullptr;
 }
 
-void UTDWaveSubsystem::StartNextGroup()
+void UTDWaveSubsystem::StartNextGroup(int32 WaveIndex)
 {
-	const FTDWaveDef* WaveDef = TDWaveDefs::FindByIndex(CurrentWaveIndex);
-	if (!WaveDef || !WaveDef->SpawnGroups.IsValidIndex(GroupIndex))
+	FActiveWave* ActiveWave = FindActiveWave(WaveIndex);
+	if (!ActiveWave)
 	{
-		HandleAllGroupsSpawned();
 		return;
 	}
 
-	const FTDSpawnGroup& Group = WaveDef->SpawnGroups[GroupIndex];
-	RemainingInGroup = FMath::Max(Group.Count, 1);
+	const FTDWaveDef* WaveDef = TDWaveDefs::FindByIndex(WaveIndex);
+	if (!WaveDef || !WaveDef->SpawnGroups.IsValidIndex(ActiveWave->GroupIndex))
+	{
+		// 这一波出完了：从队列里摘掉；别的波还在出就先不动（叠波）
+		if (UWorld* World = GetWorld())
+		{
+			World->GetTimerManager().ClearTimer(ActiveWave->SpawnTimer);
+		}
+		ActiveWaves.RemoveAll([WaveIndex](const FActiveWave& Wave) { return Wave.WaveIndex == WaveIndex; });
+		TryFinishWave();
+		return;
+	}
+
+	const FTDSpawnGroup& Group = WaveDef->SpawnGroups[ActiveWave->GroupIndex];
+	ActiveWave->RemainingInGroup = FMath::Max(Group.Count, 1);
 
 	// 开波等待和组间延迟共用这一个字段：第一组就是「开波后等多久」
-	SetSpawnTimer(FMath::Max(Group.DelayBeforeGroup, 0.01f));
+	SetSpawnTimer(ActiveWave->SpawnTimer, FMath::Max(Group.DelayBeforeGroup, 0.01f), WaveIndex);
 }
 
-void UTDWaveSubsystem::SpawnOneEnemy()
+void UTDWaveSubsystem::SpawnOneEnemy(int32 WaveIndex)
 {
-	const FTDWaveDef* WaveDef = TDWaveDefs::FindByIndex(CurrentWaveIndex);
+	FActiveWave* ActiveWave = FindActiveWave(WaveIndex);
+	const FTDWaveDef* WaveDef = TDWaveDefs::FindByIndex(WaveIndex);
 	const FTDSpawnGroup* Group =
-		(WaveDef && WaveDef->SpawnGroups.IsValidIndex(GroupIndex)) ? &WaveDef->SpawnGroups[GroupIndex] : nullptr;
+		(ActiveWave && WaveDef && WaveDef->SpawnGroups.IsValidIndex(ActiveWave->GroupIndex))
+			? &WaveDef->SpawnGroups[ActiveWave->GroupIndex]
+			: nullptr;
 
 	// 出到一半波次被改表 / 状态被换掉：直接收尾，别留一个空转的定时器
-	if (!Group || State != ETDWaveState::Spawning)
+	if (!ActiveWave || !Group || State != ETDWaveState::Spawning)
 	{
 		return;
 	}
 
 	if (SpawnEnemyOnServer(Group->EnemyTag))
 	{
-		--RemainingInGroup;
+		--ActiveWave->RemainingInGroup;
 	}
 	else
 	{
 		// 生成失败（没配类 / 本局已结束）就放弃这一组，不能让整波卡死
-		RemainingInGroup = 0;
+		ActiveWave->RemainingInGroup = 0;
 	}
 
-	if (RemainingInGroup > 0)
+	if (ActiveWave->RemainingInGroup > 0)
 	{
-		SetSpawnTimer(FMath::Max(Group->SpawnInterval, 0.01f));
+		SetSpawnTimer(ActiveWave->SpawnTimer, FMath::Max(Group->SpawnInterval, 0.01f), WaveIndex);
 		return;
 	}
 
-	++GroupIndex;
-	StartNextGroup();
-}
-
-void UTDWaveSubsystem::HandleAllGroupsSpawned()
-{
-	State = ETDWaveState::Clearing;
-	Debug::Print(
-		FString::Printf(TEXT("[Wave] 第 %d 波出完了，等清场（剩 %d）"), CurrentWaveIndex, AliveCount),
-		TEXT("TD.Wave.State"), 3.f, FColor::Yellow);
-
-	TryFinishWave();
+	++ActiveWave->GroupIndex;
+	StartNextGroup(WaveIndex);
 }
 
 void UTDWaveSubsystem::TryFinishWave()
 {
-	if (State != ETDWaveState::Clearing || AliveCount > 0)
+	// 不在开波流程里（调试刷的怪离场 / 已判胜）：不归清场管
+	if (ActiveWaves.Num() > 0 || State == ETDWaveState::Idle || State == ETDWaveState::Victory)
 	{
+		return;
+	}
+
+	if (AliveCount > 0)
+	{
+		if (State != ETDWaveState::Clearing)
+		{
+			SetWaveState(ETDWaveState::Clearing);
+			Debug::Print(
+				FString::Printf(TEXT("[Wave] 第 %d 波出完了，等清场（剩 %d）"), CurrentWaveIndex, AliveCount),
+				TEXT("TD.Wave.State"), 3.f, FColor::Yellow);
+		}
 		return;
 	}
 
@@ -275,52 +350,45 @@ void UTDWaveSubsystem::TryFinishWave()
 void UTDWaveSubsystem::FinishCurrentWave()
 {
 	const int32 ClearedWaveIndex = CurrentWaveIndex;
-	State = ETDWaveState::Idle;
-
 	Debug::Print(
 		FString::Printf(TEXT("[Wave] 第 %d 波清完"), ClearedWaveIndex),
 		TEXT("TD.Wave.State"), 4.f, FColor::Green);
 
-	OnWaveChanged.Broadcast(State);
-	SyncWaveInfoToGameState();
-
-	// 还有下一波就排个波间等待；没有说明这是最后一波
+	// 没有下一波：判胜，别再排定时器
 	if (!TDWaveDefs::FindNext(CurrentWaveIndex))
 	{
-		FinishAllWaves();
+		ClearAllTimers();
+		SetWaveState(ETDWaveState::Victory);
+		Debug::Print(TEXT("[Wave] 全部波次清完，赢了"), TEXT("TD.Wave.State"), 8.f, FColor::Green);
 		return;
 	}
 
-	SetWaveTimer(GetDefault<UTDWaveSettings>()->BetweenWavesDelay);
+	// 还有下一波：转空闲 + 排波间等待
+	SetWaveState(ETDWaveState::Idle);
+	SetWaveTimer(GetDefault<UTDGameSettings>()->BetweenWavesDelay);
 }
 
-void UTDWaveSubsystem::FinishAllWaves()
+void UTDWaveSubsystem::ClearAllTimers()
 {
-	if (State == ETDWaveState::Victory)
+	if (const UWorld* World = GetWorld())
 	{
-		return;
+		FTimerManager& Timers = World->GetTimerManager();
+		Timers.ClearTimer(WaveTimer);
+		for (FActiveWave& Wave : ActiveWaves)
+		{
+			Timers.ClearTimer(Wave.SpawnTimer);
+		}
 	}
 
-	State = ETDWaveState::Victory;
-
-	// 赢了就别再有任何排着的波
-	if (UWorld* World = GetWorld())
-	{
-		World->GetTimerManager().ClearTimer(SpawnTimer);
-		World->GetTimerManager().ClearTimer(WaveTimer);
-	}
-
-	Debug::Print(TEXT("[Wave] 全部波次清完，赢了"), TEXT("TD.Wave.State"), 8.f, FColor::Green);
-	OnWaveChanged.Broadcast(State);
-	SyncWaveInfoToGameState();
+	ActiveWaves.Reset();
 }
 
-void UTDWaveSubsystem::SetSpawnTimer(float Delay)
+void UTDWaveSubsystem::SetSpawnTimer(FTimerHandle& InOutTimer, float Delay, int32 WaveIndex)
 {
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().SetTimer(
-			SpawnTimer, FTimerDelegate::CreateWeakLambda(this, [this]() { SpawnOneEnemy(); }), Delay, false);
+			InOutTimer, FTimerDelegate::CreateWeakLambda(this, [this, WaveIndex]() { SpawnOneEnemy(WaveIndex); }), Delay, false);
 	}
 }
 
@@ -329,7 +397,7 @@ void UTDWaveSubsystem::SetWaveTimer(float Delay)
 	if (UWorld* World = GetWorld())
 	{
 		World->GetTimerManager().SetTimer(
-			WaveTimer, FTimerDelegate::CreateWeakLambda(this, [this]() { StartNextWave(); }), Delay, false);
+			WaveTimer, FTimerDelegate::CreateWeakLambda(this, [this]() { StartNextWave(false); }), Delay, false);
 	}
 }
 
@@ -337,14 +405,4 @@ bool UTDWaveSubsystem::IsServerSide() const
 {
 	const UWorld* World = GetWorld();
 	return World && World->GetNetMode() != NM_Client;
-}
-
-void UTDWaveSubsystem::SyncWaveInfoToGameState() const
-{
-	// 因为 HUD 运行在客户端，而 UTDWaveSubsystem 的状态只在服务器上更新、不会复制
-	// GameState 客户端也有：服务器写镜像、复制下去，HUD 绑 OnWaveMirrorChanged 即可
-	if (ATDGameStateBase* TDGameState = GetWorld() ? GetWorld()->GetGameState<ATDGameStateBase>() : nullptr)
-	{
-		TDGameState->SyncWaveInfoOnServer(CurrentWaveIndex, State);
-	}
 }

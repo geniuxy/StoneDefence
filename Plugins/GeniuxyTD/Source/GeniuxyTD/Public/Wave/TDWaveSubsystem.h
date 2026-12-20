@@ -35,8 +35,11 @@ public:
 	/*                            Wave Control                            */
 	/**********************************************************************/
 public:
-	/** 开下一波（服务器）：没有下一波就判胜；正在出兵 / 清场时拒绝 */
-	bool StartNextWave();
+	/**
+	 * 开下一波（服务器）：没有下一波就判胜；任何时刻都能开（不等上一波清场，叠波）。
+	 * bManualStart = 玩家 / 调试手动开才发提前开波奖励；定时器到点自动开传 false，不算提前。
+	 */
+	bool StartNextWave(bool bManualStart = true);
 
 	/** 当前波号；0 = 还没开过波 */
 	int32 GetCurrentWaveIndex() const { return CurrentWaveIndex; }
@@ -50,6 +53,13 @@ public:
 	bool IsWaveInProgress() const { return State == ETDWaveState::Spawning || State == ETDWaveState::Clearing; }
 
 	FOnTDWaveChanged OnWaveChanged;
+
+private:
+	/** 波次状态唯一入口：写 State、广播、同步 GameState 的复制镜像（HUD 在客户端靠它刷新） */
+	void SetWaveState(ETDWaveState NewState);
+
+	/** 提前开波奖励发给所有玩家：抢开（当前波没打完）给一次性奖励，否则按省下的等待秒数算（只在服务器调） */
+	void AwardEarlyWaveBonus(float SavedSeconds, bool bMidWave) const;
 
 	/**********************************************************************/
 	/*                            Enemy Spawn                             */
@@ -84,34 +94,28 @@ private:
 	/*                            Spawn Flow                              */
 	/**********************************************************************/
 private:
-	/** 真正开一波：记波号、从头开始按组出兵 */
-	void StartWave(int32 WaveIndex);
+	FActiveWave* FindActiveWave(int32 WaveIndex);
 
-	/** 排下一组的定时器（组间延迟就在这次等待里） */
-	void StartNextGroup();
+	/** 排某一波下一组的定时器（组间延迟就在这次等待里）；这一波出完了就摘掉，交给 TryFinishWave */
+	void StartNextGroup(int32 WaveIndex);
 
-	/** 定时器回调：出一只，然后排下一只 / 下一组 */
-	void SpawnOneEnemy();
+	/** 定时器回调：某一波出一只，然后排下一只 / 下一组 */
+	void SpawnOneEnemy(int32 WaveIndex);
 
-	/** 所有组都出完了：转「清场中」 */
-	void HandleAllGroupsSpawned();
-
-	/** 清场判定：清场中且存活为 0 才算这一波过了 */
+	/** 出兵 / 离场后收口：还有兵在出就不动；场上还有敌人转「清场中」；都没了就这一波过了 */
 	void TryFinishWave();
 
-	/** 一波过了：广播 + 判胜利 / 排下一波 */
+	/** 一波过了：判胜 / 排下一波 */
 	void FinishCurrentWave();
 
-	void FinishAllWaves();
+	/** 清掉所有定时器并清空出兵队列（离开世界 / 判胜） */
+	void ClearAllTimers();
 
-	void SetSpawnTimer(float Delay);
+	void SetSpawnTimer(FTimerHandle& InOutTimer, float Delay, int32 WaveIndex);
 
 	void SetWaveTimer(float Delay);
 
 	bool IsServerSide() const;
-
-	/** 把当前波号 / 状态同步给 ATDGameStateBase 的复制镜像（客户端靠它刷 HUD） */
-	void SyncWaveInfoToGameState() const;
 
 	/**********************************************************************/
 	/*                          Runtime State                             */
@@ -122,12 +126,8 @@ private:
 
 	ETDWaveState State = ETDWaveState::Idle;
 
-	/** 当前出到第几组（`SpawnGroups` 的下标） */
-	int32 GroupIndex = 0;
+	/** 还在出兵中的波次（提前开波会让多条并存） */
+	TArray<FActiveWave> ActiveWaves;
 
-	/** 这一组还剩几只没出 */
-	int32 RemainingInGroup = 0;
-
-	FTimerHandle SpawnTimer;
 	FTimerHandle WaveTimer;
 };
