@@ -21,8 +21,3 @@ UGE_Stagger::UGE_Stagger()
 
 	AddGrantedTag(StatsTags::Ge_Stats_Staggered);
 }
-
-float UGE_Stagger::GetStaggerSeconds()
-{
-	return StaggerSeconds;
-}

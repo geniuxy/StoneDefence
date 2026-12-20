@@ -20,7 +20,4 @@ class GENIUXYGAS_API UGE_Stagger : public UGE_GrantTags
 
 public:
 	UGE_Stagger();
-
-	/** 僵直时长（秒）：受击闪红这类要跟僵直对齐的表现直接读这个，别另抄一份数 */
-	static float GetStaggerSeconds();
 };
