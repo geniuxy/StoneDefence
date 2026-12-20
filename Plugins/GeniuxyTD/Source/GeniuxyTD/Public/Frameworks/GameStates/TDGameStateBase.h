@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "DeveloperSettings/TDGameSettings.h"
 #include "GameStates/GeGameStateBase.h"
 #include "Types/TDWaveDef.h"
 #include "TDGameStateBase.generated.h"
@@ -45,15 +46,13 @@ public:
 
 	int32 GetBaseHealth() const { return BaseHealth; }
 
-	int32 GetMaxBaseHealth() const { return MaxBaseHealth; }
+	/** 基地血上限在 UTDGameSettings（Project Settings → Game → TD Game） */
+	int32 GetMaxBaseHealth() const { return GetDefault<UTDGameSettings>()->MaxBaseHealth; }
 
 	/** 只在 C++ 里绑（AddUObject）；要给蓝图绑再换回 Dynamic + UFUNCTION */
 	FOnTDBaseHealthChanged OnBaseHealthChanged;
 
 protected:
-	UPROPERTY(EditDefaultsOnly, Category = "TD|Base", meta = (ClampMin = "1"))
-	int32 MaxBaseHealth = 20;
-
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, ReplicatedUsing = OnRep_BaseHealth, Category = "TD|Base")
 	int32 BaseHealth = 0;
 

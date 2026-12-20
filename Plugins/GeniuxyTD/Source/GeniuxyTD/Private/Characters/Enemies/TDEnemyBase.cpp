@@ -166,10 +166,6 @@ void ATDEnemyBase::SetEnemyState(ETDEnemyState NewState)
 	EnemyState = NewState;
 }
 
-void ATDEnemyBase::OnRep_EnemyState()
-{
-}
-
 void ATDEnemyBase::HandleArrived()
 {
 	// 到点行为查表：缺行按「攻击基地」处理（不同行可以一型打基地、一型自爆）

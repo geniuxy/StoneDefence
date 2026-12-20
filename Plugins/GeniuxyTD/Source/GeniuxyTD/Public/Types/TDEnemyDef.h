@@ -49,7 +49,7 @@ namespace TDEnemyDefs
 /**
  * 敌人定义表（`DT_Actor_Enemy`）的一行：这一型敌人「叫什么、用哪个类生成、长什么样」。
  *
- * 数值不在这里：血量 / 移速 / 赏金 / 到终点扣几点基地血都在 `DT_EnemyBaseStats` 或类上，按 `EnemyTag` 认行。
+ * 数值不在这里：血量 / 移速 / 攻击力 / 攻击间隔 / 赏金都在 `DT_EnemyBaseStats`（属性集），按 `EnemyTag` 认行。
  * 行为只放一个「到终点干什么」（`ArriveBehavior`）；走法差异（飞行走直线）仍由敌人类决定。
  */
 USTRUCT()

@@ -167,7 +167,7 @@ public:
 	/** 已投入金币 = 1 级造价 + 已付的升级费；出售按它算返还 */
 	int32 GetInvestedGold() const;
 
-	/** 出售返还 = 已投入 × 70% */
+	/** 出售返还 = 已投入 × UTDGameSettings::SellRefundRatio */
 	int32 GetSellRefund() const;
 
 	/** 能不能升级；不能就填 OutReason（已满级 / 金币不够 / 没归属） */

@@ -11,6 +11,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Animation/AnimationAsset.h"
 #include "Data/PA_AbilitySystemGenerics_TD_Tower.h"
+#include "DeveloperSettings/TDGameSettings.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Types/GeAbilityDef.h"
@@ -32,9 +33,6 @@
 
 namespace
 {
-	/** 出售返还比例（占总投入）：12.18 定 70%，配置收口时挪进表 */
-	constexpr float SellRefundRatio = 0.7f;
-
 	/** 把 Mesh 所有材质槽换成 NewMaterial */
 	void ApplyToMesh(UMeshComponent* Mesh, UMaterialInterface* NewMaterial)
 	{
@@ -652,7 +650,7 @@ int32 ATDTowerBase::GetInvestedGold() const
 
 int32 ATDTowerBase::GetSellRefund() const
 {
-	return FMath::RoundToInt(GetInvestedGold() * SellRefundRatio);
+	return FMath::RoundToInt(GetInvestedGold() * GetDefault<UTDGameSettings>()->SellRefundRatio);
 }
 
 bool ATDTowerBase::CanUpgrade(FString* OutReason) const

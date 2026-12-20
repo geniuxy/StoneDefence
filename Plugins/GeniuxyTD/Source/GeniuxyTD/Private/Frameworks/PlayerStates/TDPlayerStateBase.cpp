@@ -3,6 +3,7 @@
 
 #include "Frameworks/PlayerStates/TDPlayerStateBase.h"
 
+#include "DeveloperSettings/TDGameSettings.h"
 #include "Net/UnrealNetwork.h"
 #include "Utils/GeDebugHelper.h"
 
@@ -22,7 +23,8 @@ void ATDPlayerStateBase::BeginPlay()
 	if (HasAuthority())
 	{
 		ServerResetGold();
-		SetActorTickEnabled(PassiveIncomeInterval > 0.f && PassiveIncomeAmount > 0);
+		const UTDGameSettings* Settings = GetDefault<UTDGameSettings>();
+		SetActorTickEnabled(Settings->PassiveIncomeInterval > 0.f && Settings->PassiveIncomeAmount > 0);
 	}
 }
 
@@ -47,7 +49,7 @@ void ATDPlayerStateBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& O
 void ATDPlayerStateBase::ServerResetGold_Implementation()
 {
 	PassiveIncomeElapsed = 0.f;
-	SetGold(StartingGold);
+	SetGold(GetDefault<UTDGameSettings>()->StartingGold);
 }
 
 void ATDPlayerStateBase::ServerAddGold_Implementation(int32 Amount)
@@ -104,16 +106,17 @@ void ATDPlayerStateBase::OnRep_Gold()
 
 void ATDPlayerStateBase::TickPassiveIncome(float DeltaSeconds)
 {
-	if (!HasAuthority() || PassiveIncomeInterval <= 0.f || PassiveIncomeAmount <= 0)
+	const UTDGameSettings* Settings = GetDefault<UTDGameSettings>();
+	if (!HasAuthority() || Settings->PassiveIncomeInterval <= 0.f || Settings->PassiveIncomeAmount <= 0)
 	{
 		return;
 	}
 
 	PassiveIncomeElapsed += DeltaSeconds;
 	// 用 while：卡帧一次跨过多个周期也照补，不会少给
-	while (PassiveIncomeElapsed >= PassiveIncomeInterval)
+	while (PassiveIncomeElapsed >= Settings->PassiveIncomeInterval)
 	{
-		PassiveIncomeElapsed -= PassiveIncomeInterval;
-		ServerAddGold(PassiveIncomeAmount);
+		PassiveIncomeElapsed -= Settings->PassiveIncomeInterval;
+		ServerAddGold(Settings->PassiveIncomeAmount);
 	}
 }

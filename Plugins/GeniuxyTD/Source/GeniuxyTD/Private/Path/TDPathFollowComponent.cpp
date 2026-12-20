@@ -160,7 +160,7 @@ void UTDPathFollowComponent::ApplyTransform(float DeltaTime, bool bInstantRotati
 
 float UTDPathFollowComponent::ResolveSpeed() const
 {
-	// 速度只认属性集（GetEffectiveMoveSpeed）：减速 GE 改 MoveSpeed，受击硬直在敌人里压成 0；
+	// 速度只认属性集（GetEffectiveMoveSpeed）：减速 GE 改 MoveSpeed，僵直在敌人里压成 0；
 	// 属性还是 0（没初始化 / 被冻住）就原样返回 0，不要用兜底速度盖掉它
 	if (const ATDCharacterBase* Character = Cast<ATDCharacterBase>(GetOwner()))
 	{

@@ -60,9 +60,6 @@ public:
 	FOnTDGoldChanged OnGoldChanged;
 
 protected:
-	UPROPERTY(EditDefaultsOnly, Category = "TD|Economy", meta = (ClampMin = "0"))
-	int32 StartingGold = 100;
-
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, ReplicatedUsing = OnRep_Gold, Category = "TD|Economy")
 	int32 Gold = 0;
 
@@ -75,14 +72,6 @@ protected:
 	/**********************************************************************/
 	/*                           Passive Income                           */
 	/**********************************************************************/
-protected:
-	/** 时间被动收入：每 PassiveIncomeInterval 秒加 PassiveIncomeAmount 金币；任一项 <= 0 就是关掉 */
-	UPROPERTY(EditDefaultsOnly, Category = "TD|Economy", meta = (ClampMin = "0"))
-	float PassiveIncomeInterval = 5.f;
-
-	UPROPERTY(EditDefaultsOnly, Category = "TD|Economy", meta = (ClampMin = "0"))
-	int32 PassiveIncomeAmount = 10;
-
 private:
 	/** 只在服务器累计：够一个周期就加一次金币 */
 	void TickPassiveIncome(float DeltaSeconds);

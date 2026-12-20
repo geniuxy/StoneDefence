@@ -11,7 +11,7 @@ class UTDPathFollowComponent;
 
 /**
  * 敌人根：沿路径走到终点，按表里的到点行为攻击基地或自爆。
- * 血量 / 移速 / 赏金都写在属性集里，子类和蓝图只填初始数值。
+ * 血量 / 移速 / 攻击力 / 攻速 / 赏金都写在属性集里（DT_EnemyBaseStats）。
  */
 UCLASS()
 class GENIUXYTD_API ATDEnemyBase : public ATDCharacterBase
@@ -48,7 +48,7 @@ protected:
 	/*                             AI State                               */
 	/**********************************************************************/
 protected:
-	/** 状态切换唯一入口：改复制值 + 打屏（客户端由 OnRep 打） */
+	/** 状态切换唯一入口 */
 	void SetEnemyState(ETDEnemyState NewState);
 
 	/** 到终点：按 DT_Actor_Enemy 的 ArriveBehavior 分「攻击基地 / 自爆」 */
@@ -57,11 +57,8 @@ protected:
 	/** 对基地打一下（到点第一下、周期攻击、自爆共用）：伤害读属性集的 AttackDamage */
 	void ApplyBaseDamageOnce();
 
-	UFUNCTION()
-	void OnRep_EnemyState();
-
-	/** 服务器改、客户端收复制值 */
-	UPROPERTY(ReplicatedUsing = OnRep_EnemyState)
+	/** 服务器改、客户端收复制值（留给以后客户端按状态切表现用） */
+	UPROPERTY(Replicated)
 	ETDEnemyState EnemyState = ETDEnemyState::Moving;
 
 	/** 下一次攻击基地的倒计时（服务器） */

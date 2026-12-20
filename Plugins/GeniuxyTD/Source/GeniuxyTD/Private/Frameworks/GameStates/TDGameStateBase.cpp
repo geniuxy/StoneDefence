@@ -43,7 +43,7 @@ void ATDGameStateBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 
 void ATDGameStateBase::ServerResetBaseHealth_Implementation()
 {
-	SetBaseHealth(MaxBaseHealth);
+	SetBaseHealth(GetMaxBaseHealth());
 }
 
 void ATDGameStateBase::ServerApplyBaseDamage_Implementation(int32 Amount)
@@ -59,7 +59,8 @@ void ATDGameStateBase::ServerApplyBaseDamage_Implementation(int32 Amount)
 
 void ATDGameStateBase::SetBaseHealth(int32 InBaseHealth)
 {
-	const int32 NewBaseHealth = FMath::Clamp(InBaseHealth, 0, MaxBaseHealth);
+	const int32 MaxHealth = GetMaxBaseHealth();
+	const int32 NewBaseHealth = FMath::Clamp(InBaseHealth, 0, MaxHealth);
 	if (NewBaseHealth == BaseHealth)
 	{
 		return;
@@ -67,7 +68,7 @@ void ATDGameStateBase::SetBaseHealth(int32 InBaseHealth)
 
 	BaseHealth = NewBaseHealth;
 	OnBaseHealthChanged.Broadcast(BaseHealth);
-	Debug::Print(FString::Printf(TEXT("[Base] 基地血 %d / %d"), BaseHealth, MaxBaseHealth),
+	Debug::Print(FString::Printf(TEXT("[Base] 基地血 %d / %d"), BaseHealth, MaxHealth),
 		TEXT("TD.BaseHealth"), 5.f, FColor::Red);
 }
 
