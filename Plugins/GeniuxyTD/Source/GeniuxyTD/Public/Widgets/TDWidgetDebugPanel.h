@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Widgets/Cores/GeCommonUserWidgetBase.h"
+#include "Widgets/TDCommonUserWidgetBase.h"
 #include "TDWidgetDebugPanel.generated.h"
 
 class UBorder;
@@ -13,7 +13,7 @@ class UScrollBox;
  * 布局在 WBP 子类里（`BP_Widget_DebugPanel`），这里只认 BindWidget 绑上来的边框 / 滚动框 / 文本块；打开时重读一遍表。
  */
 UCLASS()
-class GENIUXYTD_API UTDWidgetDebugPanel : public UGeCommonUserWidgetBase
+class GENIUXYTD_API UTDWidgetDebugPanel : public UTDCommonUserWidgetBase
 {
 	GENERATED_BODY()
 

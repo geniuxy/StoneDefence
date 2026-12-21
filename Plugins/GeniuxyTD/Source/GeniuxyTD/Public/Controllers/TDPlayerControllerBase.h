@@ -9,6 +9,7 @@
 #include "Types/GeEnums.h"
 #include "TDPlayerControllerBase.generated.h"
 
+class ATDGameStateBase;
 class ATDGridVolume;
 class ATDPlayerStateBase;
 class ATDTowerBase;
@@ -17,6 +18,7 @@ class UMaterialInterface;
 class UTDCardDeckComponent;
 class UTDWidgetDebugPanel;
 class UTDWidgetGameMain;
+class UTDWidgetGameResult;
 class UTDWidgetTowerDetail;
 
 /** 选中塔变了（选中 / 取消选中 / 被选中的塔没了）：HUD 塔详情面板绑它 */
@@ -65,6 +67,30 @@ private:
 
 	/** 本地玩家才建塔详情面板（和 HUD 分开建，没选中塔时面板自己收起） */
 	void CreateTowerPanel();
+
+	/**********************************************************************/
+	/*                            Game Result                             */
+	/**********************************************************************/
+public:
+	/** 结算面板的「再来一局」：本地请求服务器重开一局 */
+	void RequestRestart();
+
+private:
+	/** 本地玩家才建结算面板（胜负出来前自己收起） */
+	void CreateGameResultPanel();
+
+	/** 绑 GameState 的结果广播；GameState 晚到时由 PlayerTick 补绑 */
+	void TryBindGameState();
+
+	/** 本局结束：收起放置 / 选中，鼠标留给结算面板 */
+	void HandleGameResultChanged();
+
+	/** 服务器侧真正重开：清场 + 复位都走 GameMode::RestartMatch */
+	UFUNCTION(Server, Reliable)
+	void ServerRequestRestart();
+
+	/** 本局是否已结束（GameState 的复制值，客户端也能看） */
+	bool IsGameEnded() const;
 
 	/**********************************************************************/
 	/*                           Placement Flow                           */
@@ -234,6 +260,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "TD|UI")
 	TSubclassOf<UTDWidgetTowerDetail> TowerPanelClass;
 
+	/** 结算面板类：默认纯 C++ 的 UTDWidgetGameResult，蓝图里把 GameResultWidgetClass 指到 BP_Widget_GameResult */
+	UPROPERTY(EditDefaultsOnly, Category = "TD|UI")
+	TSubclassOf<UTDWidgetGameResult> GameResultWidgetClass;
+
 	/**********************************************************************/
 	/*                           Runtime State                            */
 	/**********************************************************************/
@@ -264,6 +294,13 @@ private:
 	/** 本机的塔详情面板（只有本地玩家建） */
 	UPROPERTY(Transient)
 	TObjectPtr<UTDWidgetTowerDetail> TowerPanel;
+
+	/** 本机的结算面板（只有本地玩家建） */
+	UPROPERTY(Transient)
+	TObjectPtr<UTDWidgetGameResult> GameResultPanel;
+
+	/** 绑了结果广播的那份 GameState：晚到 / 换了就重绑 */
+	TWeakObjectPtr<ATDGameStateBase> BoundGameState;
 
 	/** 当前选中的塔：点塔选中，点空处 / 右键 / Esc / 开建造都清掉 */
 	UPROPERTY(Transient)

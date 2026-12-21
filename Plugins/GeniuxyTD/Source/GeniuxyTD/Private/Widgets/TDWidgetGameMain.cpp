@@ -2,8 +2,6 @@
 
 #include "Card/TDCardDeckComponent.h"
 #include "CommonTextBlock.h"
-#include "Controllers/TDPlayerControllerBase.h"
-#include "Engine/World.h"
 #include "Frameworks/GameStates/TDGameStateBase.h"
 #include "Frameworks/PlayerStates/TDPlayerStateBase.h"
 #include "Types/TDWaveDef.h"
@@ -25,116 +23,62 @@ void UTDWidgetGameMain::NativePreConstruct()
 	}
 }
 
-void UTDWidgetGameMain::NativeConstruct()
-{
-	Super::NativeConstruct();
-
-	TryBindSources();
-}
-
-void UTDWidgetGameMain::NativeDestruct()
-{
-	UnbindSources();
-	Super::NativeDestruct();
-}
-
-void UTDWidgetGameMain::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
-{
-	Super::NativeTick(MyGeometry, InDeltaTime);
-
-	// 只有还没绑齐时才逐帧补查：单机在 NativeConstruct 就齐了，联机客户端的 PlayerState / GameState 可能晚到
-	if (!bSourcesReady)
-	{
-		TryBindSources();
-	}
-}
-
 /**********************************************************************/
 /*                            Data Binding                            */
 /**********************************************************************/
 
-void UTDWidgetGameMain::TryBindSources()
+void UTDWidgetGameMain::OnPlayerStateSourceChanged(ATDPlayerStateBase* OldState, ATDPlayerStateBase* NewState)
 {
-	ATDPlayerStateBase* PlayerState = GetTDPlayerState();
-	if (PlayerState != BoundPlayerState.Get())
+	if (OldState)
 	{
-		if (BoundPlayerState.IsValid())
-		{
-			BoundPlayerState->OnGoldChanged.RemoveAll(this);
-		}
-
-		BoundPlayerState = PlayerState;
-		if (PlayerState)
-		{
-			PlayerState->OnGoldChanged.AddUObject(this, &ThisClass::HandleGoldChanged);
-			RefreshGold();
-			// 卡牌快照里的可买状态是 RefreshFromDeck 当时算的：PlayerState 晚到 / 初始金币没广播过来时得重算一次
-			RefreshCardItems();
-		}
+		OldState->OnGoldChanged.RemoveAll(this);
 	}
 
-	ATDGameStateBase* GameState = GetTDGameState();
-	if (GameState != BoundGameState.Get())
+	if (!NewState)
 	{
-		if (BoundGameState.IsValid())
-		{
-			BoundGameState->OnBaseHealthChanged.RemoveAll(this);
-			BoundGameState->OnWaveMirrorChanged.RemoveAll(this);
-		}
-
-		BoundGameState = GameState;
-		if (GameState)
-		{
-			GameState->OnBaseHealthChanged.AddUObject(this, &ThisClass::HandleBaseHealthChanged);
-			GameState->OnWaveMirrorChanged.AddUObject(this, &ThisClass::HandleWaveMirrorChanged);
-			RefreshBaseHealth();
-			RefreshWave();
-		}
+		return;
 	}
 
-	UTDCardDeckComponent* CardDeck = GetCardDeck();
-	if (CardDeck != BoundCardDeck.Get())
-	{
-		if (BoundCardDeck.IsValid())
-		{
-			BoundCardDeck->OnDeckChanged.RemoveAll(this);
-		}
-
-		BoundCardDeck = CardDeck;
-		if (CardDeck)
-		{
-			CardDeck->OnDeckChanged.AddUObject(this, &ThisClass::HandleDeckChanged);
-		}
-
-		// 手牌跟着卡组走：换了就重建整栏，顺带按当前金币刷一遍能不能用
-		RebuildCardItems();
-	}
-
-	bSourcesReady = BoundPlayerState.IsValid() && BoundGameState.IsValid() && BoundCardDeck.IsValid();
+	NewState->OnGoldChanged.AddUObject(this, &ThisClass::HandleGoldChanged);
+	RefreshGold();
+	// 卡牌快照里的可买状态是 RefreshFromDeck 当时算的：PlayerState 晚到 / 初始金币没广播过来时得重算一次
+	RefreshCardItems();
 }
 
-void UTDWidgetGameMain::UnbindSources()
+void UTDWidgetGameMain::OnGameStateSourceChanged(ATDGameStateBase* OldState, ATDGameStateBase* NewState)
 {
-	if (BoundPlayerState.IsValid())
+	if (OldState)
 	{
-		BoundPlayerState->OnGoldChanged.RemoveAll(this);
+		OldState->OnBaseHealthChanged.RemoveAll(this);
+		OldState->OnWaveMirrorChanged.RemoveAll(this);
 	}
 
-	if (BoundGameState.IsValid())
+	if (!NewState)
 	{
-		BoundGameState->OnBaseHealthChanged.RemoveAll(this);
-		BoundGameState->OnWaveMirrorChanged.RemoveAll(this);
+		return;
 	}
 
-	if (BoundCardDeck.IsValid())
+	NewState->OnBaseHealthChanged.AddUObject(this, &ThisClass::HandleBaseHealthChanged);
+	NewState->OnWaveMirrorChanged.AddUObject(this, &ThisClass::HandleWaveMirrorChanged);
+	RefreshBaseHealth();
+	RefreshWave();
+}
+
+void UTDWidgetGameMain::OnCardDeckSourceChanged(UTDCardDeckComponent* OldDeck, UTDCardDeckComponent* NewDeck)
+{
+	if (OldDeck)
 	{
-		BoundCardDeck->OnDeckChanged.RemoveAll(this);
+		OldDeck->OnDeckChanged.RemoveAll(this);
 	}
 
-	BoundPlayerState.Reset();
-	BoundGameState.Reset();
-	BoundCardDeck.Reset();
-	bSourcesReady = false;
+	if (!NewDeck)
+	{
+		return;
+	}
+
+	NewDeck->OnDeckChanged.AddUObject(this, &ThisClass::HandleDeckChanged);
+	// 手牌跟着卡组走：换了就重建整栏，顺带按当前金币刷一遍能不能用
+	RebuildCardItems();
 }
 
 void UTDWidgetGameMain::HandleGoldChanged(int32 NewGold)
@@ -255,31 +199,4 @@ void UTDWidgetGameMain::RefreshCardItems()
 		Item->RefreshFromDeck(CardDeck, ItemIndex);
 		Item->OnDataChanged.Broadcast();
 	}
-}
-
-/**********************************************************************/
-/*                               Lookup                               */
-/**********************************************************************/
-
-ATDPlayerControllerBase* UTDWidgetGameMain::GetTDController() const
-{
-	return Cast<ATDPlayerControllerBase>(GetOwningPlayer());
-}
-
-ATDPlayerStateBase* UTDWidgetGameMain::GetTDPlayerState() const
-{
-	const ATDPlayerControllerBase* Controller = GetTDController();
-	return Controller ? Controller->GetPlayerState<ATDPlayerStateBase>() : nullptr;
-}
-
-ATDGameStateBase* UTDWidgetGameMain::GetTDGameState() const
-{
-	const UWorld* World = GetWorld();
-	return World ? World->GetGameState<ATDGameStateBase>() : nullptr;
-}
-
-UTDCardDeckComponent* UTDWidgetGameMain::GetCardDeck() const
-{
-	const ATDPlayerControllerBase* Controller = GetTDController();
-	return Controller ? Controller->GetCardDeck() : nullptr;
 }

@@ -109,7 +109,7 @@
 | --- | --- | --- | --- | --- | --- |
 | 12.19 | 六 | 3h | ①敌人 AI 状态机：Move → 到点 → 攻击基地/自爆 ②~~飞行敌人走直线不跟样条~~（12.13 已提前做完：`ATDEnemyFlying`）③受击反馈：闪红/硬直 | 两种移动模式都正确，状态切换上屏可见 | [✓] 12-20（僵直改成 `UGE_Stagger` / 闪红挂 `UGE_DamageStagger.GameplayCues`，已收尾） |
 | 12.20 | 日 | 3h | ①配置收口：塔等级/敌人/波次/卡牌全走表，缺行报错 ②一张总表看全部数值 ③提前开波奖励 | 只改表就能重配一版数值 | [✓] 12-20（全局数值收进 `UTDGameSettings`、F1 调试总表面板、随时提前开波给金币） |
-| 12.21 | 一 | 2h | ①10 波难度曲线 + 基地血/金币产出平衡 ②结算面板 + 重开 | 10 波能跑完，能赢也能输，重开不残留 | [ ] ______________ |
+| 12.21 | 一 | 2h | ①10 波难度曲线 + 基地血/金币产出平衡 ②结算面板 + 重开 | 10 波能跑完，能赢也能输，重开不残留 | [✓] 12-21（结算面板 + 重开完成；10 波难度 / 平衡按现表） |
 | 12.22 | 二 | 2h | ①暂停 / 2 倍速 ②基地受击反馈 + 失败流程 | 失败后能完整重来一局 | [ ] ______________ |
 
 ### P4 表现打磨（12.23 – 12.25，6h）
@@ -1042,6 +1042,43 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 **明天第一条（12.21）**
 - ① 10 波难度曲线（`DT_Wave` / `DT_EnemyBaseStats`）+ 基地血 / 金币产出平衡（`UTDGameSettings`）
 - ② 结算面板 + 重开：10 波能跑完，能赢也能输，重开不残留
+
+### 12.21 收工
+
+**做完**
+- ① 10 波难度曲线 + 基地血 / 金币产出平衡：数值沿用现表（`DT_Wave` / `DT_EnemyBaseStats` / `UTDGameSettings`），
+  被动收入 `PassiveIncomeAmount` 默认值调到 1。
+- ② 结算面板 + 重开：已实测通过。
+  - 胜负收口：`ATDGameStateBase` 加复制属性 `GameResult`（`ETDGameResult`：None / Victory / Defeat）+ `OnGameResultChanged`，
+    `SetGameResultOnServer` 只认第一次。`ATDGameMode` 判：基地血归零 → `EndGame(Defeat)`，波次镜像转 `Victory` →
+    `EndGame(Victory)`；结束后 `UTDWaveSubsystem::HandleGameEnded()` 摘定时器、清存活计数并转 Idle。
+    是否结束统一读 `ATDGameStateBase::IsGameEnded()`（GameMode 的 `bGameOver` / `IsGameOver` 已删，不另存一份）。
+  - 结算面板：`UTDWidgetGameResult`（只 BindWidget + 刷新）+ WBP `Content/_Blueprints/Widgets/TD/GameResult/BP_Widget_GameResult`，
+    `BP_PlayerController_TD` 的 `GameResultWidgetClass` 指过去；「再来一局」按钮是 `UGeCommonButtonImage`，走原生 `OnClicked()`。
+    控制器本地玩家在 `BeginPlay` 建、`AddToViewport(10)`。
+  - 重开：`ATDGameMode::RestartMatch()`（服务器，入口 `ATDPlayerControllerBase::ServerRequestRestart`）——
+    销毁场上塔 / 敌人 / 子弹（塔的 EndPlay 放开格子占用）→ 复位结果 / 基地血 / 每个玩家金币 / 卡牌冷却 / 波次
+    （`UTDWaveSubsystem::ResetForRestart` 重排自动首波）→ **不重建关卡**。结束后被动收入停、残余敌人不结算赏金、
+    控制器收起 Ghost / 选中并拦截左键与服务器放塔请求。客户端本地卡牌倒数在 `OnRep_Cooldowns` 里一起清。
+- 控件基类：新增 `UTDCommonUserWidgetBase`（`Widgets/TDCommonUserWidgetBase.h/.cpp`）：
+  - Lookup：`GetTDController` / `GetTDPlayerState` / `GetTDGameState` / `GetCardDeck`；
+  - 共享数据源指针赋值：`BoundController` / `BoundPlayerState` / `BoundGameState` / `BoundCardDeck`，
+    `NativeConstruct` 查、`NativeTick` 晚到补查、`NativeDestruct` 清空（实例变了才改指针）；
+  - 委托仍由子类自己挂 / 摘：基类只在指针变化时回调 `On*SourceChanged(Old, New)`（解绑时 New = nullptr）。
+  - `UTDWidgetGameMain` / `UTDWidgetTowerDetail` / `UTDWidgetDebugPanel` / `UTDWidgetGameResult` 都继承它；
+    塔详情额外的 `BoundTower`（选中塔）仍自己管。
+- 收尾清理：删 `ATDGameMode::bGameOver` / `IsGameOver`（统一读 `IsGameEnded`）、`SetGameResultOnServer` 里重复的结算打屏、
+  结算面板的默认布局兜底 / 多余 `UFUNCTION` / 没用到的 include；建 WBP 的一次性工具与临时编辑器依赖搭完即删。
+
+**待做（用户侧）**
+- 重启编辑器并正常编译一次（新增 `UTDCommonUserWidgetBase` 且改了控件继承关系，Live Coding 补丁不落盘）
+- P4：提交新增 / 改动的 Content 资产（`BP_Widget_GameResult`、`BP_PlayerController_TD`、`BP_Widget_TowerDetail`、
+  `BP_Button_Image_Base`、`BP_GameMode_TD` 等）
+- 源码改动已暂存未提交
+
+**明天第一条（12.22）**
+- ① 暂停 / 2 倍速
+- ② 基地受击反馈 + 失败流程：失败后能完整重来一局
 
 ## 九、以后再做（demo 收尾后）
 

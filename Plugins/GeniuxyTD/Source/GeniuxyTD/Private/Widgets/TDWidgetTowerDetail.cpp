@@ -8,7 +8,7 @@
 #include "Controllers/TDPlayerControllerBase.h"
 #include "Frameworks/PlayerStates/TDPlayerStateBase.h"
 #include "Types/TDTowerDef.h"
-#include "Widgets/Components/Button/GeCommonButtonBase.h"
+#include "Widgets/Components/Button/GeCommonButtonImage.h"
 
 namespace
 {
@@ -37,20 +37,6 @@ void UTDWidgetTowerDetail::NativeConstruct()
 		SellButton->OnClicked().AddUObject(this, &ThisClass::HandleSellClicked);
 	}
 
-	ATDPlayerControllerBase* Controller = GetTDController();
-	if (Controller)
-	{
-		BoundController = Controller;
-		Controller->OnTowerSelectionChanged.AddUObject(this, &ThisClass::HandleSelectionChanged);
-
-		// PlayerState 一般在面板构造时就有了；晚到的话在选中变化时补绑
-		if (ATDPlayerStateBase* PlayerState = Controller->GetPlayerState<ATDPlayerStateBase>())
-		{
-			BoundPlayerState = PlayerState;
-			PlayerState->OnGoldChanged.AddUObject(this, &ThisClass::HandleGoldChanged);
-		}
-	}
-
 	BindSelectedTower(GetSelectedTower());
 	RefreshPanel();
 }
@@ -67,7 +53,7 @@ void UTDWidgetTowerDetail::NativeDestruct()
 		SellButton->OnClicked().RemoveAll(this);
 	}
 
-	UnbindSources();
+	UnbindTower();
 
 	Super::NativeDestruct();
 }
@@ -91,20 +77,37 @@ void UTDWidgetTowerDetail::NativeTick(const FGeometry& MyGeometry, float InDelta
 
 void UTDWidgetTowerDetail::HandleSelectionChanged()
 {
-	if (!BoundPlayerState.IsValid())
-	{
-		if (ATDPlayerControllerBase* Controller = BoundController.Get())
-		{
-			if (ATDPlayerStateBase* PlayerState = Controller->GetPlayerState<ATDPlayerStateBase>())
-			{
-				BoundPlayerState = PlayerState;
-				PlayerState->OnGoldChanged.AddUObject(this, &ThisClass::HandleGoldChanged);
-			}
-		}
-	}
-
 	BindSelectedTower(GetSelectedTower());
 	RefreshPanel();
+}
+
+void UTDWidgetTowerDetail::OnControllerSourceChanged(ATDPlayerControllerBase* OldController, ATDPlayerControllerBase* NewController)
+{
+	if (OldController)
+	{
+		OldController->OnTowerSelectionChanged.RemoveAll(this);
+	}
+
+	if (NewController)
+	{
+		NewController->OnTowerSelectionChanged.AddUObject(this, &ThisClass::HandleSelectionChanged);
+	}
+}
+
+void UTDWidgetTowerDetail::OnPlayerStateSourceChanged(ATDPlayerStateBase* OldState, ATDPlayerStateBase* NewState)
+{
+	if (OldState)
+	{
+		OldState->OnGoldChanged.RemoveAll(this);
+	}
+
+	if (!NewState)
+	{
+		return;
+	}
+
+	NewState->OnGoldChanged.AddUObject(this, &ThisClass::HandleGoldChanged);
+	RefreshButtons();
 }
 
 void UTDWidgetTowerDetail::HandleGoldChanged(int32 NewGold)
@@ -117,25 +120,13 @@ void UTDWidgetTowerDetail::HandleTowerChanged()
 	RefreshPanel();
 }
 
-void UTDWidgetTowerDetail::UnbindSources()
+void UTDWidgetTowerDetail::UnbindTower()
 {
-	if (ATDPlayerControllerBase* Controller = BoundController.Get())
-	{
-		Controller->OnTowerSelectionChanged.RemoveAll(this);
-	}
-
-	if (ATDPlayerStateBase* PlayerState = BoundPlayerState.Get())
-	{
-		PlayerState->OnGoldChanged.RemoveAll(this);
-	}
-
 	if (ATDTowerBase* Tower = BoundTower.Get())
 	{
 		Tower->OnTowerChanged.RemoveAll(this);
 	}
 
-	BoundController.Reset();
-	BoundPlayerState.Reset();
 	BoundTower.Reset();
 }
 
@@ -326,13 +317,8 @@ void UTDWidgetTowerDetail::HandleSellClicked()
 /*                               Lookup                               */
 /**********************************************************************/
 
-ATDPlayerControllerBase* UTDWidgetTowerDetail::GetTDController() const
-{
-	return Cast<ATDPlayerControllerBase>(GetOwningPlayer());
-}
-
 ATDTowerBase* UTDWidgetTowerDetail::GetSelectedTower() const
 {
-	const ATDPlayerControllerBase* Controller = BoundController.IsValid() ? BoundController.Get() : GetTDController();
+	const ATDPlayerControllerBase* Controller = GetTDController();
 	return Controller ? Controller->GetSelectedTower() : nullptr;
 }

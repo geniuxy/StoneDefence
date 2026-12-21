@@ -1,11 +1,10 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Widgets/Cores/GeCommonUserWidgetBase.h"
+#include "Widgets/TDCommonUserWidgetBase.h"
 #include "TDWidgetGameMain.generated.h"
 
 class ATDGameStateBase;
-class ATDPlayerControllerBase;
 class ATDPlayerStateBase;
 class UCommonTextBlock;
 class UTDCardDeckComponent;
@@ -15,9 +14,10 @@ class UTDWidgetCardList;
 /**
  * TD 的 HUD：金币 / 基地血 / 波次 + 底部卡牌栏，挂在 UMG 上（不用 AHUD，那是废弃路子）。
  * 布局在 WBP 子类里（`BP_Widget_GameMain`），这里只绑数据源刷数值；数值全绑委托，不轮询。
+ * 共享数据源的绑定在基类，这里只重写回调刷新。
  */
 UCLASS()
-class GENIUXYTD_API UTDWidgetGameMain : public UGeCommonUserWidgetBase
+class GENIUXYTD_API UTDWidgetGameMain : public UTDCommonUserWidgetBase
 {
 	GENERATED_BODY()
 
@@ -26,18 +26,16 @@ class GENIUXYTD_API UTDWidgetGameMain : public UGeCommonUserWidgetBase
 	/**********************************************************************/
 public:
 	virtual void NativePreConstruct() override;
-	virtual void NativeConstruct() override;
-	virtual void NativeDestruct() override;
-	virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
 	/**********************************************************************/
 	/*                            Data Binding                            */
 	/**********************************************************************/
 private:
-	/** 联机时数据源可能比 HUD 晚到、重开一局会换实例：对一下指针，变了就重绑 */
-	void TryBindSources();
+	virtual void OnPlayerStateSourceChanged(ATDPlayerStateBase* OldState, ATDPlayerStateBase* NewState) override;
 
-	void UnbindSources();
+	virtual void OnGameStateSourceChanged(ATDGameStateBase* OldState, ATDGameStateBase* NewState) override;
+
+	virtual void OnCardDeckSourceChanged(UTDCardDeckComponent* OldDeck, UTDCardDeckComponent* NewDeck) override;
 
 	void HandleGoldChanged(int32 NewGold);
 
@@ -64,18 +62,6 @@ private:
 	void RefreshCardItems();
 
 	/**********************************************************************/
-	/*                               Lookup                               */
-	/**********************************************************************/
-private:
-	ATDPlayerControllerBase* GetTDController() const;
-
-	ATDPlayerStateBase* GetTDPlayerState() const;
-
-	ATDGameStateBase* GetTDGameState() const;
-
-	UTDCardDeckComponent* GetCardDeck() const;
-
-	/**********************************************************************/
 	/*                           Bound Widgets                            */
 	/**********************************************************************/
 private:
@@ -96,17 +82,4 @@ private:
 	/** 卡牌栏每一格的数据对象：由 HUD 持有，格子只拿指针 */
 	UPROPERTY()
 	TArray<TObjectPtr<UTDCardEntryData>> CardItems;
-
-	/**********************************************************************/
-	/*                           Bound Sources                            */
-	/**********************************************************************/
-private:
-	TWeakObjectPtr<ATDPlayerStateBase> BoundPlayerState;
-
-	TWeakObjectPtr<ATDGameStateBase> BoundGameState;
-
-	TWeakObjectPtr<UTDCardDeckComponent> BoundCardDeck;
-
-	/** 三个源都绑上了：之后不再逐帧补查（一局内不换实例，重开一局只重置数值） */
-	bool bSourcesReady = false;
 };

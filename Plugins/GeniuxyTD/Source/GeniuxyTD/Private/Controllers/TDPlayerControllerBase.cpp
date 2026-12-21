@@ -11,6 +11,7 @@
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Framework/Application/SlateApplication.h"
+#include "Frameworks/GameModes/TDGameMode.h"
 #include "Frameworks/GameStates/TDGameStateBase.h"
 #include "Frameworks/PlayerStates/TDPlayerStateBase.h"
 #include "Grid/TDGridVolume.h"
@@ -26,6 +27,7 @@
 #include "Widgets/SLeafWidget.h"
 #include "Widgets/TDWidgetDebugPanel.h"
 #include "Widgets/TDWidgetGameMain.h"
+#include "Widgets/TDWidgetGameResult.h"
 #include "Widgets/TDWidgetTowerDetail.h"
 
 namespace
@@ -77,6 +79,9 @@ ATDPlayerControllerBase::ATDPlayerControllerBase()
 	// 塔详情面板同理：蓝图里把 TowerPanelClass 指到 BP_Widget_TowerDetail
 	TowerPanelClass = UTDWidgetTowerDetail::StaticClass();
 
+	// 结算面板同理：蓝图里把 GameResultWidgetClass 指到 BP_Widget_GameResult
+	GameResultWidgetClass = UTDWidgetGameResult::StaticClass();
+
 	// 调试总表同理：蓝图里把 DebugPanelClass 指到 BP_Widget_DebugPanel
 	DebugPanelClass = UTDWidgetDebugPanel::StaticClass();
 
@@ -116,6 +121,8 @@ void ATDPlayerControllerBase::BeginPlay()
 	CreateGameWidget();
 	CreateTowerPanel();
 	CreateDebugPanel();
+	CreateGameResultPanel();
+	TryBindGameState();
 }
 
 void ATDPlayerControllerBase::SetupInputComponent()
@@ -144,6 +151,11 @@ void ATDPlayerControllerBase::SetupInputComponent()
 void ATDPlayerControllerBase::PlayerTick(float DeltaTime)
 {
 	Super::PlayerTick(DeltaTime);
+
+	if (!BoundGameState.IsValid())
+	{
+		TryBindGameState();
+	}
 
 	if (GhostTower)
 	{
@@ -196,11 +208,84 @@ void ATDPlayerControllerBase::CreateTowerPanel()
 }
 
 /**********************************************************************/
+/*                            Game Result                             */
+/**********************************************************************/
+
+void ATDPlayerControllerBase::RequestRestart()
+{
+	// 世界在服务器上：本机只发请求，真正清场 / 复位由服务器那份控制器转给 GameMode
+	ServerRequestRestart();
+}
+
+void ATDPlayerControllerBase::ServerRequestRestart_Implementation()
+{
+	ATDGameMode* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<ATDGameMode>() : nullptr;
+	if (GameMode && IsGameEnded())
+	{
+		GameMode->RestartMatch();
+	}
+}
+
+bool ATDPlayerControllerBase::IsGameEnded() const
+{
+	const ATDGameStateBase* TDGameState = GetWorld() ? GetWorld()->GetGameState<ATDGameStateBase>() : nullptr;
+	return TDGameState && TDGameState->IsGameEnded();
+}
+
+void ATDPlayerControllerBase::CreateGameResultPanel()
+{
+	// 只给本地玩家建：结算面板是本地 UI
+	if (!IsLocalController() || GameResultPanel)
+	{
+		return;
+	}
+
+	GameResultPanel = CreateWidget<UTDWidgetGameResult>(
+		this, GameResultWidgetClass ? GameResultWidgetClass.Get() : UTDWidgetGameResult::StaticClass());
+	if (GameResultPanel)
+	{
+		// 排在上面：DebugPanel / 塔详情都是默认层，结算时它要盖住全屏
+		GameResultPanel->AddToViewport(10);
+	}
+}
+
+void ATDPlayerControllerBase::TryBindGameState()
+{
+	ATDGameStateBase* TDGameState = GetWorld() ? GetWorld()->GetGameState<ATDGameStateBase>() : nullptr;
+	if (!TDGameState || TDGameState == BoundGameState.Get())
+	{
+		return;
+	}
+
+	BoundGameState = TDGameState;
+	TDGameState->OnGameResultChanged.AddUObject(this, &ThisClass::HandleGameResultChanged);
+	HandleGameResultChanged();
+}
+
+void ATDPlayerControllerBase::HandleGameResultChanged()
+{
+	if (!IsGameEnded())
+	{
+		return;
+	}
+
+	// 本局结束：收起放置与选中，鼠标交给结算面板
+	CancelTowerPlacement();
+	SetSelectedTower(nullptr);
+}
+
+/**********************************************************************/
 /*                           Placement Flow                           */
 /**********************************************************************/
 
 bool ATDPlayerControllerBase::StartTowerPlacement(const FGameplayTag& CardTag)
 {
+	if (IsGameEnded())
+	{
+		Debug::Print(TEXT("[Build] 本局已结束，不能再放塔"), TEXT("TD.Place.Result"), 3.f, FColor::Red);
+		return false;
+	}
+
 	const FGameplayTag TowerTag = CardDeck ? CardDeck->GetTowerTag(CardTag) : FGameplayTag();
 	const FTDTowerDef* TowerDef = TDTowerDefs::Find(TowerTag);
 	const TSubclassOf<ATDTowerBase> TowerClass = TowerDef ? TowerDef->TowerClass : nullptr;
@@ -277,6 +362,12 @@ void ATDPlayerControllerBase::CancelTowerPlacement()
 void ATDPlayerControllerBase::ServerRequestPlaceTower_Implementation(FGameplayTag CardTag, FIntPoint Cell)
 {
 	if (!CardDeck || Cell == FIntPoint::NoneValue)
+	{
+		return;
+	}
+
+	// 本局已结束：客户端的放置请求一律作废（结算面板出来那一下可能还有在途请求）
+	if (IsGameEnded())
 	{
 		return;
 	}
@@ -496,6 +587,12 @@ void ATDPlayerControllerBase::UpdatePlacement()
 
 void ATDPlayerControllerBase::HandleLeftClick()
 {
+	// 结算面板出来时世界点击不生效
+	if (IsGameEnded())
+	{
+		return;
+	}
+
 	if (GhostTower)
 	{
 		HandleConfirmClicked();

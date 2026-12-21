@@ -1,14 +1,14 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Widgets/Cores/GeCommonUserWidgetBase.h"
+#include "Widgets/TDCommonUserWidgetBase.h"
 #include "TDWidgetTowerDetail.generated.h"
 
 class ATDPlayerControllerBase;
 class ATDPlayerStateBase;
 class ATDTowerBase;
 class UCommonTextBlock;
-class UGeCommonButtonBase;
+class UGeCommonButtonImage;
 class UWidget;
 
 /**
@@ -17,7 +17,7 @@ class UWidget;
  * 数值全绑委托（选中变化 / 金币 / 塔自身变化），不轮询；没选中任何塔时整块收起。
  */
 UCLASS()
-class GENIUXYTD_API UTDWidgetTowerDetail : public UGeCommonUserWidgetBase
+class GENIUXYTD_API UTDWidgetTowerDetail : public UTDCommonUserWidgetBase
 {
 	GENERATED_BODY()
 
@@ -36,13 +36,20 @@ private:
 	/** 选中变化（控制器广播）：换绑被选中的塔，没选中就收起面板 */
 	void HandleSelectionChanged();
 
+	/** 共享数据源的控制器换了：挂 / 摘选中变化委托 */
+	virtual void OnControllerSourceChanged(ATDPlayerControllerBase* OldController, ATDPlayerControllerBase* NewController) override;
+
+	/** 共享数据源的 PlayerState 换了：挂 / 摘金币委托并刷新按钮 */
+	virtual void OnPlayerStateSourceChanged(ATDPlayerStateBase* OldState, ATDPlayerStateBase* NewState) override;
+
 	/** 金币变化：只影响升级按钮能不能点 */
 	void HandleGoldChanged(int32 NewGold);
 
 	/** 被选中的塔等级 / 数值变了（升级成功 / 客户端收到复制） */
 	void HandleTowerChanged();
 
-	void UnbindSources();
+	/** 解绑被选中塔；控制器 / PlayerState 的委托由基类解绑 */
+	void UnbindTower();
 
 	void BindSelectedTower(ATDTowerBase* NewTower);
 
@@ -78,8 +85,6 @@ private:
 	/*                               Lookup                               */
 	/**********************************************************************/
 private:
-	ATDPlayerControllerBase* GetTDController() const;
-
 	ATDTowerBase* GetSelectedTower() const;
 
 	/**********************************************************************/
@@ -97,10 +102,10 @@ private:
 	UCommonTextBlock* StatsText;
 
 	UPROPERTY(meta = (BindWidget))
-	UGeCommonButtonBase* UpgradeButton;
+	UGeCommonButtonImage* UpgradeButton;
 
 	UPROPERTY(meta = (BindWidget))
-	UGeCommonButtonBase* SellButton;
+	UGeCommonButtonImage* SellButton;
 
 	/** WBP 里那块面板根（CanvasPanel 下的 Border）：运行时按名字取，自己算位置 */
 	UPROPERTY(Transient)
@@ -110,10 +115,6 @@ private:
 	/*                           Bound Sources                            */
 	/**********************************************************************/
 private:
-	TWeakObjectPtr<ATDPlayerControllerBase> BoundController;
-
-	TWeakObjectPtr<ATDPlayerStateBase> BoundPlayerState;
-
 	TWeakObjectPtr<ATDTowerBase> BoundTower;
 
 	/** 上一次写进 CanvasSlot 的位置：没变就不反复 SetPosition（那会标脏布局） */
