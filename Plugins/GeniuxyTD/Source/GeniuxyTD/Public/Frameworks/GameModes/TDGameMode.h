@@ -33,9 +33,6 @@ private:
 	/*                            Game Result                             */
 	/**********************************************************************/
 public:
-	/** 基地被打空 / 最后一波清完后的本局结束标记：调试刷怪、后续波次出兵都要先看它 */
-	bool IsGameOver() const { return bGameOver; }
-
 	/** 一局结束（服务器）：只认第一次，写 GameState 的结果镜像并停掉波次推进 */
 	void EndGame(ETDGameResult Result);
 
@@ -45,6 +42,4 @@ public:
 private:
 	/** 波次镜像转 Victory：判胜的唯一入口，波次子系统只管推进 */
 	void HandleWaveMirrorChanged();
-
-	bool bGameOver = false;
 };

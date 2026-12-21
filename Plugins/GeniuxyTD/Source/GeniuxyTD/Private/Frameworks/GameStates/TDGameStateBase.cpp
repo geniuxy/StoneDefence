@@ -114,10 +114,6 @@ void ATDGameStateBase::SetGameResultOnServer(ETDGameResult InResult)
 
 	GameResult = InResult;
 	OnGameResultChanged.Broadcast();
-
-	Debug::Print(
-		InResult == ETDGameResult::Victory ? TEXT("[Game] 结果：胜利") : TEXT("[Game] 结果：失败"),
-		TEXT("TD.GameResult"), 8.f, InResult == ETDGameResult::Victory ? FColor::Green : FColor::Red);
 }
 
 void ATDGameStateBase::ResetGameResultOnServer()

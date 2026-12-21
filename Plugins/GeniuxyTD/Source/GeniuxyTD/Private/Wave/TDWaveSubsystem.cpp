@@ -3,7 +3,6 @@
 #include "Characters/Enemies/TDEnemyBase.h"
 #include "DeveloperSettings/TDGameSettings.h"
 #include "Engine/World.h"
-#include "Frameworks/GameModes/TDGameMode.h"
 #include "Frameworks/GameStates/TDGameStateBase.h"
 #include "Frameworks/PlayerStates/TDPlayerStateBase.h"
 #include "GameFramework/Actor.h"
@@ -51,9 +50,9 @@ bool UTDWaveSubsystem::StartNextWave(bool bManualStart)
 	}
 
 	// 本局已结束（胜或负）：数字键 6 / 抢开都不能再开波
-	if (const ATDGameMode* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<ATDGameMode>() : nullptr)
+	if (const ATDGameStateBase* TDGameState = GetWorld() ? GetWorld()->GetGameState<ATDGameStateBase>() : nullptr)
 	{
-		if (GameMode->IsGameOver())
+		if (TDGameState->IsGameEnded())
 		{
 			Debug::Print(TEXT("[Wave] 本局已结束，不再开波"), TEXT("TD.Wave.State"), 2.f, FColor::Red);
 			return false;
@@ -208,10 +207,10 @@ ATDEnemyBase* UTDWaveSubsystem::SpawnEnemyOnServer(const FGameplayTag& EnemyTag)
 		return nullptr;
 	}
 
-	// 基地打空了就别再出兵：多出来的敌人既没有意义，也会一直占着存活数
-	if (const ATDGameMode* GameMode = World->GetAuthGameMode<ATDGameMode>())
+	// 本局已结束就别再出兵：多出来的敌人既没有意义，也会一直占着存活数
+	if (const ATDGameStateBase* TDGameState = World->GetGameState<ATDGameStateBase>())
 	{
-		if (GameMode->IsGameOver())
+		if (TDGameState->IsGameEnded())
 		{
 			Debug::Print(TEXT("[Wave] 本局已结束，不再出兵"), TEXT("TD.Wave.Spawn"), 2.f, FColor::Red);
 			return nullptr;

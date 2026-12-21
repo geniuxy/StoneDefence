@@ -217,21 +217,6 @@ void ATDPlayerControllerBase::RequestRestart()
 	ServerRequestRestart();
 }
 
-void ATDPlayerControllerBase::ServerRequestRestart_Implementation()
-{
-	ATDGameMode* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<ATDGameMode>() : nullptr;
-	if (GameMode && IsGameEnded())
-	{
-		GameMode->RestartMatch();
-	}
-}
-
-bool ATDPlayerControllerBase::IsGameEnded() const
-{
-	const ATDGameStateBase* TDGameState = GetWorld() ? GetWorld()->GetGameState<ATDGameStateBase>() : nullptr;
-	return TDGameState && TDGameState->IsGameEnded();
-}
-
 void ATDPlayerControllerBase::CreateGameResultPanel()
 {
 	// 只给本地玩家建：结算面板是本地 UI
@@ -272,6 +257,21 @@ void ATDPlayerControllerBase::HandleGameResultChanged()
 	// 本局结束：收起放置与选中，鼠标交给结算面板
 	CancelTowerPlacement();
 	SetSelectedTower(nullptr);
+}
+
+void ATDPlayerControllerBase::ServerRequestRestart_Implementation()
+{
+	ATDGameMode* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<ATDGameMode>() : nullptr;
+	if (GameMode && IsGameEnded())
+	{
+		GameMode->RestartMatch();
+	}
+}
+
+bool ATDPlayerControllerBase::IsGameEnded() const
+{
+	const ATDGameStateBase* TDGameState = GetWorld() ? GetWorld()->GetGameState<ATDGameStateBase>() : nullptr;
+	return TDGameState && TDGameState->IsGameEnded();
 }
 
 /**********************************************************************/

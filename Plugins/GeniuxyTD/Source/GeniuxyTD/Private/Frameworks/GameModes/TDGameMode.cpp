@@ -53,17 +53,13 @@ void ATDGameMode::HandleBaseHealthChanged(int32 NewBaseHealth)
 
 void ATDGameMode::EndGame(ETDGameResult Result)
 {
-	if (bGameOver || Result == ETDGameResult::None)
+	ATDGameStateBase* TDGameState = GetGameState<ATDGameStateBase>();
+	if (!TDGameState || Result == ETDGameResult::None || TDGameState->IsGameEnded())
 	{
 		return;
 	}
 
-	bGameOver = true;
-
-	if (ATDGameStateBase* TDGameState = GetGameState<ATDGameStateBase>())
-	{
-		TDGameState->SetGameResultOnServer(Result);
-	}
+	TDGameState->SetGameResultOnServer(Result);
 
 	// 结束后不再推进波次：摘掉定时器、清空存活计数，否则失败后场上怪死光还会走清场 / 排下一波
 	if (UTDWaveSubsystem* Waves = GetWorld() ? GetWorld()->GetSubsystem<UTDWaveSubsystem>() : nullptr)
@@ -106,9 +102,7 @@ void ATDGameMode::RestartMatch()
 		}
 	}
 
-	// 先清掉结束标记，后面的复位回调（基地血抬满等）才不会被当成又一次结束
-	bGameOver = false;
-
+	// 先复位结果，后面的复位回调（基地血抬满等）才不会被当成又一次结束
 	if (ATDGameStateBase* TDGameState = GetGameState<ATDGameStateBase>())
 	{
 		TDGameState->ResetGameResultOnServer();
