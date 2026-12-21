@@ -86,6 +86,10 @@ public:
 	/**********************************************************************/
 	/*                              Cooldown                              */
 	/**********************************************************************/
+public:
+	/** 重开一局：清掉所有卡的冷却（服务器调，客户端靠复制清掉本地倒数） */
+	void ResetCooldownsOnServer();
+
 private:
 	float GetCardCooldownSeconds(const FGameplayTag& CardTag) const;
 

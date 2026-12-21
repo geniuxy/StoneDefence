@@ -50,6 +50,16 @@ bool UTDWaveSubsystem::StartNextWave(bool bManualStart)
 		return false;
 	}
 
+	// 本局已结束（胜或负）：数字键 6 / 抢开都不能再开波
+	if (const ATDGameMode* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<ATDGameMode>() : nullptr)
+	{
+		if (GameMode->IsGameOver())
+		{
+			Debug::Print(TEXT("[Wave] 本局已结束，不再开波"), TEXT("TD.Wave.State"), 2.f, FColor::Red);
+			return false;
+		}
+	}
+
 	// 「下一波」按波号找而不是 +1：表里跳号也不会卡死（FindNext 返回比当前大的最小波号）
 	const FTDWaveDef* NextWave = TDWaveDefs::FindNext(CurrentWaveIndex);
 	if (!NextWave)
@@ -101,6 +111,40 @@ bool UTDWaveSubsystem::StartNextWave(bool bManualStart)
 		AwardEarlyWaveBonus(SavedSeconds, bMidWave);
 	}
 	return true;
+}
+
+void UTDWaveSubsystem::HandleGameEnded()
+{
+	ClearAllTimers();
+	AliveCount = 0;
+
+	// 失败时还停在出兵 / 清场中：转回空闲，场上残余敌人离场时就不会再触发清场 / 下一波
+	if (State != ETDWaveState::Victory)
+	{
+		SetWaveState(ETDWaveState::Idle);
+	}
+}
+
+void UTDWaveSubsystem::ResetForRestart()
+{
+	if (!IsServerSide())
+	{
+		return;
+	}
+
+	ClearAllTimers();
+	AliveCount = 0;
+	CurrentWaveIndex = 0;
+	SetWaveState(ETDWaveState::Idle);
+
+	// 和进关时一样：自动首波开着就重新排一次倒计时
+	const UTDGameSettings* Settings = GetDefault<UTDGameSettings>();
+	if (Settings->bAutoStartFirstWave)
+	{
+		SetWaveTimer(Settings->FirstWaveDelay);
+	}
+
+	Debug::Print(TEXT("[Wave] 重开一局：波次已复位"), TEXT("TD.Wave.State"), 4.f, FColor::Cyan);
 }
 
 void UTDWaveSubsystem::SetWaveState(ETDWaveState NewState)
@@ -348,12 +392,11 @@ void UTDWaveSubsystem::FinishCurrentWave()
 		FString::Printf(TEXT("[Wave] 第 %d 波清完"), ClearedWaveIndex),
 		TEXT("TD.Wave.State"), 4.f, FColor::Green);
 
-	// 没有下一波：判胜，别再排定时器
+	// 没有下一波：转 Victory，判胜 / 结算由 GameMode 看镜像状态收口
 	if (!TDWaveDefs::FindNext(CurrentWaveIndex))
 	{
 		ClearAllTimers();
 		SetWaveState(ETDWaveState::Victory);
-		Debug::Print(TEXT("[Wave] 全部波次清完，赢了"), TEXT("TD.Wave.State"), 8.f, FColor::Green);
 		return;
 	}
 

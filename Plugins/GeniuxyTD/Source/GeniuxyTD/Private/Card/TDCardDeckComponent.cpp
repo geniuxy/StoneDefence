@@ -235,6 +235,19 @@ void UTDCardDeckComponent::BeginCooldownOnServer(const FGameplayTag& CardTag)
 /*                              Cooldown                              */
 /**********************************************************************/
 
+void UTDCardDeckComponent::ResetCooldownsOnServer()
+{
+	if (!GetOwner() || !GetOwner()->HasAuthority())
+	{
+		return;
+	}
+
+	Cooldowns.Reset();
+	LocalCooldowns.Reset();
+	SetComponentTickEnabled(false);
+	OnDeckChanged.Broadcast();
+}
+
 float UTDCardDeckComponent::GetCardCooldownSeconds(const FGameplayTag& CardTag) const
 {
 	const FTDCardDef* CardDef = TDCardDefs::Find(CardTag);
@@ -311,6 +324,17 @@ void UTDCardDeckComponent::OnRep_Cooldowns()
 			Local.EndTime = Now + Entry.Remaining;
 		}
 		bAnyActive = bAnyActive || Local.EndTime > Now;
+	}
+
+	// 服务器清空（重开一局）时数组会变空：客户端没出现在数组里的倒计时也要一起清掉
+	for (auto It = LocalCooldowns.CreateIterator(); It; ++It)
+	{
+		const bool bStillOnServer = Cooldowns.ContainsByPredicate(
+			[&It](const FTDCardCooldown& Entry) { return Entry.CardTag == It.Key() && Entry.Remaining > 0.f; });
+		if (!bStillOnServer)
+		{
+			It.RemoveCurrent();
+		}
 	}
 
 	if (bAnyActive)

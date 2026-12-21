@@ -252,22 +252,28 @@ void ATDEnemyBase::OnDeath(AActor* Killer)
 		return;
 	}
 
-	// 金币只在敌人自己的死亡流程里加一次，塔和投射物都不准加
+	// 金币只在敌人自己的死亡流程里加一次，塔和投射物都不准加；
+	// 一局结束后残余敌人再死也不结算，结算面板上的金币停在结束那一刻
 	const int32 Reward = FMath::RoundToInt(GetBounty());
 	ATDPlayerStateBase* OwnerPlayerState = ResolveKillerPlayerState(Killer);
-	if (OwnerPlayerState)
+	const ATDGameStateBase* TDGameState = GetWorld() ? GetWorld()->GetGameState<ATDGameStateBase>() : nullptr;
+	const bool bGameEnded = TDGameState && TDGameState->IsGameEnded();
+	const bool bRewarded = OwnerPlayerState && !bGameEnded;
+	if (bRewarded)
 	{
 		OwnerPlayerState->ServerAddGold(Reward);
 	}
 
 	NotifyWaveRemoved();
 
-	// 没归属（自爆、环境伤害、击杀者已退出）就不结算，但要把话说明白，别以为是赏金掉了
+	// 没归属（自爆、环境伤害、击杀者已退出）或本局已结束就不结算，但要把话说明白，别以为是赏金掉了
+	const FString RewardTarget = bRewarded
+		? OwnerPlayerState->GetPlayerName()
+		: FString(bGameEnded ? TEXT("本局已结束，未结算") : TEXT("无归属，未结算"));
 	Debug::Print(
 		FString::Printf(TEXT("[Enemy] %s 被 %s 击杀，赏金 +%d → %s"), *GetName(),
-			Killer ? *Killer->GetName() : TEXT("未知"), Reward,
-			OwnerPlayerState ? *OwnerPlayerState->GetPlayerName() : TEXT("无归属，未结算")),
-		TEXT("TD.Enemy.Death"), 3.f, OwnerPlayerState ? FColor::Green : FColor::Orange);
+			Killer ? *Killer->GetName() : TEXT("未知"), Reward, *RewardTarget),
+		TEXT("TD.Enemy.Death"), 3.f, bRewarded ? FColor::Green : FColor::Orange);
 
 	Destroy();
 }

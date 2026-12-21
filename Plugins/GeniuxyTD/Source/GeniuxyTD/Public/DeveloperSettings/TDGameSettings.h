@@ -51,7 +51,7 @@ public:
 	float PassiveIncomeInterval = 5.f;
 
 	UPROPERTY(Config, EditAnywhere, Category = "Economy", meta = (ClampMin = "0"))
-	int32 PassiveIncomeAmount = 10;
+	int32 PassiveIncomeAmount = 1;
 
 	/** 出售返还比例：已投入金币 × 它（0.7 = 70%） */
 	UPROPERTY(Config, EditAnywhere, Category = "Economy", meta = (ClampMin = "0.0", ClampMax = "1.0"))

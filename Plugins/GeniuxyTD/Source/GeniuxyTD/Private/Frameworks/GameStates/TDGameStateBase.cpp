@@ -35,6 +35,7 @@ void ATDGameStateBase::GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& Out
 
 	DOREPLIFETIME(ATDGameStateBase, BaseHealth);
 	DOREPLIFETIME(ATDGameStateBase, WaveInfo);
+	DOREPLIFETIME(ATDGameStateBase, GameResult);
 }
 
 /**********************************************************************/
@@ -97,4 +98,40 @@ void ATDGameStateBase::SyncWaveInfoOnServer(int32 InWaveIndex, ETDWaveState InSt
 void ATDGameStateBase::OnRep_WaveInfo()
 {
 	OnWaveMirrorChanged.Broadcast();
+}
+
+/**********************************************************************/
+/*                            Game Result                             */
+/**********************************************************************/
+
+void ATDGameStateBase::SetGameResultOnServer(ETDGameResult InResult)
+{
+	// 一局只结束一次：先到的结果为准，之后的重复调用（例如同时清完波次又掉血）不覆盖
+	if (!HasAuthority() || GameResult != ETDGameResult::None || InResult == ETDGameResult::None)
+	{
+		return;
+	}
+
+	GameResult = InResult;
+	OnGameResultChanged.Broadcast();
+
+	Debug::Print(
+		InResult == ETDGameResult::Victory ? TEXT("[Game] 结果：胜利") : TEXT("[Game] 结果：失败"),
+		TEXT("TD.GameResult"), 8.f, InResult == ETDGameResult::Victory ? FColor::Green : FColor::Red);
+}
+
+void ATDGameStateBase::ResetGameResultOnServer()
+{
+	if (!HasAuthority() || GameResult == ETDGameResult::None)
+	{
+		return;
+	}
+
+	GameResult = ETDGameResult::None;
+	OnGameResultChanged.Broadcast();
+}
+
+void ATDGameStateBase::OnRep_GameResult()
+{
+	OnGameResultChanged.Broadcast();
 }

@@ -4,6 +4,7 @@
 #include "Frameworks/PlayerStates/TDPlayerStateBase.h"
 
 #include "DeveloperSettings/TDGameSettings.h"
+#include "Frameworks/GameStates/TDGameStateBase.h"
 #include "Net/UnrealNetwork.h"
 #include "Utils/GeDebugHelper.h"
 
@@ -112,6 +113,13 @@ void ATDPlayerStateBase::TickPassiveIncome(float DeltaSeconds)
 {
 	// 配置的有效性只在 BeginPlay 判过一次（没配就不开 Tick），这里只留防手开的权威判断
 	if (!HasAuthority())
+	{
+		return;
+	}
+
+	// 一局结束后不再发时间收入，结算面板上的金币就停在结束那一刻
+	const ATDGameStateBase* TDGameState = GetWorld() ? GetWorld()->GetGameState<ATDGameStateBase>() : nullptr;
+	if (!TDGameState || TDGameState->IsGameEnded())
 	{
 		return;
 	}

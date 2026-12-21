@@ -38,6 +38,12 @@ public:
 	 */
 	bool StartNextWave(bool bManualStart = true);
 
+	/** 本局结束（服务器）：摘掉所有定时器，别再推进清场 / 下一波 */
+	void HandleGameEnded();
+
+	/** 重开一局（服务器）：波次回到首波前，按配置重新排自动开第一波 */
+	void ResetForRestart();
+
 private:
 	/** 出兵中或等清场：抢开奖励、清场判定都看它 */
 	bool IsWaveInProgress() const { return State == ETDWaveState::Spawning || State == ETDWaveState::Clearing; }

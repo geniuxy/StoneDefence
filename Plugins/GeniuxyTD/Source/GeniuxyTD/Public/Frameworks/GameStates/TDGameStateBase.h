@@ -14,6 +14,18 @@ DECLARE_MULTICAST_DELEGATE_OneParam(FOnTDBaseHealthChanged, int32 /* NewBaseHeal
 /** 波次镜像变化广播：HUD 绑它刷「第 3 / 10 波」，不用轮询 */
 DECLARE_MULTICAST_DELEGATE(FOnTDWaveMirrorChanged);
 
+/** 本局结果：None = 进行中；一局结束只写一次（判胜 / 判负都在服务器 GameMode） */
+UENUM()
+enum class ETDGameResult : uint8
+{
+	None UMETA(DisplayName = "进行中"),
+	Victory UMETA(DisplayName = "胜利"),
+	Defeat UMETA(DisplayName = "失败"),
+};
+
+/** 本局结果变化广播：结算面板 / 控制器绑它，不用轮询 */
+DECLARE_MULTICAST_DELEGATE(FOnTDGameResultChanged);
+
 /**
  * 
  */
@@ -81,4 +93,29 @@ protected:
 
 	UFUNCTION()
 	void OnRep_WaveInfo();
+
+	/**********************************************************************/
+	/*                            Game Result                             */
+	/**********************************************************************/
+public:
+	/** 本局已结束（胜或负）：金币收入、放塔、开波都不再推进 */
+	bool IsGameEnded() const { return GameResult != ETDGameResult::None; }
+
+	ETDGameResult GetGameResult() const { return GameResult; }
+
+	/** 一局结束的唯一写入口（服务器调）：只认第一次，之后重复调用忽略 */
+	void SetGameResultOnServer(ETDGameResult InResult);
+
+	/** 重开一局：结果回到 None 并广播（服务器调） */
+	void ResetGameResultOnServer();
+
+	/** 只在 C++ 里绑（AddUObject）；要给蓝图绑再换回 Dynamic + UFUNCTION */
+	FOnTDGameResultChanged OnGameResultChanged;
+
+protected:
+	UPROPERTY(VisibleInstanceOnly, ReplicatedUsing = OnRep_GameResult, Category = "TD|Game")
+	ETDGameResult GameResult = ETDGameResult::None;
+
+	UFUNCTION()
+	void OnRep_GameResult();
 };
