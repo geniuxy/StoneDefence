@@ -23,6 +23,7 @@ void ATDGameStateBase::BeginPlay()
 		DataTables->InitializeTables();
 	}
 
+	LastBaseHealth = BaseHealth;
 	if (HasAuthority())
 	{
 		ServerResetBaseHealth();
@@ -67,15 +68,28 @@ void ATDGameStateBase::SetBaseHealth(int32 InBaseHealth)
 		return;
 	}
 
+	const int32 OldBaseHealth = BaseHealth;
 	BaseHealth = NewBaseHealth;
+	LastBaseHealth = BaseHealth;
 	OnBaseHealthChanged.Broadcast(BaseHealth);
+	if (BaseHealth < OldBaseHealth)
+	{
+		OnBaseDamaged.Broadcast(OldBaseHealth - BaseHealth);
+	}
 	Debug::Print(FString::Printf(TEXT("[Base] 基地血 %d / %d"), BaseHealth, MaxHealth),
 		TEXT("TD.BaseHealth"), 5.f, FColor::Red);
 }
 
 void ATDGameStateBase::OnRep_BaseHealth()
 {
+	// OnRep 只有新值：掉多少靠上次记下的血量算（重开一局回满血是上涨，不算受击）
+	const int32 Damage = FMath::Max(0, LastBaseHealth - BaseHealth);
+	LastBaseHealth = BaseHealth;
 	OnBaseHealthChanged.Broadcast(BaseHealth);
+	if (Damage > 0)
+	{
+		OnBaseDamaged.Broadcast(Damage);
+	}
 }
 
 /**********************************************************************/

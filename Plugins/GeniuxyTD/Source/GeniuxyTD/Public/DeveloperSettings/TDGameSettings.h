@@ -7,7 +7,7 @@
 #include "TDGameSettings.generated.h"
 
 /**
- * TD 的全局数值配置（Project Settings → Game → TD Game）：波次节奏 + 经济（起始金币 / 被动收入 / 出售返还）+ 基地血上限。
+ * TD 的全局数值配置（Project Settings → Game → TD Game）：波次节奏 + 经济（起始金币 / 被动收入 / 出售返还）+ 基地血上限 + 倍速。
  * 存在 Config/DefaultGame.ini 的 `[/Script/GeniuxyTD.TDGameSettings]` 段，改完重进 PIE 生效。
  */
 UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "TD Game"))
@@ -63,4 +63,11 @@ public:
 	/** 基地血上限 */
 	UPROPERTY(Config, EditAnywhere, Category = "Defense", meta = (ClampMin = "1"))
 	int32 MaxBaseHealth = 20;
+
+	/**********************************************************************/
+	/*                             Simulation                             */
+	/**********************************************************************/
+	/** F2 切换到的倍速（1 倍是正常速度，再按回 1 倍） */
+	UPROPERTY(Config, EditAnywhere, Category = "Simulation", meta = (ClampMin = "1.0"))
+	float FastGameSpeedMultiplier = 2.f;
 };

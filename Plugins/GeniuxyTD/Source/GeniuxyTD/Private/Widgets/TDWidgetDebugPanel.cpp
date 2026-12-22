@@ -152,12 +152,12 @@ FString UTDWidgetDebugPanel::BuildSummaryText() const
 	const UTDGameSettings* Settings = GetDefault<UTDGameSettings>();
 	Lines.Add(TEXT("===== TD 数值总表（F1 开关） ====="));
 	Lines.Add(FString::Printf(
-		TEXT("[全局] 起始金币 %d | 基地血 %d | 出售返还 %.0f%% | 被动收入 %.1fs +%d | 自动首波 %s / 首波 %.1fs / 波间 %.1fs | 提前开波 %.1f 金/秒 + 抢开 %d 金"),
+		TEXT("[全局] 起始金币 %d | 基地血 %d | 出售返还 %.0f%% | 被动收入 %.1fs +%d | 自动首波 %s / 首波 %.1fs / 波间 %.1fs | 提前开波 %.1f 金/秒 + 抢开 %d 金 | 倍速 %.1fx"),
 		Settings->StartingGold, Settings->MaxBaseHealth, Settings->SellRefundRatio * 100.f,
 		Settings->PassiveIncomeInterval, Settings->PassiveIncomeAmount,
 		Settings->bAutoStartFirstWave ? TEXT("开") : TEXT("关"),
 		Settings->FirstWaveDelay, Settings->BetweenWavesDelay, Settings->EarlyWaveGoldPerSecond,
-		Settings->EarlyWaveInstantBonus));
+		Settings->EarlyWaveInstantBonus, Settings->FastGameSpeedMultiplier));
 
 	Lines.Add(TEXT(""));
 	Lines.Add(TEXT("--- 塔 DT_Actor_Tower（外观 / 能力 / 打法）---"));

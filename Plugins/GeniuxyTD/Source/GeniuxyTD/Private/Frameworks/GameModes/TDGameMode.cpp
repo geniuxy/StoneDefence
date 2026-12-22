@@ -6,10 +6,12 @@
 #include "Card/TDCardDeckComponent.h"
 #include "Characters/Enemies/TDEnemyBase.h"
 #include "Controllers/TDPlayerControllerBase.h"
+#include "DeveloperSettings/TDGameSettings.h"
 #include "EngineUtils.h"
 #include "Frameworks/PlayerStates/TDPlayerStateBase.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerState.h"
+#include "GameFramework/WorldSettings.h"
 #include "Utils/GeDebugHelper.h"
 #include "Wave/TDWaveSubsystem.h"
 
@@ -67,6 +69,9 @@ void ATDGameMode::EndGame(ETDGameResult Result)
 		Waves->HandleGameEnded();
 	}
 
+	// 结束这一刻起速度控制失效：2 倍速的残局回到 1x，结算面板在正常速度下看
+	ResetTimeControlOnServer();
+
 	Debug::Print(
 		Result == ETDGameResult::Victory ? TEXT("[Game] 胜利：全部波次清完") : TEXT("[Game] 失败：基地被摧毁"),
 		TEXT("TD.GameOver"), 8.f, Result == ETDGameResult::Victory ? FColor::Green : FColor::Red);
@@ -79,6 +84,8 @@ void ATDGameMode::RestartMatch()
 	{
 		return;
 	}
+
+	ResetTimeControlOnServer();
 
 	// 先把场上能残留的东西全收起来再统一销毁（边遍历边 Destroy 会改动 Actor 列表）；塔的 EndPlay 会放开格子占用
 	TArray<AActor*> ActorsToDestroy;
@@ -146,4 +153,85 @@ void ATDGameMode::HandleWaveMirrorChanged()
 	{
 		EndGame(ETDGameResult::Victory);
 	}
+}
+
+/**********************************************************************/
+/*                            Time Control                            */
+/**********************************************************************/
+
+void ATDGameMode::TogglePauseOnServer(APlayerController* Requester)
+{
+	UWorld* World = GetWorld();
+	ATDGameStateBase* TDGameState = GetGameState<ATDGameStateBase>();
+	AWorldSettings* WorldSettings = World ? World->GetWorldSettings() : nullptr;
+	if (!Requester || !TDGameState || !WorldSettings || TDGameState->IsGameEnded())
+	{
+		return;
+	}
+
+	// 暂停与倍速都只写在 WorldSettings 上（同一通道原子复制，客户端靠它一起停 / 一起变快）
+	const bool bNewPaused = WorldSettings->GetPauserPlayerState() == nullptr;
+	if (bNewPaused && !Requester->SetPause(true))
+	{
+		return;
+	}
+	if (!bNewPaused)
+	{
+		Requester->SetPause(false);
+	}
+
+	// 暂停期间世界时间不再推进，不催一下不会重新进复制考虑列表（解暂停的置空同样不会自己催）
+	WorldSettings->ForceNetUpdate();
+
+	Debug::Print(bNewPaused ? TEXT("[Game] 已暂停") : TEXT("[Game] 继续"),
+		TEXT("TD.TimeControl"), 3.f, bNewPaused ? FColor::Yellow : FColor::Cyan);
+}
+
+void ATDGameMode::ToggleGameSpeedOnServer()
+{
+	UWorld* World = GetWorld();
+	ATDGameStateBase* TDGameState = GetGameState<ATDGameStateBase>();
+	AWorldSettings* WorldSettings = World ? World->GetWorldSettings() : nullptr;
+	if (!TDGameState || !WorldSettings || TDGameState->IsGameEnded())
+	{
+		return;
+	}
+
+	const UTDGameSettings* Settings = GetDefault<UTDGameSettings>();
+	const float FastSpeed = FMath::Max(1.f, Settings->FastGameSpeedMultiplier);
+	const float NewSpeed = WorldSettings->TimeDilation > 1.f ? 1.f : FastSpeed;
+
+	ApplyGameSpeedOnServer(NewSpeed);
+
+	Debug::Print(FString::Printf(TEXT("[Game] 速度 %.1fx"), NewSpeed),
+		TEXT("TD.TimeControl"), 3.f, NewSpeed > 1.f ? FColor::Cyan : FColor::White);
+}
+
+void ATDGameMode::ApplyGameSpeedOnServer(float Speed)
+{
+	UWorld* World = GetWorld();
+	AWorldSettings* WorldSettings = World ? World->GetWorldSettings() : nullptr;
+	if (!WorldSettings)
+	{
+		return;
+	}
+
+	// 时间膨胀在 WorldSettings 上，是复制属性：服务器改完客户端世界 Tick 一起变快
+	WorldSettings->SetTimeDilation(Speed);
+	// 暂停中世界时间冻结，不 ForceNetUpdate 这次改动不会复制（客户端 HUD 也就一直显示旧的）
+	WorldSettings->ForceNetUpdate();
+}
+
+void ATDGameMode::ResetTimeControlOnServer()
+{
+	UWorld* World = GetWorld();
+	AWorldSettings* WorldSettings = World ? World->GetWorldSettings() : nullptr;
+	if (!WorldSettings)
+	{
+		return;
+	}
+
+	// ClearPause 摘掉 Pausers 并清空 PauserPlayerState（客户端跟着解暂停）；倍速回 1x 并催复制
+	ClearPause();
+	ApplyGameSpeedOnServer(1.f);
 }

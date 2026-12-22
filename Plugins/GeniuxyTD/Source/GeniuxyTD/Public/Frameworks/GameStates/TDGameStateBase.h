@@ -11,6 +11,9 @@
 /** 基地血变化广播：HUD / 失败判定绑这个 */
 DECLARE_MULTICAST_DELEGATE_OneParam(FOnTDBaseHealthChanged, int32 /* NewBaseHealth */);
 
+/** 基地受击广播（掉血时触发，参数是本次扣了多少）：HUD 闪红 / 相机震屏绑它 */
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnTDBaseDamaged, int32 /* Damage */);
+
 /** 波次镜像变化广播：HUD 绑它刷「第 3 / 10 波」，不用轮询 */
 DECLARE_MULTICAST_DELEGATE(FOnTDWaveMirrorChanged);
 
@@ -64,9 +67,15 @@ public:
 	/** 只在 C++ 里绑（AddUObject）；要给蓝图绑再换回 Dynamic + UFUNCTION */
 	FOnTDBaseHealthChanged OnBaseHealthChanged;
 
+	/** 只在掉血时触发（重开一局回满血不触发）：受击反馈绑它 */
+	FOnTDBaseDamaged OnBaseDamaged;
+
 protected:
 	UPROPERTY(VisibleInstanceOnly, BlueprintReadOnly, ReplicatedUsing = OnRep_BaseHealth, Category = "TD|Base")
 	int32 BaseHealth = 0;
+
+	/** 上一次的基地血：客户端 OnRep 里靠它算出这次掉了多少（服务器 SetBaseHealth 同步更新） */
+	int32 LastBaseHealth = 0;
 
 	/** 唯一的写入口：夹进 [0, MaxBaseHealth]，变化了才广播。只在服务器调 */
 	void SetBaseHealth(int32 InBaseHealth);
