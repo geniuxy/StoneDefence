@@ -206,7 +206,7 @@ public:
 	FORCEINLINE AActor* GetCurrentTarget() const { return CurrentTarget.Get(); }
 	FORCEINLINE FIntPoint GetPlacementCell() const { return PlacementCell; }
 
-	/** 造这座塔的玩家：赏金按击杀者归属，升级/出售也用它做归属校验（塔的 Owner 就是造它的控制器） */
+	/** 造这座塔的玩家：赏金归属、升级 / 出售校验、客户端判断能不能选都用它（只复制 PlayerState，别顺 Owner 链取） */
 	ATDPlayerStateBase* GetOwnerPlayerState() const;
 
 	/** 造价读基础属性表的 `BaseGold`（按身份 tag 扫行）：客户端也能算，不依赖 ASC 初始化。实塔还没生成时问 CDO */
@@ -282,6 +282,10 @@ protected:
 	/*                           Runtime State                            */
 	/**********************************************************************/
 private:
+	/** 造这座塔的玩家：控制器只复制给本人，所以归属改存 PlayerState（所有端都有） */
+	UPROPERTY(Replicated)
+	TObjectPtr<ATDPlayerStateBase> OwnerPlayerState;
+
 	UPROPERTY(Transient)
 	TWeakObjectPtr<AActor> CurrentTarget;
 

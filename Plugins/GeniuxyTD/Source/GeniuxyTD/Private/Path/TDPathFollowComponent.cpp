@@ -1,9 +1,9 @@
 #include "Path/TDPathFollowComponent.h"
 
 #include "Characters/TDCharacterBase.h"
-#include "Engine/World.h"
 #include "Net/UnrealNetwork.h"
 #include "Path/TDPathSpline.h"
+#include "Utils/GeWorldHelper.h"
 
 UTDPathFollowComponent::UTDPathFollowComponent()
 {
@@ -50,7 +50,7 @@ void UTDPathFollowComponent::TickComponent(
 
 	// 组件 Tick 不走 AGeActorBase::TickActor：UWorld::Tick 先锁存 bIsPaused 再收包，暂停复制到的
 	// 这一帧世界还在 Tick，这里按当前暂停状态补拦，服务器推进和客户端插值都当场停
-	if (const UWorld* World = GetWorld(); World && World->IsPaused())
+	if (GeWorld::IsPaused(this))
 	{
 		return;
 	}

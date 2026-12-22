@@ -4,7 +4,6 @@
 #include "Abilities/GameplayAbilityTypes.h"
 #include "AttributeSets/GeAttributeSetBase.h"
 #include "Comps/GeAbilitySystemComponent.h"
-#include "Components/MeshComponent.h"
 #include "Components/BoxComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -29,24 +28,9 @@
 #include "Types/TDTowerUpgradeDef.h"
 #include "Tags/TDTags.h"
 #include "Utils/GeDebugHelper.h"
+#include "Utils/GeMeshHelper.h"
+#include "Utils/GeWorldHelper.h"
 #include "Utils/TDTagHelper.h"
-
-namespace
-{
-	/** 把 Mesh 所有材质槽换成 NewMaterial */
-	void ApplyToMesh(UMeshComponent* Mesh, UMaterialInterface* NewMaterial)
-	{
-		if (!Mesh || !NewMaterial)
-		{
-			return;
-		}
-
-		for (int32 Index = 0; Index < Mesh->GetNumMaterials(); ++Index)
-		{
-			Mesh->SetMaterial(Index, NewMaterial);
-		}
-	}
-}
 
 ATDTowerBase::ATDTowerBase()
 {
@@ -96,6 +80,15 @@ void ATDTowerBase::OnConstruction(const FTransform& Transform)
 void ATDTowerBase::BeginPlay()
 {
 	Super::BeginPlay();
+
+	// 归属存 PlayerState：控制器只复制给本人（bOnlyRelevantToOwner），别人客户端上塔的 Owner 是空的
+	if (HasAuthority() && !bGhost)
+	{
+		if (const AController* OwningController = Cast<AController>(GetOwner()))
+		{
+			OwnerPlayerState = OwningController->GetPlayerState<ATDPlayerStateBase>();
+		}
+	}
 
 	// 生成阶段套过就不再套；没套过的是客户端复制来的塔和关卡里手摆的塔，这里补一次
 	// 顺序不能动：能力要先进 BasicAbilities，ServerSideInit 才授予
@@ -178,6 +171,7 @@ void ATDTowerBase::GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& O
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
 	DOREPLIFETIME(ATDTowerBase, PlacementCell);
+	DOREPLIFETIME(ATDTowerBase, OwnerPlayerState);
 }
 
 /**********************************************************************/
@@ -258,8 +252,8 @@ void ATDTowerBase::EnterGhostMode()
 
 void ATDTowerBase::SetGhostMaterial(UMaterialInterface* InMaterial)
 {
-	ApplyToMesh(BodyMesh, InMaterial);
-	ApplyToMesh(WeaponMesh, InMaterial);
+	GeMesh::ApplyMaterialToAllSlots(BodyMesh, InMaterial);
+	GeMesh::ApplyMaterialToAllSlots(WeaponMesh, InMaterial);
 }
 
 /**********************************************************************/
@@ -698,6 +692,12 @@ bool ATDTowerBase::CanUpgrade(FString* OutReason) const
 
 void ATDTowerBase::RequestUpgrade()
 {
+	if (GeWorld::IsPaused(this))
+	{
+		Debug::Print(TEXT("[Tower] 已暂停，不能升级"), TEXT("TD.Tower.Level"), 3.f, FColor::Yellow);
+		return;
+	}
+
 	FString Reason;
 	if (!CanUpgrade(&Reason))
 	{
@@ -715,6 +715,12 @@ void ATDTowerBase::RequestSell()
 		return;
 	}
 
+	if (GeWorld::IsPaused(this))
+	{
+		Debug::Print(TEXT("[Tower] 已暂停，不能出售"), TEXT("TD.Tower.Level"), 3.f, FColor::Yellow);
+		return;
+	}
+
 	if (!GetOwnerPlayerState())
 	{
 		Debug::Print(TEXT("[Tower] 这座塔没有归属玩家，不能出售"), TEXT("TD.Tower.Level"), 3.f, FColor::Red);
@@ -726,6 +732,11 @@ void ATDTowerBase::RequestSell()
 
 void ATDTowerBase::ServerRequestUpgrade_Implementation()
 {
+	if (GeWorld::IsPaused(this))
+	{
+		return;
+	}
+
 	// 客户端已经预判过，但金币是复制下来的可能过期，服务器必须再判一遍
 	FString Reason;
 	if (!CanUpgrade(&Reason))
@@ -757,7 +768,7 @@ void ATDTowerBase::ServerRequestUpgrade_Implementation()
 
 void ATDTowerBase::ServerRequestSell_Implementation()
 {
-	if (bGhost)
+	if (bGhost || GeWorld::IsPaused(this))
 	{
 		return;
 	}
@@ -829,9 +840,20 @@ bool ATDTowerBase::ApplyUpgradeLevel(const FTDTowerUpgradeDef& UpgradeDef)
 
 ATDPlayerStateBase* ATDTowerBase::GetOwnerPlayerState() const
 {
-	// 塔的 Owner 是造它的控制器（SpawnTowerOnServer 里设的），归属顺着这条链取，不用另存一份会漂的副本
-	const AController* OwningController = Cast<AController>(GetOwner());
-	return OwningController ? OwningController->GetPlayerState<ATDPlayerStateBase>() : nullptr;
+	// 归属是复制的 PlayerState：控制器只复制给本人，顺 Owner 链在别人客户端上会取空
+	if (OwnerPlayerState)
+	{
+		return OwnerPlayerState;
+	}
+
+	// 服务器上字段还没填（出生早于 BeginPlay / 手摆塔）：顺 Owner 链现取
+	if (HasAuthority())
+	{
+		const AController* OwningController = Cast<AController>(GetOwner());
+		return OwningController ? OwningController->GetPlayerState<ATDPlayerStateBase>() : nullptr;
+	}
+
+	return nullptr;
 }
 
 int32 ATDTowerBase::GetCost(FGameplayTag InTowerTag) const
