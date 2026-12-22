@@ -23,6 +23,9 @@ public:
 
 	virtual void GetLifetimeReplicatedProps(TArray<FLifetimeProperty>& OutLifetimeProps) const override;
 
+	/** 暂停状态复制的这一帧按当前暂停状态补拦（同 AGeActorBase::TickActor） */
+	virtual void TickActor(float DeltaSeconds, ELevelTick TickType, FActorTickFunction& ThisTickFunction) override;
+
 	/** 身份 tag：属性表这类按 tag 认人的查询走接口拿 */
 	virtual FGameplayTag GetIdentityTag() const override { return CharacterTag; }
 

@@ -2,6 +2,7 @@
 
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Engine/World.h"
 #include "GameFramework/PlayerState.h"
 #include "Net/UnrealNetwork.h"
 #include "Utils/GeDebugHelper.h"
@@ -41,6 +42,17 @@ void AGeCharacterBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 	UnBindGASChangeDelegates();
 	
 	Super::EndPlay(EndPlayReason);
+}
+
+void AGeCharacterBase::TickActor(float DeltaSeconds, ELevelTick TickType, FActorTickFunction& ThisTickFunction)
+{
+	// 和 AGeActorBase::TickActor 同一个原因：暂停状态复制的这一帧引擎还没锁存 IsPaused
+	if (TickType != LEVELTICK_PauseTick && GetWorld() && GetWorld()->IsPaused())
+	{
+		return;
+	}
+
+	Super::TickActor(DeltaSeconds, TickType, ThisTickFunction);
 }
 
 void AGeCharacterBase::ServerSideInit()
