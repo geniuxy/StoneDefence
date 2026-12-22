@@ -213,7 +213,7 @@ void UTDWidgetTowerDetail::RefreshButtons()
 		const FText Label = bMaxLevel
 			? FText::FromString(TEXT("已满级"))
 			: FText::FromString(FString::Printf(TEXT("升级 %d"), Tower->GetUpgradeCost()));
-		UpgradeButton->SetButtonText(Label, ESdTextJustify::Center);
+		UpgradeButton->SetButtonText(Label, EGeTextJustify::Center);
 		UpgradeButton->SetIsEnabled(bCanUpgrade);
 		UpgradeButton->SetRenderOpacity(bCanUpgrade ? 1.f : 0.5f);
 		UpgradeButton->SetToolTipText(FText::FromString(Reason));
@@ -223,7 +223,7 @@ void UTDWidgetTowerDetail::RefreshButtons()
 	{
 		SellButton->SetButtonText(
 			FText::FromString(FString::Printf(TEXT("出售 +%d"), Tower->GetSellRefund())),
-			ESdTextJustify::Center);
+			EGeTextJustify::Center);
 	}
 }
 

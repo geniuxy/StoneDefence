@@ -2,7 +2,7 @@
 
 /* Common Types */
 UENUM(BlueprintType)
-enum class ESdTextJustify : uint8
+enum class EGeTextJustify : uint8
 {
 	Left UMETA(DisplayName = "Left"),
 	Center UMETA(DisplayName = "Center"),
@@ -10,7 +10,7 @@ enum class ESdTextJustify : uint8
 };
 
 UENUM(BlueprintType)
-enum class ESdInputMode : uint8
+enum class EGeInputMode : uint8
 {
 	GameOnly,
 	UIOnly,

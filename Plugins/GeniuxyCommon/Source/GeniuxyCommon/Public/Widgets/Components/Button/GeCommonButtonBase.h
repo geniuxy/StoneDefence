@@ -18,7 +18,7 @@ class GENIUXYCOMMON_API UGeCommonButtonBase : public UCommonButtonBase
 
 public:
 	UFUNCTION(BlueprintCallable)
-	void SetButtonText(FText InText, ESdTextJustify InJustification = ESdTextJustify::Left);
+	void SetButtonText(FText InText, EGeTextJustify InJustification = EGeTextJustify::Left);
 
 	UFUNCTION(BlueprintCallable)
 	FText GetButtonDisplayText() const;
@@ -43,7 +43,7 @@ protected:
 	FText ButtonDisplayText;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="UI Button")
-	ESdTextJustify ButtonDisplayTextJustification = ESdTextJustify::Center;
+	EGeTextJustify ButtonDisplayTextJustification = EGeTextJustify::Center;
 	
 	UPROPERTY(EditAnywhere, BlueprintReadOnly, Category="UI Button")
 	FText ButtonDescriptionText;

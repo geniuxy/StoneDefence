@@ -93,6 +93,34 @@ private:
 	bool IsGameEnded() const;
 
 	/**********************************************************************/
+	/*                            Time Control                            */
+	/**********************************************************************/
+public:
+	/** 本局是否暂停：直接读引擎 WorldSettings 的复制值（不另存镜像），和客户端世界真正停住是同一帧 */
+	bool IsSimulationPaused() const;
+
+private:
+	/** F9：本地请求服务器切换暂停（暂停时也要能按，绑定时放行暂停期输入） */
+	void HandleTogglePause();
+
+	/** F2：本地请求服务器在 1x / 倍速之间切换 */
+	void HandleToggleGameSpeed();
+
+	/** 服务器侧真正切暂停（走 GameMode 的权威入口，客户端靠复制跟着停） */
+	UFUNCTION(Server, Reliable)
+	void ServerTogglePause();
+
+	UFUNCTION(Server, Reliable)
+	void ServerToggleGameSpeed();
+
+	/**********************************************************************/
+	/*                        Base Damage Feedback                        */
+	/**********************************************************************/
+private:
+	/** 基地掉血：本地相机震一下（本机和每个客户端各播各的，不复制） */
+	void HandleBaseDamaged(int32 Damage);
+
+	/**********************************************************************/
 	/*                           Placement Flow                           */
 	/**********************************************************************/
 public:
@@ -128,7 +156,7 @@ public:
 private:
 	void SetSelectedTower(ATDTowerBase* NewTower);
 
-	/** 光标射线打到包围盒的那座塔（最近的一个），找不到返回 nullptr */
+	/** 光标射线打到包围盒的自己那座塔（最近的一个），找不到返回 nullptr */
 	ATDTowerBase* FindTowerAtCursor();
 
 	/** 没在放塔时：悬停在可选中塔上就换淡绿色光标，离开就换回系统默认 */
@@ -143,7 +171,7 @@ private:
 	/** 每帧把 Ghost 吸到光标格并刷新红绿 */
 	void UpdatePlacement();
 
-	/** 左键收口：在放塔就确认落塔，否则点塔选中 / 点空处取消选中 */
+	/** 左键收口：在放塔就确认落塔，否则点自己的塔选中 / 点空处（含别人的塔）取消选中 */
 	void HandleLeftClick();
 
 	void HandleConfirmClicked();
@@ -243,7 +271,7 @@ private:
 protected:
 	/** 进 TD 关卡时的输入模式：默认 GameAndUI，鼠标常驻且点 HUD 不吞相机输入 */
 	UPROPERTY(EditDefaultsOnly, Category = "TD|Input")
-	ESdInputMode DefaultInputMode = ESdInputMode::GameAndUI;
+	EGeInputMode DefaultInputMode = EGeInputMode::GameAndUI;
 
 	/** Ghost 预览材质：可建 / 不可建。默认指向项目里的 MI_BuildGhost_*（插件引用了项目资产，换项目要改） */
 	UPROPERTY(EditDefaultsOnly, Category = "TD|Build")

@@ -30,7 +30,7 @@ namespace
 	}
 }
 
-void GeInput::SetMode(const UObject* WorldContextObject, ESdInputMode InMode, bool bResetMousePos)
+void GeInput::SetMode(const UObject* WorldContextObject, EGeInputMode InMode, bool bResetMousePos)
 {
 	APlayerController* PlayerController = nullptr;
 	if (GEngine && WorldContextObject)
@@ -45,7 +45,7 @@ void GeInput::SetMode(const UObject* WorldContextObject, ESdInputMode InMode, bo
 	SetModeOnController(PlayerController, InMode, bResetMousePos);
 }
 
-void GeInput::SetModeOnController(APlayerController* PlayerController, ESdInputMode InMode, bool bResetMousePos)
+void GeInput::SetModeOnController(APlayerController* PlayerController, EGeInputMode InMode, bool bResetMousePos)
 {
 	if (!PlayerController || !PlayerController->IsLocalController())
 	{
@@ -54,13 +54,13 @@ void GeInput::SetModeOnController(APlayerController* PlayerController, ESdInputM
 
 	switch (InMode)
 	{
-	case ESdInputMode::GameOnly:
+	case EGeInputMode::GameOnly:
 		{
 			PlayerController->SetInputMode(FInputModeGameOnly());
 			PlayerController->bShowMouseCursor = false;
 			break;
 		}
-	case ESdInputMode::UIOnly:
+	case EGeInputMode::UIOnly:
 		{
 			FInputModeUIOnly InputMode;
 			InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::LockAlways);
@@ -73,7 +73,7 @@ void GeInput::SetModeOnController(APlayerController* PlayerController, ESdInputM
 			}
 			break;
 		}
-	case ESdInputMode::GameAndUI:
+	case EGeInputMode::GameAndUI:
 		{
 			// 塔防要的组合：光标常驻，点 HUD 有反应，但键盘/滚轮没被 UI 吃掉；
 			// DoNotLock + 不隐藏光标，鼠标贴边平移才不会在按住时把光标藏起来

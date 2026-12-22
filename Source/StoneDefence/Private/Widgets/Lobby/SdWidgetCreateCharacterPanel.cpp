@@ -106,7 +106,7 @@ void USdWidgetCreateCharacterPanel::HidePanel()
 
 void USdWidgetCreateCharacterPanel::SetButtonCreateText(FText InText)
 {
-	Button_Create->SetButtonText(InText, ESdTextJustify::Center);
+	Button_Create->SetButtonText(InText, EGeTextJustify::Center);
 }
 
 void USdWidgetCreateCharacterPanel::SetEditNewNameText(FText InText)

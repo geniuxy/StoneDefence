@@ -5,20 +5,20 @@
 
 #include "CommonTextBlock.h"
 
-void UGeCommonButtonBase::SetButtonText(FText InText, ESdTextJustify InJustification)
+void UGeCommonButtonBase::SetButtonText(FText InText, EGeTextJustify InJustification)
 {
 	if (CommonButtonTextBlock && !InText.IsEmpty())
 	{
 		CommonButtonTextBlock->SetText(bUseUpperCaseForButtonText ? InText.ToUpper() : InText);
 		switch (InJustification)
 		{
-		case ESdTextJustify::Left:
+		case EGeTextJustify::Left:
 			CommonButtonTextBlock->SetJustification(ETextJustify::Left);
 			break;
-		case ESdTextJustify::Center:
+		case EGeTextJustify::Center:
 			CommonButtonTextBlock->SetJustification(ETextJustify::Center);
 			break;
-		case ESdTextJustify::Right:
+		case EGeTextJustify::Right:
 			CommonButtonTextBlock->SetJustification(ETextJustify::Right);
 			break;
 		}
