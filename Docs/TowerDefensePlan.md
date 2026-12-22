@@ -110,7 +110,7 @@
 | 12.19 | 六 | 3h | ①敌人 AI 状态机：Move → 到点 → 攻击基地/自爆 ②~~飞行敌人走直线不跟样条~~（12.13 已提前做完：`ATDEnemyFlying`）③受击反馈：闪红/硬直 | 两种移动模式都正确，状态切换上屏可见 | [✓] 12-20（僵直改成 `UGE_Stagger` / 闪红挂 `UGE_DamageStagger.GameplayCues`，已收尾） |
 | 12.20 | 日 | 3h | ①配置收口：塔等级/敌人/波次/卡牌全走表，缺行报错 ②一张总表看全部数值 ③提前开波奖励 | 只改表就能重配一版数值 | [✓] 12-20（全局数值收进 `UTDGameSettings`、F1 调试总表面板、随时提前开波给金币） |
 | 12.21 | 一 | 2h | ①10 波难度曲线 + 基地血/金币产出平衡 ②结算面板 + 重开 | 10 波能跑完，能赢也能输，重开不残留 | [✓] 12-21（结算面板 + 重开完成；10 波难度 / 平衡按现表） |
-| 12.22 | 二 | 2h | ①暂停 / 2 倍速 ②基地受击反馈 + 失败流程 | 失败后能完整重来一局 | [✓] 12-22（F9 暂停 / F2 倍速联网化 + 速度常驻 HUD；基地受击闪红 + 震屏；失败重开沿用 12.21） |
+| 12.22 | 二 | 2h | ①暂停 / 2 倍速 ②基地受击反馈 + 失败流程 | 失败后能完整重来一局 | [✓] 12-22（用户实测通过：F9 暂停 / F2 倍速联网化 + 速度常驻 HUD；基地受击闪红 + 震屏；失败重开沿用 12.21） |
 
 ### P4 表现打磨（12.23 – 12.25，6h）
 
@@ -1114,9 +1114,7 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 - 结束 / 重开：`ATDGameMode::ResetTimeControlOnServer()`（`ClearPause` + 倍速回 1x + `ForceNetUpdate`），
   `EndGame` 和 `RestartMatch` 都调；结束后 F9 / F2 无效。
 - HUD 常驻显示：`UTDWidgetGameMain` 的 `SpeedText`（`BindWidget`，WBP `BP_Widget_GameMain` 里已有同名 `UCommonTextBlock`）；
-  暂停 / 倍速变化走事件：`ATDGameMode` 三个改时间控制的地方统一调 `NotifyTimeControlChangedOnServer()` →
-  给每个控制器发 `ClientSetTimeControl(bPaused, speed)`（Host 本机 RPC 自动本地执行）→ 控制器调 HUD
-  `SetTimeControlState(bPaused, speed)` 重刷文字（已暂停黄 / 2x 青 / 1x 白）；初始值在 HUD `NativeConstruct` 读一次引擎状态兜底。
+  文字由 `UpdateSpeedText()` 在 `NativeTick` 里比对引擎的暂停 / 倍速状态后刷新（已暂停黄 / 2x 青 / 1x 白）。
   早期为不依赖 WBP 资产写的运行期补建 `EnsureSpeedText()` 已删。
 
 **② 基地受击反馈 + 失败流程**
@@ -1137,9 +1135,9 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
   而 `UNetDriver::ServerReplicateActors_BuildConsiderList` 用 `World->TimeSeconds <= NextUpdateTime` 过滤待复制 Actor，
   没 `ForceNetUpdate` 的 GameState 暂停期间根本不会重发（日志实锤：暂停里按 F2 服务器切了 2x/1x，客户端文字停在旧值，继续后才跳到 1x）。
 - 修：删掉 GameState 上的 `bSimulationPaused` / `GameSpeedMultiplier` / `OnTimeControlChanged` 镜像；暂停、倍速直接读
-  `WorldSettings`（每次改完 `ForceNetUpdate` 绕过暂停期过滤，同一 Actor 同一通道原子复制）。HUD 文字改由服务器
-  `ClientSetTimeControl(bPaused, speed)` 推送刷新（不再每帧比对）；控制器 / 塔的暂停判断同样读引擎状态。
-  客户端从不调 `SetPause`（引擎在 `NM_Client` 下也是空操作），停不停完全由服务端复制的 `PauserPlayerState` 决定。
+  `WorldSettings`（每次改完 `ForceNetUpdate` 绕过暂停期过滤，同一 Actor 同一通道原子复制）。HUD 在 `NativeTick` 里比对这两个值
+  变了才重刷文字；控制器 / 塔的暂停判断同样读引擎状态。客户端从不调 `SetPause`（引擎在 `NM_Client` 下也是空操作），
+  停不停完全由服务端复制的 `PauserPlayerState` 决定。
 
 **12.22 再修：暂停生效那一帧还会多走一帧**
 - 引擎 `UWorld::Tick` 的顺序是「先锁存 `bIsPaused = IsPaused()`，再 `TickDispatch` 收包」：客户端收到
@@ -1154,12 +1152,17 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
   读 `UWorld::IsPaused()`）；塔、控制器、HUD 速度文字、路径组件、三个 TickActor 基类都改成用它（控制器原来那个
   `IsGamePaused()` 包装已删，调用点直接写 `GeWorld::IsPaused(this)`）。
 
-**待做（用户侧）**
-- 重启编辑器并正常编译一次（新增原生多播委托 `OnBaseDamaged` + 新的 Server RPC，Live Coding 补丁落不了盘）
-- Content：`BP_Widget_GameMain` 里加了 `SpeedText` 控件（用户侧已建），记得 P4 提交
-- 源码改动已暂存未提交
+**12.22 收尾（用户实测通过）**
+- 暂停 / 2 倍速（联网）、基地受击闪红 + 镜头震屏、失败后重开一局均实测通过。
+- 试过把 HUD 速度文字改成服务器 `ClientSetTimeControl`（Client RPC）推送、不轮询：实测不实时、还影响了暂停，
+  已回退成 `NativeTick` 里比对引擎 `WorldSettings` 状态（不依赖新 RPC 反射）；`bSpeedTextCached` 也删了，
+  `CachedSpeed` 初值 `-1` 当「首帧必刷」标记。
 
-**怎么验**
+**待做（用户侧）**
+- P4：提交 `BP_Widget_GameMain`（新增 `SpeedText` 控件）
+- 源码改动（回退到 Tick 比对 + `bSpeedTextCached` 简化）已暂存未提交
+
+**怎么验（用户已实测通过）**
 - F9 暂停：敌人 / 波次倒计时 / 被动收入 / 卡牌冷却全停，HUD 显示「已暂停（1x）」；再按 F9 恢复。
 - 暂停中按 F2：HUD 立刻在「已暂停（1x）」/「已暂停（2x）」之间切；恢复后按这个倍速跑。
 - F2 切 2x：HUD 显示「速度 2x」，敌人 / 子弹 / 倒计时 / 冷却一起变快；再按回 1x。

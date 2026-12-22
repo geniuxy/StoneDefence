@@ -337,15 +337,6 @@ void ATDPlayerControllerBase::ServerToggleGameSpeed_Implementation()
 	}
 }
 
-void ATDPlayerControllerBase::ClientSetTimeControl_Implementation(bool bPaused, float Speed)
-{
-	// 只有本地玩家有 HUD；服务器上那些远程客户端的控制器这里是空的
-	if (GameWidget)
-	{
-		GameWidget->SetTimeControlState(bPaused, Speed);
-	}
-}
-
 /**********************************************************************/
 /*                        Base Damage Feedback                        */
 /**********************************************************************/

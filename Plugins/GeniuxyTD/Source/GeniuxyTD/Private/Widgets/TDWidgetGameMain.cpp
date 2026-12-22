@@ -25,10 +25,7 @@ void UTDWidgetGameMain::NativeConstruct()
 		BaseHealthTextDefaultTranslation = BaseHealthText->GetRenderTransform().Translation;
 	}
 
-	// 初始值兜底：读一次引擎的暂停 / 倍速（之后变化由服务器经 ClientSetTimeControl 推过来）
-	const UWorld* World = GetWorld();
-	const AWorldSettings* WorldSettings = World ? World->GetWorldSettings() : nullptr;
-	SetTimeControlState(GeWorld::IsPaused(this), WorldSettings ? WorldSettings->TimeDilation : 1.f);
+	UpdateSpeedText();
 }
 
 void UTDWidgetGameMain::NativePreConstruct()
@@ -47,6 +44,7 @@ void UTDWidgetGameMain::NativeTick(const FGeometry& MyGeometry, float InDeltaTim
 	Super::NativeTick(MyGeometry, InDeltaTime);
 
 	UpdateBaseHealthFlash(InDeltaTime);
+	UpdateSpeedText();
 }
 
 /**********************************************************************/
@@ -188,12 +186,23 @@ void UTDWidgetGameMain::RefreshSpeed()
 		return;
 	}
 
-	const FLinearColor Color = bTimeControlPaused
+	// 暂停 / 倍速直接读引擎 WorldSettings 的复制值：和世界真正停住、真正变快是同一份数据
+	const UWorld* World = GetWorld();
+	const AWorldSettings* WorldSettings = World ? World->GetWorldSettings() : nullptr;
+	if (!WorldSettings)
+	{
+		SpeedText->SetText(FText::FromString(TEXT("速度 --")));
+		return;
+	}
+
+	const float Speed = WorldSettings->TimeDilation;
+	const bool bPaused = GeWorld::IsPaused(this);
+	const FLinearColor Color = bPaused
 		? FLinearColor(1.f, 0.85f, 0.25f)
-		: (TimeControlSpeed > 1.f ? FLinearColor(0.45f, 0.9f, 1.f) : FLinearColor::White);
-	const FString Label = bTimeControlPaused
-		? FString::Printf(TEXT("已暂停（%gx）"), TimeControlSpeed)
-		: FString::Printf(TEXT("速度 %gx"), TimeControlSpeed);
+		: (Speed > 1.f ? FLinearColor(0.45f, 0.9f, 1.f) : FLinearColor::White);
+	const FString Label = bPaused
+		? FString::Printf(TEXT("已暂停（%gx）"), Speed)
+		: FString::Printf(TEXT("速度 %gx"), Speed);
 	SpeedText->SetText(FText::FromString(Label));
 	SpeedText->SetColorAndOpacity(FSlateColor(Color));
 }
@@ -301,9 +310,19 @@ void UTDWidgetGameMain::UpdateBaseHealthFlash(float DeltaSeconds)
 /*                          Speed Indicator                           */
 /**********************************************************************/
 
-void UTDWidgetGameMain::SetTimeControlState(bool bPaused, float Speed)
+void UTDWidgetGameMain::UpdateSpeedText()
 {
-	bTimeControlPaused = bPaused;
-	TimeControlSpeed = Speed;
+	// 引擎这两个状态没有委托可绑，只能在 Slate 每帧比对；值没变就什么都不做
+	const UWorld* World = GetWorld();
+	const AWorldSettings* WorldSettings = World ? World->GetWorldSettings() : nullptr;
+	const bool bPaused = GeWorld::IsPaused(this);
+	const float Speed = WorldSettings ? WorldSettings->TimeDilation : 1.f;
+	if (bPaused == bCachedPaused && FMath::IsNearlyEqual(Speed, CachedSpeed))
+	{
+		return;
+	}
+
+	bCachedPaused = bPaused;
+	CachedSpeed = Speed;
 	RefreshSpeed();
 }

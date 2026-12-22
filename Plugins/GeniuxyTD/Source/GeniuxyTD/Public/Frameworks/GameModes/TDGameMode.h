@@ -61,7 +61,4 @@ private:
 
 	/** 一局结束 / 重开：解暂停、倍速回 1x（服务器） */
 	void ResetTimeControlOnServer();
-
-	/** 把 WorldSettings 上当前的暂停 / 倍速推给每个控制器（HUD 刷速度文字用，不靠客户端轮询） */
-	void NotifyTimeControlChangedOnServer();
 };

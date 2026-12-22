@@ -79,9 +79,9 @@ private:
 	/**********************************************************************/
 	/*                          Speed Indicator                           */
 	/**********************************************************************/
-public:
-	/** 暂停 / 倍速变了：存下新值并重刷文字（服务器经 ClientSetTimeControl 推过来，不轮询） */
-	void SetTimeControlState(bool bPaused, float Speed);
+private:
+	/** 每帧比对引擎的暂停 / 倍速状态（WorldSettings 的复制值），变了才重刷文字 */
+	void UpdateSpeedText();
 
 	/**********************************************************************/
 	/*                           Bound Widgets                            */
@@ -120,7 +120,7 @@ private:
 	FSlateColor BaseHealthTextDefaultColor;
 	FVector2D BaseHealthTextDefaultTranslation = FVector2D::ZeroVector;
 
-	/** 速度文字当前显示的暂停 / 倍速状态（构造时从引擎读一次兜底，之后由服务器推送） */
-	bool bTimeControlPaused = false;
-	float TimeControlSpeed = 1.f;
+	/** 速度文字上次显示的状态：和引擎当前值一致就不再 SetText（CachedSpeed 初值 -1 = 还没显示过，第一次必刷） */
+	bool bCachedPaused = false;
+	float CachedSpeed = -1.f;
 };
