@@ -59,8 +59,6 @@ private:
 
 	void RefreshBaseHealth();
 
-	void RefreshSpeed();
-
 	void RefreshWave();
 
 	/** 卡组 / 手牌换了：整栏重建（每张卡一个数据对象） */

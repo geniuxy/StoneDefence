@@ -24,8 +24,6 @@ void UTDWidgetGameMain::NativeConstruct()
 		BaseHealthTextDefaultColor = BaseHealthText->GetColorAndOpacity();
 		BaseHealthTextDefaultTranslation = BaseHealthText->GetRenderTransform().Translation;
 	}
-
-	UpdateSpeedText();
 }
 
 void UTDWidgetGameMain::NativePreConstruct()
@@ -179,34 +177,6 @@ void UTDWidgetGameMain::RefreshBaseHealth()
 	BaseHealthText->SetText(FText::FromString(HealthText));
 }
 
-void UTDWidgetGameMain::RefreshSpeed()
-{
-	if (!SpeedText)
-	{
-		return;
-	}
-
-	// 暂停 / 倍速直接读引擎 WorldSettings 的复制值：和世界真正停住、真正变快是同一份数据
-	const UWorld* World = GetWorld();
-	const AWorldSettings* WorldSettings = World ? World->GetWorldSettings() : nullptr;
-	if (!WorldSettings)
-	{
-		SpeedText->SetText(FText::FromString(TEXT("速度 --")));
-		return;
-	}
-
-	const float Speed = WorldSettings->TimeDilation;
-	const bool bPaused = GeWorld::IsPaused(this);
-	const FLinearColor Color = bPaused
-		? FLinearColor(1.f, 0.85f, 0.25f)
-		: (Speed > 1.f ? FLinearColor(0.45f, 0.9f, 1.f) : FLinearColor::White);
-	const FString Label = bPaused
-		? FString::Printf(TEXT("已暂停（%gx）"), Speed)
-		: FString::Printf(TEXT("速度 %gx"), Speed);
-	SpeedText->SetText(FText::FromString(Label));
-	SpeedText->SetColorAndOpacity(FSlateColor(Color));
-}
-
 void UTDWidgetGameMain::RefreshWave()
 {
 	if (!WaveText)
@@ -313,6 +283,11 @@ void UTDWidgetGameMain::UpdateBaseHealthFlash(float DeltaSeconds)
 void UTDWidgetGameMain::UpdateSpeedText()
 {
 	// 引擎这两个状态没有委托可绑，只能在 Slate 每帧比对；值没变就什么都不做
+	if (!SpeedText)
+	{
+		return;
+	}
+
 	const UWorld* World = GetWorld();
 	const AWorldSettings* WorldSettings = World ? World->GetWorldSettings() : nullptr;
 	const bool bPaused = GeWorld::IsPaused(this);
@@ -324,5 +299,12 @@ void UTDWidgetGameMain::UpdateSpeedText()
 
 	bCachedPaused = bPaused;
 	CachedSpeed = Speed;
-	RefreshSpeed();
+	const FLinearColor Color = bPaused
+		? FLinearColor(1.f, 0.85f, 0.25f)
+		: (Speed > 1.f ? FLinearColor(0.45f, 0.9f, 1.f) : FLinearColor::White);
+	const FString Label = bPaused
+		? FString::Printf(TEXT("已暂停（%gx）"), Speed)
+		: FString::Printf(TEXT("速度 %gx"), Speed);
+	SpeedText->SetText(FText::FromString(Label));
+	SpeedText->SetColorAndOpacity(FSlateColor(Color));
 }
