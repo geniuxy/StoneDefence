@@ -96,8 +96,9 @@ private:
 	/*                            Time Control                            */
 	/**********************************************************************/
 public:
-	/** 本局是否暂停：直接读引擎 WorldSettings 的复制值（不另存镜像），和客户端世界真正停住是同一帧 */
-	bool IsSimulationPaused() const;
+	/** 服务器改了暂停 / 倍速后推给本机（Host 本机也会本地执行）：交给 HUD 刷速度文字 */
+	UFUNCTION(Client, Reliable)
+	void ClientSetTimeControl(bool bPaused, float Speed);
 
 private:
 	/** F9：本地请求服务器切换暂停（暂停时也要能按，绑定时放行暂停期输入） */
@@ -117,7 +118,7 @@ private:
 	/*                        Base Damage Feedback                        */
 	/**********************************************************************/
 private:
-	/** 基地掉血：本地相机震一下（本机和每个客户端各播各的，不复制） */
+	/** 基地掉血：本地发受击 cue（本机和每个客户端各播各的，不复制；镜头震屏由 TDGameplayCue_BaseHit 决定） */
 	void HandleBaseDamaged(int32 Damage);
 
 	/**********************************************************************/

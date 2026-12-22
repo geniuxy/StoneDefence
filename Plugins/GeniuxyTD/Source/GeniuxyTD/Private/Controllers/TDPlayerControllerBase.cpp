@@ -5,6 +5,7 @@
 
 #include "Actors/Tower/TDTowerBase.h"
 #include "Blueprint/UserWidget.h"
+#include "Camera/TDCameraPawn.h"
 #include "Card/TDCardDeckComponent.h"
 #include "Characters/Enemies/TDEnemyBase.h"
 #include "Engine/GameViewportClient.h"
@@ -22,7 +23,9 @@
 #include "Types/TDTowerDef.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Utils/GeDebugHelper.h"
+#include "Utils/GeGameplayCueHelper.h"
 #include "Utils/GeInputHelper.h"
+#include "Utils/GeWorldHelper.h"
 #include "Wave/TDWaveSubsystem.h"
 #include "Widgets/SLeafWidget.h"
 #include "Widgets/TDWidgetDebugPanel.h"
@@ -146,6 +149,10 @@ void ATDPlayerControllerBase::SetupInputComponent()
 	InputComponent->BindKey(EKeys::Five, IE_Pressed, this, &ATDPlayerControllerBase::HandleDebugDamageBase);
 	InputComponent->BindKey(EKeys::Six, IE_Pressed, this, &ATDPlayerControllerBase::HandleDebugStartWave);
 	InputComponent->BindKey(EKeys::F1, IE_Pressed, this, &ATDPlayerControllerBase::HandleToggleDebugPanel);
+
+	// F9 暂停 / F2 倍速：暂停时也要能按，这两个要放行暂停期输入（其余按键暂停时自动失效）
+	InputComponent->BindKey(EKeys::F9, IE_Pressed, this, &ATDPlayerControllerBase::HandleTogglePause).bExecuteWhenPaused = true;
+	InputComponent->BindKey(EKeys::F2, IE_Pressed, this, &ATDPlayerControllerBase::HandleToggleGameSpeed).bExecuteWhenPaused = true;
 }
 
 void ATDPlayerControllerBase::PlayerTick(float DeltaTime)
@@ -242,8 +249,16 @@ void ATDPlayerControllerBase::TryBindGameState()
 		return;
 	}
 
+	// 换关 / 重连后旧 GameState 的委托要先摘掉，否则旧的那份还会回调到本控制器
+	if (ATDGameStateBase* OldState = BoundGameState.Get())
+	{
+		OldState->OnGameResultChanged.RemoveAll(this);
+		OldState->OnBaseDamaged.RemoveAll(this);
+	}
+
 	BoundGameState = TDGameState;
 	TDGameState->OnGameResultChanged.AddUObject(this, &ThisClass::HandleGameResultChanged);
+	TDGameState->OnBaseDamaged.AddUObject(this, &ThisClass::HandleBaseDamaged);
 	HandleGameResultChanged();
 }
 
@@ -275,6 +290,82 @@ bool ATDPlayerControllerBase::IsGameEnded() const
 }
 
 /**********************************************************************/
+/*                            Time Control                            */
+/**********************************************************************/
+
+void ATDPlayerControllerBase::HandleTogglePause()
+{
+	if (!IsLocalController() || IsGameEnded())
+	{
+		return;
+	}
+
+	// 即将暂停时本地先收掉 Ghost 和选中：客户端世界要等服务器复制过来才停，这段空档 PlayerTick 还在跑
+	if (!GeWorld::IsPaused(this))
+	{
+		CancelTowerPlacement();
+		SetSelectedTower(nullptr);
+	}
+
+	// 只发请求：暂停由服务器写 WorldSettings 的 PauserPlayerState，自己这边等复制
+	ServerTogglePause();
+}
+
+void ATDPlayerControllerBase::HandleToggleGameSpeed()
+{
+	if (!IsLocalController() || IsGameEnded())
+	{
+		return;
+	}
+
+	ServerToggleGameSpeed();
+}
+
+void ATDPlayerControllerBase::ServerTogglePause_Implementation()
+{
+	if (ATDGameMode* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<ATDGameMode>() : nullptr)
+	{
+		GameMode->TogglePauseOnServer(this);
+	}
+}
+
+void ATDPlayerControllerBase::ServerToggleGameSpeed_Implementation()
+{
+	if (ATDGameMode* GameMode = GetWorld() ? GetWorld()->GetAuthGameMode<ATDGameMode>() : nullptr)
+	{
+		GameMode->ToggleGameSpeedOnServer();
+	}
+}
+
+void ATDPlayerControllerBase::ClientSetTimeControl_Implementation(bool bPaused, float Speed)
+{
+	// 只有本地玩家有 HUD；服务器上那些远程客户端的控制器这里是空的
+	if (GameWidget)
+	{
+		GameWidget->SetTimeControlState(bPaused, Speed);
+	}
+}
+
+/**********************************************************************/
+/*                        Base Damage Feedback                        */
+/**********************************************************************/
+
+void ATDPlayerControllerBase::HandleBaseDamaged(int32 Damage)
+{
+	if (!IsLocalController() || Damage <= 0)
+	{
+		return;
+	}
+
+	// 基地血没有 ASC：本机直接发 cue（ExecuteLocal 不经 ASC），镜头震屏由 TDGameplayCue_BaseHit 决定
+	if (ATDCameraPawn* CameraPawn = Cast<ATDCameraPawn>(GetPawn()))
+	{
+		GeGameplayCue::ExecuteLocal(CameraPawn, TDTags::TD_Cue_BaseHit,
+			GeGameplayCue::MakeParams(nullptr, CameraPawn->GetActorLocation(), static_cast<float>(Damage)));
+	}
+}
+
+/**********************************************************************/
 /*                           Placement Flow                           */
 /**********************************************************************/
 
@@ -283,6 +374,12 @@ bool ATDPlayerControllerBase::StartTowerPlacement(const FGameplayTag& CardTag)
 	if (IsGameEnded())
 	{
 		Debug::Print(TEXT("[Build] 本局已结束，不能再放塔"), TEXT("TD.Place.Result"), 3.f, FColor::Red);
+		return false;
+	}
+
+	if (GeWorld::IsPaused(this))
+	{
+		Debug::Print(TEXT("[Build] 已暂停，不能放塔"), TEXT("TD.Place.Result"), 3.f, FColor::Yellow);
 		return false;
 	}
 
@@ -366,8 +463,8 @@ void ATDPlayerControllerBase::ServerRequestPlaceTower_Implementation(FGameplayTa
 		return;
 	}
 
-	// 本局已结束：客户端的放置请求一律作废（结算面板出来那一下可能还有在途请求）
-	if (IsGameEnded())
+	// 本局已结束 / 暂停中：客户端的放置请求一律作废（结算面板 / 暂停生效那一下可能还有在途请求）
+	if (IsGameEnded() || GeWorld::IsPaused(this))
 	{
 		return;
 	}
@@ -482,6 +579,12 @@ ATDTowerBase* ATDPlayerControllerBase::FindTowerAtCursor()
 		return nullptr;
 	}
 
+	const ATDPlayerStateBase* LocalPlayerState = GetPlayerState<ATDPlayerStateBase>();
+	if (!LocalPlayerState)
+	{
+		return nullptr;
+	}
+
 	// 点塔按包围盒算，不按「光标下的地面格」：透视相机下点塔身/塔顶，射线打到地面的位置会偏到
 	// 后面的格子（越靠屏幕边缘偏得越多），按格位找就会点不中
 	const FVector RayEnd = RayOrigin + RayDir * 200000.f;
@@ -492,6 +595,12 @@ ATDTowerBase* ATDPlayerControllerBase::FindTowerAtCursor()
 	{
 		ATDTowerBase* Candidate = *It;
 		if (!IsValid(Candidate) || Candidate->IsGhost())
+		{
+			continue;
+		}
+
+		// 只选自己的塔：面板上的升级 / 出售只该作用于自己的塔
+		if (Candidate->GetOwnerPlayerState() != LocalPlayerState)
 		{
 			continue;
 		}
@@ -587,8 +696,8 @@ void ATDPlayerControllerBase::UpdatePlacement()
 
 void ATDPlayerControllerBase::HandleLeftClick()
 {
-	// 结算面板出来时世界点击不生效
-	if (IsGameEnded())
+	// 结算面板出来 / 暂停时世界点击不生效
+	if (IsGameEnded() || GeWorld::IsPaused(this))
 	{
 		return;
 	}
@@ -784,6 +893,11 @@ void ATDPlayerControllerBase::HandleDebugSpawnEnemy()
 
 void ATDPlayerControllerBase::ServerSpawnDebugEnemy_Implementation()
 {
+	if (GeWorld::IsPaused(this))
+	{
+		return;
+	}
+
 	// 生成只留一条路：出生点、身份 tag 的写入顺序、存活计数都归波次子系统，
 	// 这里再抄一遍迟早和它走偏（调试刷怪也一样要能清场判定）
 	if (UTDWaveSubsystem* Waves = GetWorld() ? GetWorld()->GetSubsystem<UTDWaveSubsystem>() : nullptr)
@@ -804,6 +918,11 @@ void ATDPlayerControllerBase::HandleDebugDamageBase()
 
 void ATDPlayerControllerBase::ServerDebugDamageBase_Implementation()
 {
+	if (GeWorld::IsPaused(this))
+	{
+		return;
+	}
+
 	if (ATDGameStateBase* TDGameState = GetWorld() ? GetWorld()->GetGameState<ATDGameStateBase>() : nullptr)
 	{
 		TDGameState->ServerApplyBaseDamage(DebugBaseDamageAmount);
@@ -818,6 +937,11 @@ void ATDPlayerControllerBase::HandleDebugStartWave()
 
 void ATDPlayerControllerBase::ServerRequestStartWave_Implementation()
 {
+	if (GeWorld::IsPaused(this))
+	{
+		return;
+	}
+
 	if (UTDWaveSubsystem* Waves = GetWorld() ? GetWorld()->GetSubsystem<UTDWaveSubsystem>() : nullptr)
 	{
 		Waves->StartNextWave();

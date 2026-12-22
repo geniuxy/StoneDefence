@@ -110,7 +110,7 @@
 | 12.19 | 六 | 3h | ①敌人 AI 状态机：Move → 到点 → 攻击基地/自爆 ②~~飞行敌人走直线不跟样条~~（12.13 已提前做完：`ATDEnemyFlying`）③受击反馈：闪红/硬直 | 两种移动模式都正确，状态切换上屏可见 | [✓] 12-20（僵直改成 `UGE_Stagger` / 闪红挂 `UGE_DamageStagger.GameplayCues`，已收尾） |
 | 12.20 | 日 | 3h | ①配置收口：塔等级/敌人/波次/卡牌全走表，缺行报错 ②一张总表看全部数值 ③提前开波奖励 | 只改表就能重配一版数值 | [✓] 12-20（全局数值收进 `UTDGameSettings`、F1 调试总表面板、随时提前开波给金币） |
 | 12.21 | 一 | 2h | ①10 波难度曲线 + 基地血/金币产出平衡 ②结算面板 + 重开 | 10 波能跑完，能赢也能输，重开不残留 | [✓] 12-21（结算面板 + 重开完成；10 波难度 / 平衡按现表） |
-| 12.22 | 二 | 2h | ①暂停 / 2 倍速 ②基地受击反馈 + 失败流程 | 失败后能完整重来一局 | [ ] ______________ |
+| 12.22 | 二 | 2h | ①暂停 / 2 倍速 ②基地受击反馈 + 失败流程 | 失败后能完整重来一局 | [✓] 12-22（F9 暂停 / F2 倍速联网化 + 速度常驻 HUD；基地受击闪红 + 震屏；失败重开沿用 12.21） |
 
 ### P4 表现打磨（12.23 – 12.25，6h）
 
@@ -271,6 +271,13 @@
     写 `UCLASS(meta = (EntryClass = "/Script/GeniuxyTD.TDWidgetCardEntry"))`（放在列表类 `UTDWidgetCardList` 上，
     走「遍历控件类及其父类的 UCLASS 元数据」那条回退）才会在设计器里生效（已是现在的写法；UCLASS 元数据改动
     Live Coding 不刷新，要重启编辑器才看得到选择器过滤）。
+
+17. **联机别顺别人的 `Owner` 控制器拿 `PlayerState`**：`PlayerState` 在所有端都存在（`APlayerState` 是
+    `bAlwaysRelevant`，`GameState->PlayerArray` 里也有全部玩家）；但 `AController` 构造函数设了
+    `bOnlyRelevantToOwner = true`，**别人的 `PlayerController` 不会复制到你的客户端，你本机只有自己的
+    `PlayerController`**。所以「塔的 Owner = 造它的控制器 → `GetOwnerPlayerState()`」这条链只在本人端和服务器上通，
+    别人客户端上 `GetOwner()` 解析成空，升级按钮就会提示「这座塔没有归属玩家」。
+    要跨端认归属就把 `PlayerState` 指针存成复制属性（`ATDTowerBase::OwnerPlayerState`），别存控制器。
 
 ### 12.08 进度（12.07 提前做掉大半）
 
@@ -1079,6 +1086,90 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 **明天第一条（12.22）**
 - ① 暂停 / 2 倍速
 - ② 基地受击反馈 + 失败流程：失败后能完整重来一局
+
+### 12.22 修：联机点别人的塔提示「没有归属玩家」+ 只允许选中自己的塔
+
+- 原因：`AController` 构造函数 `bOnlyRelevantToOwner = true`，别人的 PlayerController 不复制到本端；
+  塔的 `Owner` 是造它的控制器，所以在别人客户端上 `GetOwner()` 取到空 → `GetOwnerPlayerState()` 返回空 →
+  升级按钮提示「这座塔没有归属玩家」。PlayerState 本身是 `bAlwaysRelevant`（各端都有、`GameState->PlayerArray` 里也在），
+  只是不能顺别人的控制器链去拿。
+- 修：`ATDTowerBase` 加复制的 `OwnerPlayerState`（服务器 `BeginPlay` 从 Owner 控制器写一次），
+  `GetOwnerPlayerState()` 优先返回它，服务器上字段还没填时仍顺 Owner 链兜底。
+- 选中：`FindTowerAtCursor` 只返回归属 = 本地 PlayerState 的塔，别人的塔点不中、也不换悬停光标。
+
+### 12.22 收工
+
+**① 暂停 / 2 倍速（联网）**
+- 权威：暂停走引擎的 `AWorldSettings::PauserPlayerState`（服务器 `Requester->SetPause(true/false)`，属性自带复制，客户端世界跟着停）；
+  倍速写 `AWorldSettings::TimeDilation`（同样是复制属性）并 `ForceNetUpdate`。
+  `ATDGameMode::TogglePauseOnServer` / `ToggleGameSpeedOnServer` 收口，客户端只发请求，自己不改时间。
+- 输入：`ATDPlayerControllerBase` 绑 `F9` 暂停 / `F2` 倍速，两条都 `.bExecuteWhenPaused = true`（暂停时也要能按）→ Server RPC
+  `ServerTogglePause` / `ServerToggleGameSpeed` → GameMode。其余按键暂停时自动失效（默认 `bExecuteWhenPaused = false`）。
+- 状态只在 WorldSettings 上，不另存镜像：暂停 = `GetPauserPlayerState() != nullptr`，倍速 = `TimeDilation`（同一 Actor 同一通道
+  原子复制）。HUD / 控制器的暂停拦截 / 塔的升级出售拦截都直接读这两个引擎值，客户端世界停住和 HUD 显示同一帧生效。
+- 倍速值：`UTDGameSettings::FastGameSpeedMultiplier`（默认 2，Project Settings → Game → TD Game → Simulation），F1 总表也加了「倍速」。
+- 暂停期间拦口子：控制器 `StartTowerPlacement`、`ServerRequestPlaceTower`、`ServerSpawnDebugEnemy`、`ServerDebugDamageBase`、
+  `ServerRequestStartWave`，塔的 `RequestUpgrade` / `RequestSell` 与两个 Server RPC（UMG 按钮暂停时还能点，两端都要拦）；
+  按 F9 即将暂停时控制器本地先收掉 Ghost 和选中（客户端要等复制过来才停，这段空档 PlayerTick 还在跑）。
+- 结束 / 重开：`ATDGameMode::ResetTimeControlOnServer()`（`ClearPause` + 倍速回 1x + `ForceNetUpdate`），
+  `EndGame` 和 `RestartMatch` 都调；结束后 F9 / F2 无效。
+- HUD 常驻显示：`UTDWidgetGameMain` 的 `SpeedText`（`BindWidget`，WBP `BP_Widget_GameMain` 里已有同名 `UCommonTextBlock`）；
+  暂停 / 倍速变化走事件：`ATDGameMode` 三个改时间控制的地方统一调 `NotifyTimeControlChangedOnServer()` →
+  给每个控制器发 `ClientSetTimeControl(bPaused, speed)`（Host 本机 RPC 自动本地执行）→ 控制器调 HUD
+  `SetTimeControlState(bPaused, speed)` 重刷文字（已暂停黄 / 2x 青 / 1x 白）；初始值在 HUD `NativeConstruct` 读一次引擎状态兜底。
+  早期为不依赖 WBP 资产写的运行期补建 `EnsureSpeedText()` 已删。
+
+**② 基地受击反馈 + 失败流程**
+- `ATDGameStateBase` 加 `OnBaseDamaged(Damage)`：服务器 `SetBaseHealth` 和客户端 `OnRep_BaseHealth` 都拿上一次血量算掉血，
+  回满血（重开）不触发。
+- HUD：基地血文本闪红 + 水平抖动 + 末尾显示 `-X`，0.25s 后还原成 WBP 原色 / 原偏移并刷新文字。
+- 相机：`ATDCameraPawn::AddShake(Strength)` 按伤害给幅度（8 + 伤害×4，夹到 50cm），Tick 里衰减、写到相机相对偏移上；
+  基地受击走 GameplayCue：`TDTags::TD_Cue_BaseHit`（`GameplayCue.TD.BaseHit`）+ 原生 Notify `UTDGameplayCue_BaseHit`
+  （模块 `StartupModule` 里 `RegisterNativeNotify`），控制器本地 `HandleBaseDamaged` 用
+  `GeGameplayCue::ExecuteLocal(相机 Pawn, ..., MakeParams(..., Damage))` 直接发（基地血没有 ASC 也能用，ExecuteLocal 不经 ASC），
+  幅度参数放 Notify 里，各端各播各的，不复制；`AddShake` 保留成公共接口给别处复用。
+- 失败流程：判负（基地血归零 → `EndGame(Defeat)`）→ 停波次 → 结算面板 → 再来一局沿用 12.21；失败 / 胜利那一刻
+  `ResetTimeControlOnServer` 把 2x / 暂停都复位，保证结算在 1x 且可重开。
+
+**12.22 修：暂停中切倍速 HUD 不刷新 + 客户端「先暂停再位移」**
+- 原因：暂停 / 倍速最早做成 `ATDGameStateBase` 的复制镜像，而世界停不停是 `WorldSettings::PauserPlayerState` —— 两条通道到达时机
+  不同步（客户端先看到 HUD 文字变了、世界还没停，插值继续把怪往前追一段再停）。另外暂停后 `UWorld::TimeSeconds` 不再推进，
+  而 `UNetDriver::ServerReplicateActors_BuildConsiderList` 用 `World->TimeSeconds <= NextUpdateTime` 过滤待复制 Actor，
+  没 `ForceNetUpdate` 的 GameState 暂停期间根本不会重发（日志实锤：暂停里按 F2 服务器切了 2x/1x，客户端文字停在旧值，继续后才跳到 1x）。
+- 修：删掉 GameState 上的 `bSimulationPaused` / `GameSpeedMultiplier` / `OnTimeControlChanged` 镜像；暂停、倍速直接读
+  `WorldSettings`（每次改完 `ForceNetUpdate` 绕过暂停期过滤，同一 Actor 同一通道原子复制）。HUD 文字改由服务器
+  `ClientSetTimeControl(bPaused, speed)` 推送刷新（不再每帧比对）；控制器 / 塔的暂停判断同样读引擎状态。
+  客户端从不调 `SetPause`（引擎在 `NM_Client` 下也是空操作），停不停完全由服务端复制的 `PauserPlayerState` 决定。
+
+**12.22 再修：暂停生效那一帧还会多走一帧**
+- 引擎 `UWorld::Tick` 的顺序是「先锁存 `bIsPaused = IsPaused()`，再 `TickDispatch` 收包」：客户端收到
+  `PauserPlayerState` 的这一帧 `bIsPaused` 还是旧值，敌人 / 塔 / 子弹的 Tick 会多跑一帧（2x 速度下肉眼就是
+  「已暂停了怪还往前挪一下」）；服务器处理暂停 RPC 的那一帧同理。
+- 修：统一收口到 Common 的 `AGeActorBase::TickActor` / `AGeCharacterBase::TickActor` / `AGePlayerStateBase::TickActor`
+  （`TickType != LEVELTICK_PauseTick` 且 `World->IsPaused()` 时直接 return，塔 / 子弹 / 敌人 / 飞行敌人 / PlayerState 全覆盖）；
+  组件 Tick 不经过 Actor 的 `TickActor`，所以只剩 `UTDPathFollowComponent::TickComponent` 保留那一句补拦。
+  暂停状态仍只有服务器能写（复制 `PauserPlayerState`），客户端只是读；剩下的只有 RPC 往返的 1~2 帧延迟。
+- 小工具上提：原 `TDTowerBase.cpp` 匿名命名空间的 `ApplyToMesh` / `IsGamePaused` 收进 Common：
+  `Utils/GeMeshHelper.h`（`GeMesh::ApplyMaterialToAllSlots`）和 `Utils/GeWorldHelper.h`（`GeWorld::IsPaused`，
+  读 `UWorld::IsPaused()`）；塔、控制器、HUD 速度文字、路径组件、三个 TickActor 基类都改成用它（控制器原来那个
+  `IsGamePaused()` 包装已删，调用点直接写 `GeWorld::IsPaused(this)`）。
+
+**待做（用户侧）**
+- 重启编辑器并正常编译一次（新增原生多播委托 `OnBaseDamaged` + 新的 Server RPC，Live Coding 补丁落不了盘）
+- Content：`BP_Widget_GameMain` 里加了 `SpeedText` 控件（用户侧已建），记得 P4 提交
+- 源码改动已暂存未提交
+
+**怎么验**
+- F9 暂停：敌人 / 波次倒计时 / 被动收入 / 卡牌冷却全停，HUD 显示「已暂停（1x）」；再按 F9 恢复。
+- 暂停中按 F2：HUD 立刻在「已暂停（1x）」/「已暂停（2x）」之间切；恢复后按这个倍速跑。
+- F2 切 2x：HUD 显示「速度 2x」，敌人 / 子弹 / 倒计时 / 冷却一起变快；再按回 1x。
+- 按 5 扣基地血：基地血文本闪红 + `-5` + 镜头轻震；扣到 0 → 失败面板 → 再来一局 → 基地满血、金币 / 卡牌 / 波次 / 场上清零，
+  速度回 1x 且未暂停。
+- 联机（Play As Client / Listen Server）：任一端按 F9 / F2，两端世界一起暂停 / 变快；暂停时客户端按 F9 / F2 也能生效。
+
+**明天第一条（12.23）**
+- ① 美术替换：塔模型 3 个、地面材质
+- ② 卡牌图标进 HUD
 
 ## 九、以后再做（demo 收尾后）
 

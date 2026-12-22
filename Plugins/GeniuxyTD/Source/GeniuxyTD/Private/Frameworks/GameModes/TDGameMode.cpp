@@ -185,6 +185,8 @@ void ATDGameMode::TogglePauseOnServer(APlayerController* Requester)
 
 	Debug::Print(bNewPaused ? TEXT("[Game] 已暂停") : TEXT("[Game] 继续"),
 		TEXT("TD.TimeControl"), 3.f, bNewPaused ? FColor::Yellow : FColor::Cyan);
+
+	NotifyTimeControlChangedOnServer();
 }
 
 void ATDGameMode::ToggleGameSpeedOnServer()
@@ -205,6 +207,8 @@ void ATDGameMode::ToggleGameSpeedOnServer()
 
 	Debug::Print(FString::Printf(TEXT("[Game] 速度 %.1fx"), NewSpeed),
 		TEXT("TD.TimeControl"), 3.f, NewSpeed > 1.f ? FColor::Cyan : FColor::White);
+
+	NotifyTimeControlChangedOnServer();
 }
 
 void ATDGameMode::ApplyGameSpeedOnServer(float Speed)
@@ -234,4 +238,27 @@ void ATDGameMode::ResetTimeControlOnServer()
 	// ClearPause 摘掉 Pausers 并清空 PauserPlayerState（客户端跟着解暂停）；倍速回 1x 并催复制
 	ClearPause();
 	ApplyGameSpeedOnServer(1.f);
+
+	NotifyTimeControlChangedOnServer();
+}
+
+void ATDGameMode::NotifyTimeControlChangedOnServer()
+{
+	UWorld* World = GetWorld();
+	AWorldSettings* WorldSettings = World ? World->GetWorldSettings() : nullptr;
+	if (!WorldSettings)
+	{
+		return;
+	}
+
+	// 暂停 / 倍速的真值在 WorldSettings 上，服务器是唯一写入口：改完顺手把新值推给每个控制器刷 HUD
+	const bool bPaused = WorldSettings->GetPauserPlayerState() != nullptr;
+	const float Speed = WorldSettings->TimeDilation;
+	for (FConstPlayerControllerIterator It = World->GetPlayerControllerIterator(); It; ++It)
+	{
+		if (ATDPlayerControllerBase* Controller = Cast<ATDPlayerControllerBase>(It->Get()))
+		{
+			Controller->ClientSetTimeControl(bPaused, Speed);
+		}
+	}
 }
