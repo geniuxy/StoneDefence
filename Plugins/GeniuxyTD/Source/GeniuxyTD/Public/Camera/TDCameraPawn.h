@@ -26,6 +26,22 @@ public:
 
 	FORCEINLINE UCameraComponent* GetCamera() const { return Camera; }
 
+	/**********************************************************************/
+	/*                            Camera Shake                            */
+	/**********************************************************************/
+public:
+	/** 基地受击等外部事件加一次震屏：Strength 单位 cm，按 ShakeDuration 衰减 */
+	void AddShake(float Strength);
+
+private:
+	/** Tick 里推进衰减，把偏移写到相机相对位置上；没震时不动它 */
+	void UpdateShake(float DeltaSeconds);
+
+	/** 震屏幅度（cm）与剩余时间 */
+	float ShakeAmplitude = 0.f;
+	float ShakeTimeLeft = 0.f;
+	float ShakeDuration = 0.25f;
+
 protected:
 	void OnZoom(float Value);
 

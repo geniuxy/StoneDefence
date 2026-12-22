@@ -39,6 +39,8 @@ void ATDCameraPawn::Tick(float DeltaSeconds)
 {
 	Super::Tick(DeltaSeconds);
 
+	UpdateShake(DeltaSeconds);
+
 	FVector2D PanInput;
 	if (!GetPanInput(PanInput))
 	{
@@ -52,6 +54,47 @@ void ATDCameraPawn::Tick(float DeltaSeconds)
 	const FVector Right = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::Y);
 
 	AddActorWorldOffset((Forward * PanInput.Y + Right * PanInput.X) * PanSpeed * SpeedScale * DeltaSeconds, false);
+}
+
+/**********************************************************************/
+/*                            Camera Shake                            */
+/**********************************************************************/
+
+void ATDCameraPawn::AddShake(float Strength)
+{
+	if (Strength <= 0.f)
+	{
+		return;
+	}
+
+	// 连续受击时取更强的那个，别叠成一团
+	ShakeAmplitude = FMath::Max(ShakeAmplitude, Strength);
+	ShakeTimeLeft = ShakeDuration;
+}
+
+void ATDCameraPawn::UpdateShake(float DeltaSeconds)
+{
+	if (ShakeTimeLeft <= 0.f)
+	{
+		return;
+	}
+
+	ShakeTimeLeft = FMath::Max(0.f, ShakeTimeLeft - DeltaSeconds);
+	if (ShakeTimeLeft <= 0.f)
+	{
+		ShakeAmplitude = 0.f;
+		Camera->SetRelativeLocation(FVector::ZeroVector);
+		return;
+	}
+
+	// 线性衰减 + 两个频率错开的正弦，看起来是抖动而不是滑块
+	const float Alpha = ShakeTimeLeft / ShakeDuration;
+	const float Phase = ShakeTimeLeft * 80.f;
+	const FVector Offset(
+		0.f,
+		FMath::Sin(Phase) * ShakeAmplitude * Alpha,
+		FMath::Cos(Phase * 1.3f) * ShakeAmplitude * Alpha * 0.6f);
+	Camera->SetRelativeLocation(Offset);
 }
 
 void ATDCameraPawn::OnZoom(float Value)

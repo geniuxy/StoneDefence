@@ -2,8 +2,10 @@
 
 #include "GeniuxyTD.h"
 
+#include "Cues/TDGameplayCue_BaseHit.h"
 #include "Cues/TDGameplayCue_EnemyHit.h"
 #include "Tags/CueTags.h"
+#include "Tags/TDTags.h"
 #include "Types/TDCardDef.h"
 #include "Types/TDEnemyDef.h"
 #include "Types/TDTowerDef.h"
@@ -49,6 +51,9 @@ void FGeniuxyTDModule::StartupModule()
 	// 敌人受击闪红：原生 Notify 不在 GameplayCueNotifyPaths 里，得登记进 runtime cue set；
 	// cue tag 用 Common 的 Ge_Cue_HitFlash（UGE_Damage 的 GameplayCues 里挂了它）
 	GeGameplayCue::RegisterNativeNotify(CueTags::Ge_Cue_HitFlash, UTDGameplayCue_EnemyHit::StaticClass());
+
+	// 基地受击的本地镜头震屏：基地血没有 ASC，控制器用 ExecuteLocal 直接发到本地相机
+	GeGameplayCue::RegisterNativeNotify(TDTags::TD_Cue_BaseHit, UTDGameplayCue_BaseHit::StaticClass());
 }
 
 void FGeniuxyTDModule::ShutdownModule()
