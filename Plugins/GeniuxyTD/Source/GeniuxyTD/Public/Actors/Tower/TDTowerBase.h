@@ -27,7 +27,7 @@ struct FTDTowerUpgradeDef;
 DECLARE_MULTICAST_DELEGATE(FOnTDTowerChanged);
 
 /**
- * 塔的公共根：塔身与武器装配、格子落位、索敌、转头、调试射程圈。
+ * 塔的公共根：塔身与武器装配、格子落位、索敌、转头、选中射程圈。
  * 会射投射物的塔从 `ATDProjectileTower` 派生（它多一个出膛点）；不打飞行物的塔（地刺 / 光环 / 瞬时射线 / 近战）直接挂这一层。
  *
  * 装配与打法（外观 / 开火事件 / 能力 / 索敌策略 / 炮口插槽）不写在类里：塔只认一个 `ActorTag`（基类上的身份 tag），
@@ -233,12 +233,10 @@ private:
 	void UpdateRangeIndicator() const;
 
 	/** 射程属性变了（GE / 升级 / 客户端复制）：选中时就地刷新射程圈 */
-	void HandleAttackRangeChanged(const FOnAttributeChangeData& Data);
+	void HandleAttackRangeChanged(const FOnAttributeChangeData&);
 
 	/** 塔不需要 AnimBP，单节点循环播一条 Idle 就不会 T-Pose */
 	void StartIdleAnimation();
-
-	void DrawDebugRange() const;
 
 	/**********************************************************************/
 	/*                              GAS Setup                             */
@@ -289,12 +287,9 @@ protected:
 	UPROPERTY(EditInstanceOnly, Category = "TD|Tower")
 	TObjectPtr<ATDGridVolume> Grid;
 
-	/** 占的格子；NoneValue 表示还没落位，不吸附也不画射程 */
+	/** 占的格子；NoneValue 表示还没落位，不吸附也不算射程 */
 	UPROPERTY(Replicated, EditAnywhere, Category = "TD|Tower")
 	FIntPoint PlacementCell = FIntPoint::NoneValue;
-
-	UPROPERTY(EditAnywhere, Category = "TD|Debug")
-	bool bDrawDebugRange = false;
 
 	/**********************************************************************/
 	/*                           Runtime State                            */

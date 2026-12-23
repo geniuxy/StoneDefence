@@ -15,7 +15,6 @@
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
 #include "Types/GeAbilityDef.h"
-#include "DrawDebugHelpers.h"
 #include "Engine/DataTable.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
@@ -166,13 +165,6 @@ void ATDTowerBase::Tick(float DeltaSeconds)
 		SnapToCell(PlacementCell);
 	}
 
-#if ENABLE_DRAW_DEBUG
-	if (bDrawDebugRange && PlacementCell != FIntPoint::NoneValue)
-	{
-		DrawDebugRange();
-	}
-#endif
-
 	// Ghost 只跟光标走，不索敌也不转头
 	if (bGhost)
 	{
@@ -215,11 +207,6 @@ void ATDTowerBase::SnapToCell(const FIntPoint& InCell)
 	if (ATDGridVolume* FoundGrid = ResolveGrid())
 	{
 		SetActorLocation(FoundGrid->GetCellBuildLocation(InCell));
-	}
-
-	if (RangeIndicator && RangeIndicator->IsVisible())
-	{
-		UpdateRangeIndicator();
 	}
 }
 
@@ -837,12 +824,6 @@ void ATDTowerBase::HandleActorTagChanged()
 		ApplyTowerDefLook(*TowerDef);
 	}
 
-	// 升级后属性可能比 tag 晚到（客户端）：这里先刷一次，属性到齐再走属性委托
-	if (RangeIndicator && RangeIndicator->IsVisible())
-	{
-		UpdateRangeIndicator();
-	}
-
 	OnTowerChanged.Broadcast();
 }
 
@@ -984,7 +965,7 @@ void ATDTowerBase::UpdateRangeIndicator() const
 	RangeIndicator->SetRelativeScale3D(FVector(Range / 50.f, Range / 50.f, 1.f));
 }
 
-void ATDTowerBase::HandleAttackRangeChanged(const FOnAttributeChangeData& Data)
+void ATDTowerBase::HandleAttackRangeChanged(const FOnAttributeChangeData&)
 {
 	if (RangeIndicator && RangeIndicator->IsVisible())
 	{
@@ -1000,18 +981,4 @@ void ATDTowerBase::StartIdleAnimation()
 	}
 
 	BodyMesh->PlayAnimation(IdleAnimation, true);
-}
-
-void ATDTowerBase::DrawDebugRange() const
-{
-	const UWorld* World = GetWorld();
-	if (!World)
-	{
-		return;
-	}
-
-	// 抬 5cm 免得和地面 z-fighting；Y/Z 轴给成 XY 平面，圈才躺在地上
-	const FVector Center = GetActorLocation() + FVector(0.f, 0.f, 5.f);
-	DrawDebugCircle(World, Center, GetAttackRange(), 64, FColor(0, 180, 255), false, 0.f, 0, 2.f,
-		FVector(1.f, 0.f, 0.f), FVector(0.f, 1.f, 0.f), false);
 }

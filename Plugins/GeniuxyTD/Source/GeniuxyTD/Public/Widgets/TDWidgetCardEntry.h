@@ -10,6 +10,7 @@ class UCommonLazyImage;
 class UCommonTextBlock;
 class UProgressBar;
 class UTDCardDeckComponent;
+class UTexture2D;
 
 /**********************************************************************/
 /*                          Card Entry Data                           */
@@ -30,6 +31,8 @@ public:
 	const FGameplayTag& GetCardTag() const { return CardTag; }
 
 	const FText& GetDisplayName() const { return DisplayName; }
+
+	const TSoftObjectPtr<UTexture2D>& GetIcon() const { return Icon; }
 
 	int32 GetCost() const { return Cost; }
 
@@ -53,6 +56,9 @@ private:
 
 	UPROPERTY()
 	FText DisplayName;
+
+	UPROPERTY()
+	TSoftObjectPtr<UTexture2D> Icon;
 
 	UPROPERTY()
 	int32 Cost = 0;
@@ -109,7 +115,7 @@ private:
 	/** 按快照全量刷一次：名字 / 造价 / 图标 / 可用状态 / 置灰原因 */
 	void RefreshDisplay();
 
-	/** 按卡表的 Icon 刷图标；没填图就收起控件 */
+	/** 按快照里的 Icon 刷图标；没填图就收起控件 */
 	void RefreshIcon();
 
 	/** 冷却中逐帧更新遮罩和倒计时；没在冷却时显示不可用原因 */

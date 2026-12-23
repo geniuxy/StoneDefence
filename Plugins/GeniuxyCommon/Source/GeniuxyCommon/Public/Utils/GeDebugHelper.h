@@ -32,11 +32,7 @@ namespace Debug
 	/** 当前是否输出调试信息：开关打开且是编辑器 / PIE（打包版恒 false） */
 	inline bool IsEnabled()
 	{
-		if (!GetDefault<UGeGameSettings>()->bEnableDebugPrint)
-		{
-			return false;
-		}
-		return WITH_EDITOR;
+		return WITH_EDITOR && GetDefault<UGeGameSettings>()->bEnableDebugPrint;
 	}
 
 	/**********************************************************************/

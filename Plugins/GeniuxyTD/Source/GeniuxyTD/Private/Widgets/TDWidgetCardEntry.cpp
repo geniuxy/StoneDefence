@@ -19,6 +19,7 @@ void UTDCardEntryData::RefreshFromDeck(UTDCardDeckComponent* InDeck, int32 InHan
 	{
 		CardTag = FGameplayTag();
 		DisplayName = FText::GetEmpty();
+		Icon.Reset();
 		Cost = 0;
 		CooldownTotal = 0.f;
 		bUsable = false;
@@ -32,6 +33,7 @@ void UTDCardEntryData::RefreshFromDeck(UTDCardDeckComponent* InDeck, int32 InHan
 
 	const FTDCardDef* CardDef = TDCardDefs::Find(CardTag);
 	DisplayName = (CardDef && !CardDef->DisplayName.IsEmpty()) ? CardDef->DisplayName : FText::FromString(CardTag.ToString());
+	Icon = CardDef ? CardDef->Icon : TSoftObjectPtr<UTexture2D>();
 	CooldownTotal = CardDef ? FMath::Max(0.f, CardDef->CooldownSeconds) : 0.f;
 
 	bUsable = InDeck->CanUseCard(InHandIndex, &UnusableReason);
@@ -120,16 +122,12 @@ void UTDWidgetCardEntry::RefreshDisplay()
 
 void UTDWidgetCardEntry::RefreshIcon()
 {
-	if (!CardIconImage)
+	if (!CardData || !CardIconImage)
 	{
 		return;
 	}
 
-	UTexture2D* IconTexture = nullptr;
-	if (const FTDCardDef* CardDef = TDCardDefs::Find(CardData->GetCardTag()))
-	{
-		IconTexture = CardDef->Icon.LoadSynchronous();
-	}
+	UTexture2D* IconTexture = CardData->GetIcon().LoadSynchronous();
 
 	// 卡表没填 Icon 就收起控件，别留一块空白把名字挤下去
 	CardIconImage->SetVisibility(IconTexture ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);

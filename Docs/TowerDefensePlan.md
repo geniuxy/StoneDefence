@@ -38,8 +38,8 @@
 
 | 时机 | 找什么 | 去哪 |
 | --- | --- | --- |
-| ~~12.07（40min）~~ ✅ | ~~3 个塔模型、地面/场景模块、6 张卡牌图标~~ 已完成，见下 | — |
-| 12.23（2h） | 场景拼图、UI 排版（塔模型已有，不用再找） | Kenney / 商城免费区，颜色统一到一套调色板 |
+| ~~12.07（40min）~~ ✅ | ~~3 个塔模型、地面/场景模块、6 张卡牌图标~~ 已完成，见下（6 张卡牌图标实际没入库，12.23 用 FlexibleCombatSystem 技能图标顶上） | — |
+| ~~12.23（2h）~~ ✅ | 场景拼图、UI 排版（塔模型已有，不用再找）→ 地面/路/台子材质、卡牌图标已做；场景拼图留给 12.26 | — |
 | 12.25（30min） | 5 个音效：放置、攻击、命中、死亡、开波 | freesound / Sonniss |
 
 **已完成（12.07）：塔与怪都从 `E:\UE\UE_project\AssetManager` 拷进 `Content/`**
@@ -116,7 +116,7 @@
 
 | 日期 | 周 | 时长 | 任务（做完什么） | 完成标准 | 完成（打勾/写日期） |
 | --- | --- | --- | --- | --- | --- |
-| 12.23 | 三 | 2h | ①⚑ 美术替换：塔模型 3 个、地面材质 ②卡牌图标进 HUD | 截图发出去不像灰盒 | [✓] 12-23（塔模型表里已有；新建 `M_TD_Ground`/`M_TD_Road`/`M_TD_Platform` 铺到 Floor·27 路砖·台子；卡牌图标 `BindWidget` `CommonLazyImage` 接入；选中塔显示材质射程圈 `M_TD_RangeRing`，待 PIE 实测） |
+| 12.23 | 三 | 2h | ①⚑ 美术替换：塔模型 3 个、地面材质 ②卡牌图标进 HUD | 截图发出去不像灰盒 | [✓] 12-23（塔模型表里已有；新建 `M_TD_Ground`/`M_TD_Road`/`M_TD_Platform` 铺到 Floor·27 路砖·11 台子；卡牌图标 `BindWidget` `CommonLazyImage` 接入；另加选中塔材质射程圈 `M_TD_RangeRing`、`GeGameSettings` 调试开关；PIE 实测项见 12.23 进度） |
 | 12.24 | 四 | 2h | ①敌人动画蓝图：走/跑/受击/死亡（复用现有动画包）②特效：炮口、命中、死亡、溅射 | 三种敌人不滑步、不 T-Pose | [ ] ______________ |
 | 12.25 | 五 | 2h | ①⚑ 音效 30min + 接入 ②手感：命中停顿、轻微震屏、伤害飘字 | 关声音和开声音玩差别明显 | [ ] ______________ |
 
@@ -191,7 +191,7 @@
 | `ATDGameMode` / `ATDPlayerControllerBase` / `ATDPlayerStateBase` | TD 关卡三件套；控制器在 `BeginPlay` 设 `GameAndUI`（鼠标常驻，HUD 可点，键盘仍进游戏） |
 | `ATDPathSpline` | 格子摆法 `WaypointCells`（起点→弯→终点）+ 拐角倒角；`GetLocationAtDistance/GetRotationAtDistance/GetPathLength`；`FindFirstInWorld()` 静态入口（推进组件 / 调试假人 / 调试刷怪共用，别再各自写遍历）；PIE 蓝线 + 每 500cm 距离坐标点；路面自动标不可建 |
 | `ATDBuildPlatform` | 单格高台，`Grid` + `Cell` + `Height` + `WidthRatio`，自动吸附格子；2×2 跨格已回退（用户明确不要） |
-| `ATDTowerBase` / `ATDMageTower` | 塔分两层（`Actors/Tower/`）：父类管 `Root` + `BodyMesh` + `WeaponMesh` + `IdleAnimation`、格子落位、`FindTarget()`（按 `TD.Enemy` Tag 取最近）、整塔 yaw 转头、调试射程圈；子类只把武器挂到 `WeaponSocket`、`BodyMesh` 转 `-90`（坑 #6）。**只存数据不发射**，开火留给 12.11 |
+| `ATDTowerBase` / `ATDMageTower` | 塔分两层（`Actors/Tower/`）：父类管 `Root` + `BodyMesh` + `WeaponMesh` + `IdleAnimation`、格子落位、`FindTarget()`（按 `TD.Enemy` Tag 取最近）、整塔 yaw 转头、选中射程圈；子类只把武器挂到 `WeaponSocket`、`BodyMesh` 转 `-90`（坑 #6）。**只存数据不发射**，开火留给 12.11 |
 | `ATDPathDebugWalker` | 调试靶子（`Actors/Debug/`）：60cm 方块沿样条匀速走，`bLoop` 用取余回起点（不清零，避免高速时往回跳）；自带一个只装 loose tag 的 ASC，`BeginPlay` 打 `TD.Enemy`；`Path` 留空自动找关卡第一条样条 |
 | `TDTags` / `TDTagHelper` | 塔防独有 Tag（根 `TD.*`，现在只有 `TD_Enemy`）+ 读 Tag 收口 `HasTag` / `AddLooseTag`，取 ASC 走 `UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent` |
 | `ATDPlayerStateBase` 的金币 | 一局内金币的权威所有者：`StartingGold` / `AddGold` / `TrySpendGold` / `CanAfford` + `OnGoldChanged` 委托（HUD 绑它，不轮询）。**普通 `int32`，不用 `GeAttributeSetBase::Gold`**；唯一写入口 `SetGold` 夹非负、变化了才广播。12.08 的「钱不够」直接读它 |
@@ -1170,7 +1170,7 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
   速度回 1x 且未暂停。
 - 联机（Play As Client / Listen Server）：任一端按 F9 / F2，两端世界一起暂停 / 变快；暂停时客户端按 F9 / F2 也能生效。
 
-### 12.23 进度（地面材质 + 卡牌图标）
+### 12.23 进度（地面材质 + 卡牌图标 + 射程圈 + GeGameSettings）
 
 **地面 / 路 / 台子材质（只动 Content 资产，代码没动）**
 - 新建 3 个材质（`/Game/_Blueprints/Materials/Environment/`，12.23 晚用户按用途整理过目录：Build / Environment / Hit），
@@ -1201,12 +1201,12 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 - `ATDTowerBase`：构造函数里 `CreateDefaultSubobject<UStaticMeshComponent>(TEXT("RangeIndicator"))`，`UPROPERTY(VisibleAnywhere)`
   成员（同 `WeaponMesh` 的写法）；引擎 `Plane` + `M_TD_RangeRing` 用 `ConstructorHelpers::FObjectFinder` 硬引用（顺带保证 cook 打包带上），
   构造里默认隐藏。`SetRangeIndicatorVisible(bool)` 由控制器在 `SetSelectedTower` 里切，显示时按 `GetAttackRange()` 刷一次半径，
-  之后不轮询：属性变化走 ASC 的 `GetGameplayAttributeValueChangeDelegate(AttackRange)`、升级走 `HandleActorTagChanged`、
-  落格走 `SnapToCell`，都在可见时调 `UpdateRangeIndicator()`；铺在网格平面 +12cm（路面顶 10 之上）。
+  之后不轮询：只有属性变化（`GetGameplayAttributeValueChangeDelegate(AttackRange)`，升级 / GE / 客户端复制都会触发）
+  在可见时调 `UpdateRangeIndicator()`；铺在网格平面 +12cm（路面顶 10 之上）。
 - 圈是本地表现，不复制；选中只在本地控制器发生，服务器 / 客户端各显各的。
 - **坑**：`RangeIndicator` 的 bounds 会把 `GetComponentsBoundingBox(true)` 撑到整个射程 → 点塔会误选，改成
   `ATDTowerBase::GetSelectionBounds()` 并剔掉 `RangeIndicator`。
-- 原 `bDrawDebugRange` / `DrawDebugCircle` 调试开关保留（默认 false），与选中显示无关。
+- 旧的 `bDrawDebugRange` / `DrawDebugRange()` 调试圆圈已删（和材质圈重复，`DrawDebugHelpers.h` 一并去掉）。
 
 **通用设置 GeGameSettings（12.23 追加）**
 - 新建 `Plugins/GeniuxyCommon/.../Public/Settings/GeGameSettings.h`：`UGeGameSettings : UDeveloperSettings`
@@ -1218,9 +1218,17 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
   下游 include 它的模块都要拿到 DeveloperSettings 的 include path）。
 - `GeGameSettings` 是新 UCLASS，反射变更 → 要完整重编并重开编辑器。
 
+**12.23 怎么验（待 PIE 实测）**
+- 进 TDMap：地面是草地、路砖是泥地、台上是岩石（不再是灰格）。
+- HUD 三张卡格子显示图标（单体闪电 / 减速冰霜 / 溅射火球），冷却遮罩 / 置灰对图标同样生效。
+- 点自己的塔 → 地面出现青色圆环，半径 = 攻击范围；升级后圈跟着变大；点空处 / Esc / 右键 / 进放置模式 / 卖出 /
+  结算清空时消失；别人的塔点不中也不能选（`GetSelectionBounds` 剔掉了射程圈）。
+- 调试输出：Project Settings → Game → Ge Game 勾 `bEnableDebugPrint` 后 `Debug::Print` 才上屏 + 进日志
+  （默认关，打包版恒不输出）。
+
 **待做（用户侧）**
 - P4：新材质 `Environment/M_TD_Ground` / `Environment/M_TD_Road` / `Environment/M_TD_Platform` / `M_TD_RangeRing`、修改的 `DT_Card`、`Maps/TDMap`、`BP_Button_CardEntry`
-- 源码改动（`TDWidgetCardEntry.h/.cpp`、`TDTowerBase.h/.cpp`、`TDPlayerControllerBase.cpp`、`GeGameSettings.h`、`GeDebugHelper.h`、`GeniuxyCommon.Build.cs`、`DefaultGame.ini`、`AGENTS.md`、docs）已暂存未提交
+- 源码已提交（`66c0a2f` 点击塔显示范围 + 调试开关；`Config/DefaultGame.ini` 里 `bEnableDebugPrint` 的值按需改）
 
 **明天第一条（12.24）**
 - ① 敌人动画蓝图：走 / 跑 / 受击 / 死亡（复用 ParagonMinions 现有动画包）
