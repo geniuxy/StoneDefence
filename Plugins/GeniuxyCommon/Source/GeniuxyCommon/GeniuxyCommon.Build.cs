@@ -32,6 +32,9 @@ public class GeniuxyCommon : ModuleRules
 				"Engine",
 				"UMG",
 				"CommonUI",
+				// 公共头 Utils/GeDebugHelper.h 带了 Settings/GeGameSettings.h（Engine/DeveloperSettings.h），
+				// 下游模块 include 它就需要 DeveloperSettings 的 include path，所以放 public
+				"DeveloperSettings",
 				// 公共头 Actors/GeProjectileBase.h 里带着 FGameplayEffectSpecHandle，
 				// 引用它的模块必须有 GameplayAbilities 的 include path，所以放 public
 				"GameplayAbilities",
@@ -48,8 +51,6 @@ public class GeniuxyCommon : ModuleRules
 				"Slate",
 				"SlateCore",
 				"GameplayTags",
-				// UGeDataTableSettings 继承 UDeveloperSettings（Project Settings → Ge Data Tables）
-				"DeveloperSettings",
 				// ... add private dependencies that you statically link with here ...	
 			}
 		);

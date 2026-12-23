@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/Engine.h"
+#include "Settings/GeGameSettings.h"
 
 /**
  * 屏幕 + 日志一体的调试输出。
@@ -17,26 +18,26 @@
  *   Debug::Print(TEXT("[GA_Dodge] 激活"), TEXT("Dodge.Activate"), 4.f, FColor::Green);
  *   Debug::Print(TEXT("[GA_Dodge] 激活"), TEXT("Dodge.Activate"));   // 同一个 Key，原地刷新
  *
- * 打包版本：
- *   只在编辑器 / PIE 里输出（`WITH_EDITOR`）。打包出来的版本（Development / Shipping 都算）
- *   整段编译掉 —— 既不上屏也不写日志。想让调试包也保留输出，把 bEnableInPackagedBuild 改 true。
- *   注意：调用点的字符串拼接（FString::Printf）仍然会执行，重的那条自己用 #if WITH_EDITOR 包一下。
+ * 调试开关：
+ *   默认关闭（`UGeGameSettings::bEnableDebugPrint`，Project Settings → Game → Ge Game）。
+ *   勾上且是编辑器 / PIE（`WITH_EDITOR`）才输出；打包版一律不输出（运行时判断，不用重编）。
+ *   注意：调用点的字符串拼接（FString::Printf）仍会执行，重的那条先 `if (Debug::IsEnabled())` 或 `#if WITH_EDITOR` 包一下。
  */
 namespace Debug
 {
 	/**********************************************************************/
-	/*                             Compile Switch                         */
+	/*                           Enable Switch                            */
 	/**********************************************************************/
 
-	/** 打包版（非 Editor）是否也输出；默认 false = 打包后完全静默，true = 打包后也打印信息 */
-	inline constexpr bool bEnableInPackagedBuild = false;
-
-	/** 当前构建是否输出调试信息：编辑器里永远输出，打包版看上面的开关 */
-	inline constexpr bool IsEnabled()
+	/** 当前是否输出调试信息：开关打开且是编辑器 / PIE（打包版恒 false） */
+	inline bool IsEnabled()
 	{
-		return WITH_EDITOR || bEnableInPackagedBuild;
+		if (!GetDefault<UGeGameSettings>()->bEnableDebugPrint)
+		{
+			return false;
+		}
+		return WITH_EDITOR;
 	}
-	// (constexpr 的核心作用是将计算从运行时“提前”到编译时完成)
 
 	/**********************************************************************/
 	/*                          KeyName -> InKey                          */
@@ -90,7 +91,7 @@ namespace Debug
 		float Duration = 15.f,
 		int32 InKey = -1)
 	{
-		if constexpr (IsEnabled())
+		if (IsEnabled())
 		{
 			if (GEngine)
 			{
@@ -101,7 +102,7 @@ namespace Debug
 		}
 		else
 		{
-			// 打包版：整段编译掉，参数显式忽略，避免未使用参数告警
+			// 开关关着：参数显式忽略，避免未使用参数告警
 			(void)Msg;
 			(void)InKey;
 			(void)Duration;
@@ -115,7 +116,7 @@ namespace Debug
 		float Duration = 15.f,
 		const FColor& InColor = FColor::MakeRandomColor())
 	{
-		if constexpr (IsEnabled())
+		if (IsEnabled())
 		{
 			Print(Msg, InColor, Duration, ResolveKey(InKeyName));
 		}
@@ -130,7 +131,7 @@ namespace Debug
 
 	inline void PrintValue(const FString& Msg, const FString& InValue, const FString& InKeyStr = "")
 	{
-		if constexpr (IsEnabled())
+		if (IsEnabled())
 		{
 			if (InKeyStr.IsEmpty())
 			{
@@ -150,7 +151,7 @@ namespace Debug
 
 	inline void PrintValue(const FString& Msg, int32 InValue, const FString& InKeyStr = "")
 	{
-		if constexpr (IsEnabled())
+		if (IsEnabled())
 		{
 			if (InKeyStr.IsEmpty())
 			{

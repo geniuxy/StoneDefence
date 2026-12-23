@@ -20,6 +20,7 @@ class UMaterialInterface;
 class USceneComponent;
 class USkeletalMeshComponent;
 class UStaticMeshComponent;
+struct FOnAttributeChangeData;
 struct FTDTowerUpgradeDef;
 
 /** 塔的等级 / 数值变化（升级成功或客户端收到复制）：HUD 面板绑它刷新，不轮询 */
@@ -220,7 +221,20 @@ public:
 	/**********************************************************************/
 	/*                            Presentation                            */
 	/**********************************************************************/
+public:
+	/** 选中时本地显示射程圈（只在选它的那个客户端上显示，不复制） */
+	void SetRangeIndicatorVisible(bool bVisible);
+
+	/** 点击选塔用的包围盒：剔掉射程圈，不然选中框会大到整个射程 */
+	FBox GetSelectionBounds() const;
+
 private:
+	/** 按当前 AttackRange 更新圈的半径与高度 */
+	void UpdateRangeIndicator() const;
+
+	/** 射程属性变了（GE / 升级 / 客户端复制）：选中时就地刷新射程圈 */
+	void HandleAttackRangeChanged(const FOnAttributeChangeData& Data);
+
 	/** 塔不需要 AnimBP，单节点循环播一条 Idle 就不会 T-Pose */
 	void StartIdleAnimation();
 
@@ -255,6 +269,10 @@ protected:
 	/** 武器 / 炮管：默认焊在塔身上，法师塔会改挂到 body 的手部插槽 */
 	UPROPERTY(VisibleAnywhere, Category = "TD|Tower")
 	TObjectPtr<UStaticMeshComponent> WeaponMesh;
+
+	/** 射程圈：贴地的平面 + 圆形材质，选中塔时由控制器显隐（只在本机显示） */
+	UPROPERTY(VisibleAnywhere, Category = "TD|Tower")
+	TObjectPtr<UStaticMeshComponent> RangeIndicator;
 
 	/**
 	 * 只提供包围盒：塔身和武器都不开碰撞，而引擎的 `AbilitySystem.DebugAttribute` 这类 HUD 用

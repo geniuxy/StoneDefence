@@ -14,7 +14,7 @@ UTDGameplayCue_EnemyHit::UTDGameplayCue_EnemyHit()
 	Duration = 0.1f;
 
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> FlashMaterialFinder(
-		TEXT("/Game/_Blueprints/Materials/M_TDHitFlash.M_TDHitFlash"));
+		TEXT("/Game/_Blueprints/Materials/Hit/M_TDHitFlash.M_TDHitFlash"));
 	if (FlashMaterialFinder.Succeeded())
 	{
 		FlashMaterial = FlashMaterialFinder.Object;

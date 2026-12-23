@@ -1,8 +1,10 @@
 #include "Widgets/TDWidgetCardEntry.h"
 
 #include "Card/TDCardDeckComponent.h"
+#include "CommonLazyImage.h"
 #include "CommonTextBlock.h"
 #include "Components/ProgressBar.h"
+#include "Engine/Texture2D.h"
 #include "Types/TDCardDef.h"
 
 /**********************************************************************/
@@ -106,6 +108,7 @@ void UTDWidgetCardEntry::RefreshDisplay()
 
 	CardNameText->SetText(CardData->GetDisplayName());
 	CostText->SetText(FText::FromString(FString::Printf(TEXT("金币 %d"), CardData->GetCost())));
+	RefreshIcon();
 
 	// 与按钮交互无关的状态只在这儿改：置灰走 RenderOpacity，能不能点走 SetIsEnabled
 	const bool bUsable = CardData->IsUsable();
@@ -113,6 +116,27 @@ void UTDWidgetCardEntry::RefreshDisplay()
 	SetRenderOpacity(bUsable ? 1.f : 0.5f);
 
 	RefreshCooldown(CardData->GetCooldownRemaining());
+}
+
+void UTDWidgetCardEntry::RefreshIcon()
+{
+	if (!CardIconImage)
+	{
+		return;
+	}
+
+	UTexture2D* IconTexture = nullptr;
+	if (const FTDCardDef* CardDef = TDCardDefs::Find(CardData->GetCardTag()))
+	{
+		IconTexture = CardDef->Icon.LoadSynchronous();
+	}
+
+	// 卡表没填 Icon 就收起控件，别留一块空白把名字挤下去
+	CardIconImage->SetVisibility(IconTexture ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+	if (IconTexture)
+	{
+		CardIconImage->SetBrushFromTexture(IconTexture);
+	}
 }
 
 void UTDWidgetCardEntry::RefreshCooldown(float Remaining)
@@ -134,6 +158,6 @@ void UTDWidgetCardEntry::RefreshCooldown(float Remaining)
 	}
 
 	// 没在冷却：不可用就把 CanUseCard 给的原因摆出来（金币不够等），能用就留空
-	StatusText->SetText(CardData->IsUsable() ? FText::GetEmpty() : FText::FromString(CardData->GetUnusableReason()));
-	SetToolTipText(StatusText->GetText());
+	StatusText->SetText(FText::GetEmpty());
+	SetToolTipText(FText::FromString(CardData->GetUnusableReason()));
 }

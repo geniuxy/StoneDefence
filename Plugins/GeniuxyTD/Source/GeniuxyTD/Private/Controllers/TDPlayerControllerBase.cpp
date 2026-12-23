@@ -93,14 +93,14 @@ ATDPlayerControllerBase::ATDPlayerControllerBase()
 
 	// Ghost 的两个材质实例就在项目内容里；插件引用了项目资产，换项目要改这两行
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> ValidGhost(
-		TEXT("/Game/_Blueprints/Materials/MI_BuildGhost_Valid.MI_BuildGhost_Valid"));
+		TEXT("/Game/_Blueprints/Materials/Build/MI_BuildGhost_Valid.MI_BuildGhost_Valid"));
 	if (ValidGhost.Succeeded())
 	{
 		GhostMaterialValid = ValidGhost.Object;
 	}
 
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> InvalidGhost(
-		TEXT("/Game/_Blueprints/Materials/MI_BuildGhost_Invalid.MI_BuildGhost_Invalid"));
+		TEXT("/Game/_Blueprints/Materials/Build/MI_BuildGhost_Invalid.MI_BuildGhost_Invalid"));
 	if (InvalidGhost.Succeeded())
 	{
 		GhostMaterialInvalid = InvalidGhost.Object;
@@ -551,7 +551,18 @@ void ATDPlayerControllerBase::SetSelectedTower(ATDTowerBase* NewTower)
 		return;
 	}
 
+	if (ATDTowerBase* OldTower = SelectedTower.Get(); IsValid(OldTower))
+	{
+		OldTower->SetRangeIndicatorVisible(false);
+	}
+
 	SelectedTower = NewTower;
+
+	if (NewTower)
+	{
+		NewTower->SetRangeIndicatorVisible(true);
+	}
+
 	OnTowerSelectionChanged.Broadcast();
 }
 
@@ -596,8 +607,8 @@ ATDTowerBase* ATDPlayerControllerBase::FindTowerAtCursor()
 			continue;
 		}
 
-		// bNonColliding = true：塔身/武器都没开碰撞，包围盒得连网格一起算
-		const FBox Bounds = Candidate->GetComponentsBoundingBox(true);
+		// 塔身/武器都没开碰撞，包围盒要连网格一起算；射程圈那类动态组件由塔自己剔掉
+		const FBox Bounds = Candidate->GetSelectionBounds();
 		if (!Bounds.IsValid)
 		{
 			continue;

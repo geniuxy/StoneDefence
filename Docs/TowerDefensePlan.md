@@ -116,7 +116,7 @@
 
 | 日期 | 周 | 时长 | 任务（做完什么） | 完成标准 | 完成（打勾/写日期） |
 | --- | --- | --- | --- | --- | --- |
-| 12.23 | 三 | 2h | ①⚑ 美术替换：塔模型 3 个、地面材质 ②卡牌图标进 HUD | 截图发出去不像灰盒 | [ ] ______________ |
+| 12.23 | 三 | 2h | ①⚑ 美术替换：塔模型 3 个、地面材质 ②卡牌图标进 HUD | 截图发出去不像灰盒 | [✓] 12-23（塔模型表里已有；新建 `M_TD_Ground`/`M_TD_Road`/`M_TD_Platform` 铺到 Floor·27 路砖·台子；卡牌图标 `BindWidget` `CommonLazyImage` 接入；选中塔显示材质射程圈 `M_TD_RangeRing`，待 PIE 实测） |
 | 12.24 | 四 | 2h | ①敌人动画蓝图：走/跑/受击/死亡（复用现有动画包）②特效：炮口、命中、死亡、溅射 | 三种敌人不滑步、不 T-Pose | [ ] ______________ |
 | 12.25 | 五 | 2h | ①⚑ 音效 30min + 接入 ②手感：命中停顿、轻微震屏、伤害飘字 | 关声音和开声音玩差别明显 | [ ] ______________ |
 
@@ -1170,9 +1170,61 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
   速度回 1x 且未暂停。
 - 联机（Play As Client / Listen Server）：任一端按 F9 / F2，两端世界一起暂停 / 变快；暂停时客户端按 F9 / F2 也能生效。
 
-**明天第一条（12.23）**
-- ① 美术替换：塔模型 3 个、地面材质
-- ② 卡牌图标进 HUD
+### 12.23 进度（地面材质 + 卡牌图标）
+
+**地面 / 路 / 台子材质（只动 Content 资产，代码没动）**
+- 新建 3 个材质（`/Game/_Blueprints/Materials/Environment/`，12.23 晚用户按用途整理过目录：Build / Environment / Hit），
+  贴图全用工程现成的 `AutoMaterial_Vol1` 4K 贴图，没另找外部资源：
+  - `M_TD_Ground`（草地，UV×20，接 Diff / Normal / Roughness）→ TDMap 的 `Floor`；
+  - `M_TD_Road`（泥地，UV×2）→ 27 块 `Graybox/Road` 路砖（原来是 `WorldGridMaterial`）；
+  - `M_TD_Platform`（岩石，UV×2）→ `TDBuildPlatform`（原来是默认格子材质，12.23 晚地图里已有 11 个台子）。
+- 踩坑：粗糙度贴图是 sRGB 压缩，采样节点写成 `SAMPLERTYPE_LINEAR_COLOR` 会编不过
+  （`Sampler type is Linear Color, should be Color`，整材质退默认）；保持默认 `SAMPLERTYPE_COLOR`、接 `R` 就行。
+- 材质只做 Diff / Normal / Roughness 三张图，没加混合/湿度之类；要更花哨改这三个材质即可。
+- 台子材质改在关卡 Actor 上（`TDBuildPlatform` 构造里还是引擎 Cube 默认材质），新摆一台要手动套 `M_TD_Platform`。
+
+**卡牌图标进 HUD**
+- 12.07 记的「6 张卡牌图标」在 `Content/` 里没找到（`DT_Card.Icon` 原来是三个引擎占位图：`AICON-Green` / `AICON-Red` / `Anchor`）；
+  先拿 `FlexibleCombatSystem` 现成的技能图标顶上：单体 `T_LightningBolt`、减速 `T_Frostbolt`、溅射 `T_Fireball`，
+  换图只改 `DT_Card` 的 `Icon` 列。
+- `UTDWidgetCardEntry`：新增 `BindWidget` 的 `UCommonLazyImage* CardIconImage`，挂在 WBP 的 `InfoBox`（VerticalBox）最上面
+  （40×40、不挡点击）；`RefreshDisplay` → `RefreshIcon` 按 `DT_Card.Icon` 刷图，没填图就 Collapsed（不留空白）。
+- WBP 树是编辑器 Python 改的：`unreal.new_object(CommonLazyImage, outer=WidgetTree)` + `InfoBox.add_child_to_vertical_box`
+  重排顺序 + `compile_blueprint`（`UPanelWidget::Slots` 没暴露，只能先摘掉两个子控件再加回）。
+- 新 UPROPERTY 是反射变更，Live Coding 挂不上，要完整重编并重开编辑器。
+- 坑：`UImage::SetBrushSize` 在 5.4 已废弃，用 `SetDesiredSizeOverride`（否则 C4996 警告）。
+- 待 PIE 实测：三张卡格子能看到 40px 图标，冷却遮罩 / 置灰对它同样生效。
+
+**选中塔显示攻击范围（12.23 追加）**
+- 不是 debug 圈：新建材质 `M_TD_RangeRing`（Translucent + Unlit，UV 径向算圆环：环带 alpha≈0.9、圈内淡填充 0.08，
+  青色 0.35/0.9/1.0），铺在 `/Engine/BasicShapes/Plane` 上贴地显示。
+- `ATDTowerBase`：构造函数里 `CreateDefaultSubobject<UStaticMeshComponent>(TEXT("RangeIndicator"))`，`UPROPERTY(VisibleAnywhere)`
+  成员（同 `WeaponMesh` 的写法）；引擎 `Plane` + `M_TD_RangeRing` 用 `ConstructorHelpers::FObjectFinder` 硬引用（顺带保证 cook 打包带上），
+  构造里默认隐藏。`SetRangeIndicatorVisible(bool)` 由控制器在 `SetSelectedTower` 里切，显示时按 `GetAttackRange()` 刷一次半径，
+  之后不轮询：属性变化走 ASC 的 `GetGameplayAttributeValueChangeDelegate(AttackRange)`、升级走 `HandleActorTagChanged`、
+  落格走 `SnapToCell`，都在可见时调 `UpdateRangeIndicator()`；铺在网格平面 +12cm（路面顶 10 之上）。
+- 圈是本地表现，不复制；选中只在本地控制器发生，服务器 / 客户端各显各的。
+- **坑**：`RangeIndicator` 的 bounds 会把 `GetComponentsBoundingBox(true)` 撑到整个射程 → 点塔会误选，改成
+  `ATDTowerBase::GetSelectionBounds()` 并剔掉 `RangeIndicator`。
+- 原 `bDrawDebugRange` / `DrawDebugCircle` 调试开关保留（默认 false），与选中显示无关。
+
+**通用设置 GeGameSettings（12.23 追加）**
+- 新建 `Plugins/GeniuxyCommon/.../Public/Settings/GeGameSettings.h`：`UGeGameSettings : UDeveloperSettings`
+  （Project Settings → Game → Ge Game），配置项 `bEnableDebugPrint`（Category "Debug"，默认 false），
+  配置写在 `Config/DefaultGame.ini` 的 `[/Script/GeniuxyCommon.GeGameSettings]`。
+- `Debug::IsEnabled()` 从 `constexpr` 改成运行时判断：`bEnableDebugPrint` 打开且 `WITH_EDITOR` 才输出
+  （打包版恒不输出，编辑器里默认也是关的）；`GeDebugHelper.h` 里 4 处 `if constexpr (IsEnabled())` 一并改成 `if (IsEnabled())`。
+- `GeniuxyCommon.Build.cs` 把 `DeveloperSettings` 从 private 提到 public（`GeDebugHelper.h` 公共头带了 `GeGameSettings.h`，
+  下游 include 它的模块都要拿到 DeveloperSettings 的 include path）。
+- `GeGameSettings` 是新 UCLASS，反射变更 → 要完整重编并重开编辑器。
+
+**待做（用户侧）**
+- P4：新材质 `Environment/M_TD_Ground` / `Environment/M_TD_Road` / `Environment/M_TD_Platform` / `M_TD_RangeRing`、修改的 `DT_Card`、`Maps/TDMap`、`BP_Button_CardEntry`
+- 源码改动（`TDWidgetCardEntry.h/.cpp`、`TDTowerBase.h/.cpp`、`TDPlayerControllerBase.cpp`、`GeGameSettings.h`、`GeDebugHelper.h`、`GeniuxyCommon.Build.cs`、`DefaultGame.ini`、`AGENTS.md`、docs）已暂存未提交
+
+**明天第一条（12.24）**
+- ① 敌人动画蓝图：走 / 跑 / 受击 / 死亡（复用 ParagonMinions 现有动画包）
+- ② 特效：炮口、命中、死亡、溅射
 
 ## 九、以后再做（demo 收尾后）
 

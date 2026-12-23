@@ -25,9 +25,9 @@
 - 统一用 `Debug::Print(...)`（`Plugins/GeniuxyCommon/Source/GeniuxyCommon/Public/Utils/GeDebugHelper.h`）。
   它同时打屏幕（`AddOnScreenDebugMessage`）和日志（内部就是 `UE_LOG(LogTemp, Warning, ...)`），
   PIE / 联机调试时两边都能看到，比裸 `UE_LOG` 更适合调手感和定位。
-- **打包版静默**：`WITH_EDITOR == 0` 时整个函数体编译掉（不上屏、不写日志）。
-  调试包想保留输出，把 `Debug::bEnableInPackagedBuild` 改成 true 即可；
-  调用点的 `FString::Printf` 仍会执行，重的那条自己用 `#if WITH_EDITOR` 包一下。
+- **默认静默**：`Debug::IsEnabled()` 读 `UGeGameSettings::bEnableDebugPrint`（Project Settings → Game → Ge Game，
+  默认 false，存在 `Config/DefaultGame.ini`）；只有开关打开且在编辑器 / PIE 时才输出，打包版恒不输出（运行时判断）。
+  调用点的 `FString::Printf` 仍会执行，重的那条先 `if (Debug::IsEnabled())` 或 `#if WITH_EDITOR` 包一下。
 - 屏幕消息用**键名**，不要手工编号：
   `Debug::Print(TEXT("[GA_Dodge] 激活"), TEXT("Dodge.Activate"), 4.f, FColor::Green);`
   `Debug::Print` 内部有一张静态表（键名 → InKey），同名消息复用同一个 InKey，屏幕上是原地刷新；

@@ -6,6 +6,7 @@
 #include "Widgets/Components/ListEntryDataObjects/GeListEntryDataObjectBase.h"
 #include "TDWidgetCardEntry.generated.h"
 
+class UCommonLazyImage;
 class UCommonTextBlock;
 class UProgressBar;
 class UTDCardDeckComponent;
@@ -105,8 +106,11 @@ protected:
 	/*                              Refresh                               */
 	/**********************************************************************/
 private:
-	/** 按快照全量刷一次：名字 / 造价 / 可用状态 / 置灰原因 */
+	/** 按快照全量刷一次：名字 / 造价 / 图标 / 可用状态 / 置灰原因 */
 	void RefreshDisplay();
+
+	/** 按卡表的 Icon 刷图标；没填图就收起控件 */
+	void RefreshIcon();
 
 	/** 冷却中逐帧更新遮罩和倒计时；没在冷却时显示不可用原因 */
 	void RefreshCooldown(float Remaining);
@@ -116,6 +120,9 @@ private:
 	/**********************************************************************/
 private:
 	/** WBP 里的同名控件，必须有（缺了 WBP 编译直接报错） */
+	UPROPERTY(meta = (BindWidget))
+	UCommonLazyImage* CardIconImage;
+
 	UPROPERTY(meta = (BindWidget))
 	UCommonTextBlock* CardNameText;
 

@@ -5,6 +5,7 @@
 #include "AttributeSets/GeAttributeSetBase.h"
 #include "Comps/GeAbilitySystemComponent.h"
 #include "Components/BoxComponent.h"
+#include "Components/PrimitiveComponent.h"
 #include "Components/SceneComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
@@ -27,6 +28,7 @@
 #include "Path/TDPathSpline.h"
 #include "Types/TDTowerUpgradeDef.h"
 #include "Tags/TDTags.h"
+#include "UObject/ConstructorHelpers.h"
 #include "Utils/GeDebugHelper.h"
 #include "Utils/GeMeshHelper.h"
 #include "Utils/GeWorldHelper.h"
@@ -50,6 +52,27 @@ ATDTowerBase::ATDTowerBase()
 	WeaponMesh->SetupAttachment(BodyMesh);
 	WeaponMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	WeaponMesh->SetGenerateOverlapEvents(false);
+
+	RangeIndicator = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("RangeIndicator"));
+	RangeIndicator->SetupAttachment(Root);
+	RangeIndicator->SetMobility(EComponentMobility::Movable);
+	RangeIndicator->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	RangeIndicator->SetGenerateOverlapEvents(false);
+	RangeIndicator->SetCastShadow(false);
+	RangeIndicator->SetCanEverAffectNavigation(false);
+	RangeIndicator->SetVisibility(false);
+
+	static ConstructorHelpers::FObjectFinder<UStaticMesh> RangePlaneMesh(TEXT("/Engine/BasicShapes/Plane.Plane"));
+	if (RangePlaneMesh.Succeeded())
+	{
+		RangeIndicator->SetStaticMesh(RangePlaneMesh.Object);
+	}
+	static ConstructorHelpers::FObjectFinder<UMaterialInterface> RangeRingMaterial(
+		TEXT("/Game/_Blueprints/Materials/M_TD_RangeRing.M_TD_RangeRing"));
+	if (RangeRingMaterial.Succeeded())
+	{
+		RangeIndicator->SetMaterial(0, RangeRingMaterial.Object);
+	}
 
 	// 只为 GetActorBounds 服务（引擎的 Attribute 调试 HUD 靠它定位文字），不挡任何东西
 	BoundsBox = CreateDefaultSubobject<UBoxComponent>(TEXT("BoundsBox"));
@@ -107,6 +130,13 @@ void ATDTowerBase::BeginPlay()
 		{
 			AbilitySystemComp->ServerSideInit();
 		}
+
+		// 射程变了（升级 / GE / 复制到客户端）就地刷射程圈，不每帧轮询
+		AbilitySystemComp->GetGameplayAttributeValueChangeDelegate(
+			UGeAttributeSetBase::GetAttackRangeAttribute()
+		).AddUObject(
+			this, &ThisClass::HandleAttackRangeChanged
+		);
 	}
 
 	StartIdleAnimation();
@@ -185,6 +215,11 @@ void ATDTowerBase::SnapToCell(const FIntPoint& InCell)
 	if (ATDGridVolume* FoundGrid = ResolveGrid())
 	{
 		SetActorLocation(FoundGrid->GetCellBuildLocation(InCell));
+	}
+
+	if (RangeIndicator && RangeIndicator->IsVisible())
+	{
+		UpdateRangeIndicator();
 	}
 }
 
@@ -802,6 +837,12 @@ void ATDTowerBase::HandleActorTagChanged()
 		ApplyTowerDefLook(*TowerDef);
 	}
 
+	// 升级后属性可能比 tag 晚到（客户端）：这里先刷一次，属性到齐再走属性委托
+	if (RangeIndicator && RangeIndicator->IsVisible())
+	{
+		UpdateRangeIndicator();
+	}
+
 	OnTowerChanged.Broadcast();
 }
 
@@ -903,6 +944,53 @@ float ATDTowerBase::GetTurnSpeed() const
 /**********************************************************************/
 /*                            Presentation                            */
 /**********************************************************************/
+
+void ATDTowerBase::SetRangeIndicatorVisible(bool bVisible)
+{
+	if (!RangeIndicator)
+	{
+		return;
+	}
+
+	RangeIndicator->SetVisibility(bVisible);
+	if (bVisible)
+	{
+		UpdateRangeIndicator();
+	}
+}
+
+FBox ATDTowerBase::GetSelectionBounds() const
+{
+	FBox Bounds(ForceInit);
+	TArray<UPrimitiveComponent*> PrimitiveComponents;
+	GetComponents(PrimitiveComponents);
+	for (UPrimitiveComponent* Component : PrimitiveComponents)
+	{
+		if (Component && Component != RangeIndicator.Get())
+		{
+			Bounds += Component->Bounds.GetBox();
+		}
+	}
+	return Bounds;
+}
+
+void ATDTowerBase::UpdateRangeIndicator() const
+{
+	// 圈铺在网格平面上、路砖顶（10）之上，别贴在台面：台子 60 高，贴台面看起来像悬空
+	const float Range = FMath::Max(0.f, GetAttackRange());
+	const FVector Loc = GetActorLocation();
+	const float GroundZ = Grid ? Grid->CellToWorld(PlacementCell).Z : Loc.Z;
+	RangeIndicator->SetRelativeLocation(FVector(0.f, 0.f, GroundZ + 12.f - Loc.Z));
+	RangeIndicator->SetRelativeScale3D(FVector(Range / 50.f, Range / 50.f, 1.f));
+}
+
+void ATDTowerBase::HandleAttackRangeChanged(const FOnAttributeChangeData& Data)
+{
+	if (RangeIndicator && RangeIndicator->IsVisible())
+	{
+		UpdateRangeIndicator();
+	}
+}
 
 void ATDTowerBase::StartIdleAnimation()
 {
