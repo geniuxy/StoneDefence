@@ -607,7 +607,7 @@ ATDTowerBase* ATDPlayerControllerBase::FindTowerAtCursor()
 			continue;
 		}
 
-		// 塔身/武器都没开碰撞，包围盒要连网格一起算；射程圈那类动态组件由塔自己剔掉
+		// 塔身/武器都没开碰撞，包围盒要连网格一起算；射程圈组件由塔自己剔掉
 		const FBox Bounds = Candidate->GetSelectionBounds();
 		if (!Bounds.IsValid)
 		{
