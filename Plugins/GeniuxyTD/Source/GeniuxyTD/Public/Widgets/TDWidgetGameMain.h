@@ -6,6 +6,7 @@
 #include "TDWidgetGameMain.generated.h"
 
 class ATDGameStateBase;
+class ATDPlayerControllerBase;
 class ATDPlayerStateBase;
 class UCommonTextBlock;
 class UTDCardDeckComponent;
@@ -15,7 +16,7 @@ class UTDWidgetCardList;
 /**
  * TD 的 HUD：金币 / 基地血 / 波次 + 底部卡牌栏，挂在 UMG 上（不用 AHUD，那是废弃路子）。
  * 布局在 WBP 子类里（`BP_Widget_GameMain`），这里只绑数据源刷数值；数值全绑委托，不轮询。
- * 共享数据源的绑定在基类，这里只重写回调刷新。
+ * 共享数据源（控制器 / PlayerState / GameState）的绑定在基类，卡牌组件只有 HUD 用，这里自己跟控制器绑。
  */
 UCLASS()
 class GENIUXYTD_API UTDWidgetGameMain : public UTDCommonUserWidgetBase
@@ -34,11 +35,13 @@ public:
 	/*                            Data Binding                            */
 	/**********************************************************************/
 private:
+	virtual void OnControllerSourceChanged(
+		ATDPlayerControllerBase* OldController, ATDPlayerControllerBase* NewController
+	) override;
+
 	virtual void OnPlayerStateSourceChanged(ATDPlayerStateBase* OldState, ATDPlayerStateBase* NewState) override;
 
 	virtual void OnGameStateSourceChanged(ATDGameStateBase* OldState, ATDGameStateBase* NewState) override;
-
-	virtual void OnCardDeckSourceChanged(UTDCardDeckComponent* OldDeck, UTDCardDeckComponent* NewDeck) override;
 
 	void HandleGoldChanged(int32 NewGold);
 
@@ -103,9 +106,12 @@ private:
 	UPROPERTY(meta = (BindWidget))
 	UTDWidgetCardList* CardList;
 
-	/** 卡牌栏每一格的数据对象：由 HUD 持有，格子只拿指针 */
-	UPROPERTY()
-	TArray<TObjectPtr<UTDCardEntryData>> CardItems;
+	/**********************************************************************/
+	/*                           Bound Sources                            */
+	/**********************************************************************/
+private:
+	/** 本机控制器上的卡牌组件：只有 HUD 关心，不放进公共基类 */
+	TWeakObjectPtr<UTDCardDeckComponent> BoundCardDeck;
 
 	/**********************************************************************/
 	/*                           Runtime State                            */

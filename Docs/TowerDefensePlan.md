@@ -1218,6 +1218,14 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
   下游 include 它的模块都要拿到 DeveloperSettings 的 include path）。
 - `GeGameSettings` 是新 UCLASS，反射变更 → 要完整重编并重开编辑器。
 
+**收尾清理（12.23）**
+- `UTDCommonUserWidgetBase` 只保留控制器 / PlayerState / GameState 三个共享源；`BoundCardDeck` 与 `GetCardDeck()` 只有 HUD 用，
+  挪到 `UTDWidgetGameMain`，跟着 `OnControllerSourceChanged` 一起绑。
+- HUD 不再另存 `CardItems`：条目对象交给 `CardList` 持有，重建用 `SetListItems`，刷新用 `CardList->GetListItems()`；
+  卡牌图标也进 `UTDCardEntryData` 快照（`Icon` / `GetIcon()`），格子不再回头查卡表。
+- 删掉旧的 `bDrawDebugRange` / `DrawDebugRange()` 调试圈；射程圈只在显示时和 AttackRange 属性变化委托里刷新
+  （不再挂 `HandleActorTagChanged` / `SnapToCell`）；`Debug::IsEnabled()` 收成一行。
+
 **12.23 怎么验（待 PIE 实测）**
 - 进 TDMap：地面是草地、路砖是泥地、台上是岩石（不再是灰格）。
 - HUD 三张卡格子显示图标（单体闪电 / 减速冰霜 / 溅射火球），冷却遮罩 / 置灰对图标同样生效。

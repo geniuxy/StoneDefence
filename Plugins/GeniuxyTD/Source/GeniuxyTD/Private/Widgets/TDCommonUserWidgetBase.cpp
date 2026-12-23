@@ -1,6 +1,5 @@
 #include "Widgets/TDCommonUserWidgetBase.h"
 
-#include "Card/TDCardDeckComponent.h"
 #include "Controllers/TDPlayerControllerBase.h"
 #include "Engine/World.h"
 #include "Frameworks/GameStates/TDGameStateBase.h"
@@ -65,15 +64,7 @@ void UTDCommonUserWidgetBase::TryBindSharedSources()
 		OnGameStateSourceChanged(OldGameState, GameState);
 	}
 
-	UTDCardDeckComponent* CardDeck = GetCardDeck();
-	if (CardDeck != BoundCardDeck.Get())
-	{
-		UTDCardDeckComponent* OldCardDeck = BoundCardDeck.Get();
-		BoundCardDeck = CardDeck;
-		OnCardDeckSourceChanged(OldCardDeck, CardDeck);
-	}
-
-	bSharedSourcesReady = BoundController.IsValid() && BoundPlayerState.IsValid() && BoundGameState.IsValid() && BoundCardDeck.IsValid();
+	bSharedSourcesReady = BoundController.IsValid() && BoundPlayerState.IsValid() && BoundGameState.IsValid();
 }
 
 void UTDCommonUserWidgetBase::UnbindSharedSources()
@@ -94,12 +85,6 @@ void UTDCommonUserWidgetBase::UnbindSharedSources()
 	{
 		BoundGameState.Reset();
 		OnGameStateSourceChanged(OldGameState, nullptr);
-	}
-
-	if (UTDCardDeckComponent* OldCardDeck = BoundCardDeck.Get())
-	{
-		BoundCardDeck.Reset();
-		OnCardDeckSourceChanged(OldCardDeck, nullptr);
 	}
 
 	bSharedSourcesReady = false;
@@ -124,10 +109,4 @@ ATDGameStateBase* UTDCommonUserWidgetBase::GetTDGameState() const
 {
 	const UWorld* World = GetWorld();
 	return World ? World->GetGameState<ATDGameStateBase>() : nullptr;
-}
-
-UTDCardDeckComponent* UTDCommonUserWidgetBase::GetCardDeck() const
-{
-	const ATDPlayerControllerBase* Controller = GetTDController();
-	return Controller ? Controller->GetCardDeck() : nullptr;
 }

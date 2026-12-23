@@ -2,6 +2,7 @@
 
 #include "Card/TDCardDeckComponent.h"
 #include "CommonTextBlock.h"
+#include "Controllers/TDPlayerControllerBase.h"
 #include "Frameworks/GameStates/TDGameStateBase.h"
 #include "Frameworks/PlayerStates/TDPlayerStateBase.h"
 #include "GameFramework/WorldSettings.h"
@@ -49,6 +50,30 @@ void UTDWidgetGameMain::NativeTick(const FGeometry& MyGeometry, float InDeltaTim
 /*                            Data Binding                            */
 /**********************************************************************/
 
+void UTDWidgetGameMain::OnControllerSourceChanged(ATDPlayerControllerBase*, ATDPlayerControllerBase* NewController)
+{
+	UTDCardDeckComponent* NewDeck = NewController ? NewController->GetCardDeck() : nullptr;
+	if (BoundCardDeck.Get() == NewDeck)
+	{
+		return;
+	}
+
+	if (UTDCardDeckComponent* OldDeck = BoundCardDeck.Get())
+	{
+		OldDeck->OnDeckChanged.RemoveAll(this);
+	}
+
+	BoundCardDeck = NewDeck;
+
+	if (NewDeck)
+	{
+		NewDeck->OnDeckChanged.AddUObject(this, &ThisClass::HandleDeckChanged);
+	}
+
+	// 手牌跟着卡组走：换了就重建整栏，顺带按当前金币刷一遍能不能用
+	RebuildCardItems();
+}
+
 void UTDWidgetGameMain::OnPlayerStateSourceChanged(ATDPlayerStateBase* OldState, ATDPlayerStateBase* NewState)
 {
 	if (OldState)
@@ -86,23 +111,6 @@ void UTDWidgetGameMain::OnGameStateSourceChanged(ATDGameStateBase* OldState, ATD
 	NewState->OnWaveMirrorChanged.AddUObject(this, &ThisClass::HandleWaveMirrorChanged);
 	RefreshBaseHealth();
 	RefreshWave();
-}
-
-void UTDWidgetGameMain::OnCardDeckSourceChanged(UTDCardDeckComponent* OldDeck, UTDCardDeckComponent* NewDeck)
-{
-	if (OldDeck)
-	{
-		OldDeck->OnDeckChanged.RemoveAll(this);
-	}
-
-	if (!NewDeck)
-	{
-		return;
-	}
-
-	NewDeck->OnDeckChanged.AddUObject(this, &ThisClass::HandleDeckChanged);
-	// 手牌跟着卡组走：换了就重建整栏，顺带按当前金币刷一遍能不能用
-	RebuildCardItems();
 }
 
 void UTDWidgetGameMain::HandleGoldChanged(int32 NewGold)
@@ -200,42 +208,40 @@ void UTDWidgetGameMain::RefreshWave()
 
 void UTDWidgetGameMain::RebuildCardItems()
 {
-	CardItems.Reset();
+	if (!CardList)
+	{
+		return;
+	}
 
+	TArray<UObject*> ListItems;
 	if (UTDCardDeckComponent* CardDeck = BoundCardDeck.Get())
 	{
 		const TArray<FGameplayTag>& Hand = CardDeck->GetHand();
+		ListItems.Reserve(Hand.Num());
 		for (int32 HandIndex = 0; HandIndex < Hand.Num(); ++HandIndex)
 		{
 			UTDCardEntryData* Item = NewObject<UTDCardEntryData>(this);
 			Item->RefreshFromDeck(CardDeck, HandIndex);
-			CardItems.Add(Item);
+			ListItems.Add(Item);
 		}
 	}
 
-	if (CardList)
-	{
-		TArray<UObject*> ListItems;
-		ListItems.Reserve(CardItems.Num());
-		for (const TObjectPtr<UTDCardEntryData>& Item : CardItems)
-		{
-			ListItems.Add(Item);
-		}
-		CardList->SetListItems(ListItems);
-	}
+	CardList->SetListItems(ListItems);
 }
 
 void UTDWidgetGameMain::RefreshCardItems()
 {
 	UTDCardDeckComponent* CardDeck = BoundCardDeck.Get();
-	if (!CardDeck)
+	if (!CardDeck || !CardList)
 	{
 		return;
 	}
 
-	for (int32 ItemIndex = 0; ItemIndex < CardItems.Num(); ++ItemIndex)
+	// 条目由 ListView 持有，HUD 不再另存一份数组
+	const TArray<UObject*>& ListItems = CardList->GetListItems();
+	for (int32 ItemIndex = 0; ItemIndex < ListItems.Num(); ++ItemIndex)
 	{
-		UTDCardEntryData* Item = CardItems[ItemIndex];
+		UTDCardEntryData* Item = Cast<UTDCardEntryData>(ListItems[ItemIndex]);
 		if (!Item)
 		{
 			continue;
