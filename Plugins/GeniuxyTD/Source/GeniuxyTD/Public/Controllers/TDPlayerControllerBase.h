@@ -233,14 +233,6 @@ private:
 	UFUNCTION(Server, Reliable)
 	void ServerDebugDamageBase();
 
-protected:
-	/** 调试刷怪刷哪一行：类从 `DT_Actor_Enemy` 按这个 tag 查，默认小兵 */
-	UPROPERTY(EditDefaultsOnly, Category = "TD|Debug", meta = (Categories = "TD.Enemy"))
-	FGameplayTag DebugEnemyTag;
-
-	UPROPERTY(EditDefaultsOnly, Category = "TD|Debug", meta = (ClampMin = "1"))
-	int32 DebugBaseDamageAmount = 5;
-
 	/**********************************************************************/
 	/*                            Debug Panel                             */
 	/**********************************************************************/

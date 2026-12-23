@@ -88,9 +88,6 @@ ATDPlayerControllerBase::ATDPlayerControllerBase()
 	// 调试总表同理：蓝图里把 DebugPanelClass 指到 BP_Widget_DebugPanel
 	DebugPanelClass = UTDWidgetDebugPanel::StaticClass();
 
-	// 调试刷怪默认走小兵那一行；快速 / 飞行在蓝图里改 tag 就行
-	DebugEnemyTag = TDTags::TD_Enemy_Minion;
-
 	// Ghost 的两个材质实例就在项目内容里；插件引用了项目资产，换项目要改这两行
 	static ConstructorHelpers::FObjectFinder<UMaterialInterface> ValidGhost(
 		TEXT("/Game/_Blueprints/Materials/Build/MI_BuildGhost_Valid.MI_BuildGhost_Valid"));
@@ -904,7 +901,7 @@ void ATDPlayerControllerBase::ServerSpawnDebugEnemy_Implementation()
 	// 这里再抄一遍迟早和它走偏（调试刷怪也一样要能清场判定）
 	if (UTDWaveSubsystem* Waves = GetWorld() ? GetWorld()->GetSubsystem<UTDWaveSubsystem>() : nullptr)
 	{
-		if (const ATDEnemyBase* Enemy = Waves->SpawnEnemyOnServer(DebugEnemyTag))
+		if (const ATDEnemyBase* Enemy = Waves->SpawnEnemyOnServer(GetDefault<UTDGameSettings>()->DebugEnemyTag))
 		{
 			Debug::Print(FString::Printf(TEXT("[Debug] 生成敌人 %s"), *Enemy->GetName()),
 				TEXT("TD.Debug.SpawnEnemy"), 3.f, FColor::Green);
@@ -927,7 +924,7 @@ void ATDPlayerControllerBase::ServerDebugDamageBase_Implementation()
 
 	if (ATDGameStateBase* TDGameState = GetWorld() ? GetWorld()->GetGameState<ATDGameStateBase>() : nullptr)
 	{
-		TDGameState->ServerApplyBaseDamage(DebugBaseDamageAmount);
+		TDGameState->ServerApplyBaseDamage(GetDefault<UTDGameSettings>()->DebugBaseDamageAmount);
 	}
 }
 

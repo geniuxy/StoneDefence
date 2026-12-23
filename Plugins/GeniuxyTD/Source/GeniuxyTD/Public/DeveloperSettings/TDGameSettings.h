@@ -65,6 +65,16 @@ public:
 	int32 MaxBaseHealth = 20;
 
 	/**********************************************************************/
+	/*                                Debug                               */
+	/**********************************************************************/
+	/** 调试刷怪刷哪一行：类从 `DT_Actor_Enemy` 按这个 tag 查，默认小兵 */
+	UPROPERTY(EditDefaultsOnly, Category = "Debug", meta = (Categories = "TD.Enemy"))
+	FGameplayTag DebugEnemyTag;
+
+	UPROPERTY(EditDefaultsOnly, Category = "Debug", meta = (ClampMin = "1"))
+	int32 DebugBaseDamageAmount = 5;
+
+	/**********************************************************************/
 	/*                             Simulation                             */
 	/**********************************************************************/
 	/** F2 切换到的倍速（1 倍是正常速度，再按回 1 倍） */
