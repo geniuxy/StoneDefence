@@ -34,9 +34,16 @@ bool UTDGameplayCue_ParticleBase::OnExecute_Implementation(AActor* MyTarget, con
 		: FVector(Parameters.Location);
 	const FVector Location = BaseLocation + LocationOffset;
 
-	const FRotator Rotation = (bFaceNormal && !Parameters.Normal.IsNearlyZero())
-		? Parameters.Normal.Rotation()
-		: FRotator::ZeroRotator;
+	FRotator Rotation = FRotator::ZeroRotator;
+	if (bFaceNormal && !Parameters.Normal.IsNearlyZero())
+	{
+		Rotation = Parameters.Normal.Rotation();
+		if (bFaceOppositeNormal)
+		{
+			// 面向 Normal 反方向（水平翻 180°）：给喷射方向与本地 +X 相反的资产用
+			Rotation.Yaw += 180.f;
+		}
+	}
 
 	float Scale = EffectScale * GCueVfxScale;
 	if (bScaleFromMagnitude && Parameters.RawMagnitude > 0.f && MagnitudeScaleRadius > KINDA_SMALL_NUMBER)
@@ -71,7 +78,7 @@ UTDGameplayCue_Impact::UTDGameplayCue_Impact()
 {
 	// 命中：Minion 通用受击火花
 	Color = FColor::White;
-	Radius = 40.f;
+	Radius = 50.f;
 	bFaceNormal = true;
 
 	static ConstructorHelpers::FObjectFinder<UParticleSystem> EffectFinder(
@@ -111,6 +118,7 @@ UTDGameplayCue_Explode::UTDGameplayCue_Explode()
 	bScaleFromMagnitude = true;
 	bRadiusFromMagnitude = true;
 	bFaceNormal = true;
+	bFaceOppositeNormal = true;
 
 	static ConstructorHelpers::FObjectFinder<UParticleSystem> EffectFinder(
 		TEXT("/Game/ParagonMinions/FX/Particles/SharedGameplay/States/Death/FX/P_Death_Dir_Blast.P_Death_Dir_Blast"));

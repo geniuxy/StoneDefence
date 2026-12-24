@@ -38,6 +38,10 @@ protected:
 	UPROPERTY(EditDefaultsOnly, Category = "TD|Cue")
 	bool bFaceNormal = false;
 
+	/** true = 面向 Normal 的反方向（水平转 180°）：自爆的 Dir_Blast 喷射方向与本地 +X 相反，反着摆才朝后 */
+	UPROPERTY(EditDefaultsOnly, Category = "TD|Cue")
+	bool bFaceOppositeNormal = false;
+
 	/** true = 缩放再按 RawMagnitude（溅射半径）等比例放大：Magnitude = MagnitudeScaleRadius 时为 1 倍 */
 	UPROPERTY(EditDefaultsOnly, Category = "TD|Cue")
 	bool bScaleFromMagnitude = false;
