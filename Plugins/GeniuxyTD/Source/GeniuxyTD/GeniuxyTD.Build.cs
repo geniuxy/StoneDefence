@@ -42,6 +42,8 @@ public class GeniuxyTD : ModuleRules
 				// 它们出现在公共头里，所以也得是 public
 				"UMG",
 				"CommonUI",
+				// 敌人动画实例继承 UGeAnimInstanceSimpleBase（公共头里用到），也得 public
+				"GeniuxyAnimation",
 			}
 		);
 

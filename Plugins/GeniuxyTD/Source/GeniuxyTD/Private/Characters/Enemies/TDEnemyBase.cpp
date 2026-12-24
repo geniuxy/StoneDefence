@@ -219,7 +219,8 @@ void ATDEnemyBase::RequestEnemyAnimationLoad(const FTDEnemyDef& EnemyDef)
 	GetMesh()->SetVisibility(false);
 	UAssetManager::GetStreamableManager().RequestAsyncLoad(
 		AnimationPaths,
-		FStreamableDelegate::CreateUObject(this, &ATDEnemyBase::ApplyEnemyAnimInstance));
+		FStreamableDelegate::CreateUObject(this, &ATDEnemyBase::ApplyEnemyAnimInstance)
+	);
 }
 
 void ATDEnemyBase::ApplyEnemyAnimInstance()

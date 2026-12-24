@@ -1244,13 +1244,25 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 
 ### 12.24 进度（敌人动画实例：走 / 待机 / 攻击 / 受击 / 死亡）
 
-**做法：不走动画蓝图资产，状态机 + 序列求值都在 C++（`UTDEnemyAnimInstance`，GeniuxyTD）**
+**做法：不走动画蓝图资产，状态机 + 序列求值都在 C++（12.24 收口成通用基类 `UGeAnimInstanceSimpleBase`，GeniuxyAnimation）**
 - 原因：ParagonMinions 只有纯美术、没有 ABP；5.4 的 Python 建不了 AnimGraph，做 ABP 资产成本高；
   敌人位移不走 CharacterMovement，`UGeAnimInstanceBase` 读到的速度恒为 0（这条在 12.18 后补里就记着）。
-- 自建 `FAnimInstanceProxy` 子类覆盖 `Evaluate`：没有图节点就直接 `UAnimSequenceBase::GetAnimationPose` 求 pose，
-  切段时把旧段冻结在切走那一帧、0.15s 内 `BlendTwoPosesTogether` 混过去；
-  状态机放 `NativeThreadSafeUpdateAnimation`（游戏线程 `NativeUpdateAnimation` 写快照，动画线程只读）。
-- 状态优先级：死亡 > 受击 > 到点攻击 > 移动 > 待机（`ETDEnemyAnimPhase`）。
+- **通用基类**：`GeAnimInstanceSimpleBase`（`GeniuxyAnimation/.../Animations/Instances/`）—— 纯 C++ 的动画状态机，不建 ABP 也能用；
+  自建 `FAnimInstanceProxy` 子类覆盖 `Evaluate`（无图节点，直接 `UAnimSequenceBase::GetAnimationPose` 求 pose，切段时旧段冻结在切走那帧、按过渡时长 `BlendTwoPosesTogether` 混过去）
+  和 `Update`（自建求值没有资产播放器节点，引擎不收 AnimNotify —— 这里按本帧跨过的时间区间 `GetAnimNotifies` + `AddAnimNotifies` 手动入队）。
+  子类只填两张表：`BuildAnimationStates`（状态名 → `UAnimSequenceBase*`（序列 / 复合 / 蒙太奇）、`bLoop`、`PlayRate`、`BlendTime`；资产由子类自己加载好塞进来）
+  和 `BuildAnimationTransitions`（`{TargetState, Condition}` 数组，顺序即优先级，条件每帧在**游戏线程**判，可安全读 Actor / 属性）。
+  其余可覆盖：`GetInitialStateName`（默认第一项）、`UpdateStateInputs`（每帧先缓存输入）、`ShouldRestartCurrentState`（本帧把当前状态从头重播，例如受击再中一发）、
+  `GetStatePlayRate`（按运行时数据给某状态动态调速，如按移速缩放步频）、`GetDefaultBlendTime`（默认 0.15s，状态可单独配 BlendTime）；
+  另有两个静态小工具 `AddState` / `AddTransition`（空资产 / 空条件不加），子类 BuildAnimationStates 里直接调。
+  **BuildAnimationStates 只在初始化时调一次**：传进去的动画必须保证已经加载好（`Get()` 非空），指针为空就当这个状态没配、之后资产到了也不会补
+  （敌人就是靠属主异步拉齐后才 `SetAnimInstanceClass` 来保证这个顺序的）。
+  线程：`NativeUpdateAnimation`（游戏线程）判条件定"想要的状态" → `NativeThreadSafeUpdateAnimation`（动画线程）切段 / 推进时间 / 记本帧通知区间 → 代理 `Evaluate` / `Update`。
+  推进量 = 时间 × 段播放速率 × 序列自带 `RateScale`（资产里改 Play Rate 生效）；additive 序列基类统一挡掉（打橙色 `AnimSimple.Additive` 警告）；
+  蒙太奇（AM）在引擎里调 `GetAnimationPose` 是 `check(false)`，基类改成直接求它第一个 Slot 的 `AnimTrack`（单段简单蒙太奇够用，多 Section 分支不支持）。
+- `UTDEnemyAnimInstance` 现在只是薄子类：`Idle / Move / Attack / Hit / Death` 五个状态 + 五条优先级条件（死亡 > 受击 > 攻击 > 移动 > 待机），
+  `GetStatePlayRate` 里给 `Move` 按 `实际移速 / 基础移速` 缩放步频；`GeniuxyTD` 的 Build.cs / uplugin 加了 `GeniuxyAnimation` 依赖。
+- 状态优先级：死亡 > 受击 > 到点攻击 > 移动 > 待机。
   - 移动段播放速率 = `当前移速 / 基础移速`（基础值读属性集 `GetBaseMoveSpeed()`，即 `DT_EnemyBaseStats` 的 `BaseMoveSpeed`；夹 0.1–3 倍）：减速塔下步频跟着慢，不滑步；
   动画本身的快慢调**序列资产里的 RateScale**（`AdvanceDelta = DeltaSeconds × 段播放速率 × 序列->RateScale`，原生求值里漏乘过 RateScale 会让资产里改 Play Rate 不生效——已补上），敌人表里不再放什么系数 / 基准速度列；
   - **攻击 = 服务器复制的攻击状态 + 动画上的 AnimNotify 扣血**（12.24 追加，原先是 `Attacking` 状态一直循环攻击动作）：
