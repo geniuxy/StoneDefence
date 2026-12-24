@@ -262,10 +262,11 @@ void ATDEnemyBase::HandleArrived()
 	{
 		SetEnemyState(ETDEnemyState::Exploding);
 		ApplyBaseDamageOnce();
-		// 自爆：当一次溅射冲击波播给所有客户端（没有别的专属特效资源）
+		// 自爆：播给所有客户端；方向传敌人身后（-朝向）让爆炸朝来路喷
 		if (UGeAbilitySystemComponent* EnemyASC = GetAbilitySystemComponent())
 		{
-			EnemyASC->NetMulticast_PlayLocalCue(TDTags::TD_Cue_Splash, GetActorLocation(), 250.f);
+			EnemyASC->NetMulticast_PlayLocalCue(
+				TDTags::TD_Cue_Explode, GetActorLocation(), 250.f, -GetActorForwardVector());
 		}
 		NotifyWaveRemoved();
 		// 不能同帧 Destroy：NetMulticast 是排队到帧末才发的，立刻销毁会把 RPC 一起丢掉（客户端看不到自爆特效）
@@ -381,7 +382,7 @@ void ATDEnemyBase::OnDeath(AActor* Killer)
 	// 死亡特效：服务器判定，借敌人自己的 ASC 广播给所有客户端（客户端也有这份 ASC）
 	if (UGeAbilitySystemComponent* EnemyASC = GetAbilitySystemComponent())
 	{
-		EnemyASC->NetMulticast_PlayLocalCue(TDTags::TD_Cue_Death, GetActorLocation(), 0.f);
+		EnemyASC->NetMulticast_PlayLocalCue(TDTags::TD_Cue_Death, GetActorLocation(), 0.f, FVector::ZeroVector);
 	}
 
 	// 死亡动画播完再销毁（服务器 Destroy 会复制到客户端，两端一起收尸）

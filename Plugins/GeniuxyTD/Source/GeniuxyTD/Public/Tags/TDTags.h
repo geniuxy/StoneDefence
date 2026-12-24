@@ -31,9 +31,10 @@ namespace TDTags
 	/* 基地受击的本地表现（根必须是 GameplayCue.*）：控制器 ExecuteLocal 发到本地相机，见 TDGameplayCue_BaseHit */
 	GENIUXYTD_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(TD_Cue_BaseHit);
 
-	/* 战斗特效（根是 GameplayCue.*）：炮口 / 命中 / 溅射 / 死亡，见 Cues/TDGameplayCue_Combat */
+	/* 战斗特效（根是 GameplayCue.*）：炮口 / 命中 / 溅射 / 死亡 / 自爆，见 Cues/TDGameplayCue_Combat */
 	GENIUXYTD_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(TD_Cue_Shoot);
 	GENIUXYTD_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(TD_Cue_Impact);
 	GENIUXYTD_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(TD_Cue_Splash);
 	GENIUXYTD_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(TD_Cue_Death);
+	GENIUXYTD_API UE_DECLARE_GAMEPLAY_TAG_EXTERN(TD_Cue_Explode);
 }

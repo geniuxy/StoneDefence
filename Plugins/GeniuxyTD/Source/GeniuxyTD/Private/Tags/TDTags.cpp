@@ -21,4 +21,5 @@ namespace TDTags
 	UE_DEFINE_GAMEPLAY_TAG(TD_Cue_Impact, "GameplayCue.TD.Impact");
 	UE_DEFINE_GAMEPLAY_TAG(TD_Cue_Splash, "GameplayCue.TD.Splash");
 	UE_DEFINE_GAMEPLAY_TAG(TD_Cue_Death, "GameplayCue.TD.Death");
+	UE_DEFINE_GAMEPLAY_TAG(TD_Cue_Explode, "GameplayCue.TD.Explode");
 }

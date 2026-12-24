@@ -539,8 +539,8 @@ void UGeAbilitySystemComponent::OnMontagesLoaded()
 /**********************************************************************/
 
 void UGeAbilitySystemComponent::NetMulticast_PlayLocalCue_Implementation(
-	FGameplayTag CueTag, FVector Location, float Magnitude)
+	FGameplayTag CueTag, FVector Location, float Magnitude, FVector Normal)
 {
 	GeGameplayCue::ExecuteLocal(
-		GetOwner(), CueTag, GeGameplayCue::MakeParams(GetOwner(), Location, Magnitude));
+		GetOwner(), CueTag, GeGameplayCue::MakeParams(GetOwner(), Location, Magnitude, Normal));
 }

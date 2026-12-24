@@ -187,7 +187,8 @@ public:
 	/**
 	 * 多端同步的表现：服务器调一次，本地先播、再广播给所有看得到这个 ASC 的客户端。
 	 * 塔 / 敌人都不带连接，走 `ExecuteGameplayCue` 的 owner-only 广播发不到别人那里。
+	 * Normal 是表现朝向（enemy 身后 / 子弹飞行方向之类），零向量 = 不转。
 	 */
 	UFUNCTION(NetMulticast, Unreliable)
-	void NetMulticast_PlayLocalCue(FGameplayTag CueTag, FVector Location, float Magnitude);
+	void NetMulticast_PlayLocalCue(FGameplayTag CueTag, FVector Location, float Magnitude, FVector Normal);
 };

@@ -61,6 +61,7 @@ void FGeniuxyTDModule::StartupModule()
 	GeGameplayCue::RegisterNativeNotify(TDTags::TD_Cue_Impact, UTDGameplayCue_Impact::StaticClass());
 	GeGameplayCue::RegisterNativeNotify(TDTags::TD_Cue_Splash, UTDGameplayCue_Splash::StaticClass());
 	GeGameplayCue::RegisterNativeNotify(TDTags::TD_Cue_Death, UTDGameplayCue_Death::StaticClass());
+	GeGameplayCue::RegisterNativeNotify(TDTags::TD_Cue_Explode, UTDGameplayCue_Explode::StaticClass());
 }
 
 void FGeniuxyTDModule::ShutdownModule()

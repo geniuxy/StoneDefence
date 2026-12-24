@@ -1333,15 +1333,18 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 ### 12.24 进度（② 特效：炮口 / 命中 / 溅射 / 死亡）
 
 **做法：`GameplayCue.TD.*` 四个 cue + 原生 Notify 播 ParagonMinions 现成的 Cascade 粒子（不建新资产）**
-- tag 在 `TDTags`：`TD_Cue_Shoot / Impact / Splash / Death`（`GameplayCue.TD.Shoot/Impact/Splash/Death`），`GeniuxyTD::StartupModule` 里 `RegisterNativeNotify` 登记。
-- Notify 在 `Cues/TDGameplayCue_Combat`（`UTDGameplayCue_Combat.h/.cpp`）：基类 `UTDGameplayCue_ParticleBase` 的 `OnExecute` 用 `UGameplayStatics::SpawnEmitterAtLocation` 在 cue 位置播 `UParticleSystem`（`LocationOffset` / `bFaceNormal` 用 cue 的 Normal 朝向 / `bScaleFromMagnitude` 溅射按 `RawMagnitude` 等比例、`MagnitudeScaleRadius` 默认 250 → 1 倍；没配粒子退回基类调试球）。四个子类构造函数里 `FObjectFinder` 指粒子：
+- tag 在 `TDTags`：`TD_Cue_Shoot / Impact / Splash / Death / Explode`（`GameplayCue.TD.*`），`GeniuxyTD::StartupModule` 里 `RegisterNativeNotify` 登记。
+- Notify 在 `Cues/TDGameplayCue_Combat`（`UTDGameplayCue_Combat.h/.cpp`）：基类 `UTDGameplayCue_ParticleBase` 的 `OnExecute` 用 `UGameplayStatics::SpawnEmitterAtLocation` 在 cue 位置播 `UParticleSystem`（`LocationOffset` / `bFaceNormal` 用 cue 的 Normal 朝向 / `bScaleFromMagnitude` 按 `RawMagnitude` 等比例、`MagnitudeScaleRadius` 默认 250 → 1 倍；没配粒子退回基类调试球）。五个子类构造函数里 `FObjectFinder` 指粒子：
   - 炮口 `P_MinionMuzzle`（`ParagonMinions/FX/Particles/Minions/Shared`）
-  - 命中 `P_Minion_Melee_Impact`（同上）
-  - 溅射 `P_PH_Shockwave_V2`（`.../Prime_Helix/Abilities/SpecialAttack2/FX`）
-  - 死亡 `P_Death_Default`（`.../SharedGameplay/States/Death/FX`，`LocationOffset` Z+60 抬到胸口）
-- 播放点：`TDProjectileBase::BeginPlay` 发 `TD_Cue_Shoot`（本地两端各播）；`PlayImpactCue` 用虚函数 `GetImpactCueTag()`（默认 `TD_Cue_Impact`，`TDSplashProjectile` 覆写成 `TD_Cue_Splash`，`GetImpactCueMagnitude()` 传 `SplashRadius` 供缩放）；`ATDEnemyBase::OnDeath` 借敌人自己的 ASC `NetMulticast_PlayLocalCue(TD_Cue_Death)` 广播给所有客户端；自爆分支（`HandleArrived`）播 `TD_Cue_Splash`（半径 250）。
+  - 命中 `P_Minion_Melee_Impact`（同上，GPU Sprite）
+  - 溅射 `P_Dragon_Fireball_WorldImpact`（`.../Minions/Dragon/FX`，火球落地爆裂；`bScaleFromMagnitude` 按 `SplashRadius` 缩放）
+  - 死亡 `P_Death_Default`（`.../SharedGameplay/States/Death/FX`，GPU Sprite，`LocationOffset` Z+60 抬到胸口）
+  - 自爆 `P_Death_Dir_Blast`（同上目录，GPU Sprite 橙色爆裂）
+- **踩坑：Cascade 粒子不吃组件缩放**：原来溅射用的 `P_PH_Shockwave_V2`（Prime_Helix 冲击波）画面用**本地空间网格发射器**，实测同一个 PSC 以 scale 1 和 0.1 生成出来画面一样大（组件缩放对网格发射器无效，GPU Sprite 发射器才吃 `LocalToWorldScale`）；所以 `TD.CueVfxScale` / `SplashRadius` 对它没反应。挑特效资产时别用网格发射器的，或在编辑器里 spawn 两个不同 scale 的 PSC 对比确认。
+- 播放点：`TDProjectileBase::BeginPlay` 发 `TD_Cue_Shoot`（本地两端各播）；`PlayImpactCue` 用虚函数 `GetImpactCueTag()`（默认 `TD_Cue_Impact`，`TDSplashProjectile` 覆写成 `TD_Cue_Splash`，`GetImpactCueMagnitude()` 传 `SplashRadius` 供缩放）；`ATDEnemyBase::OnDeath` 借敌人自己的 ASC `NetMulticast_PlayLocalCue(TD_Cue_Death)` 广播给所有客户端；自爆分支（`HandleArrived`）播 `TD_Cue_Explode`（半径 250）——注意要延迟一帧销毁（`SetLifeSpan(0.1f)` + 藏网格），同帧 `Destroy()` 会把排队的 `NetMulticast` 丢掉、客户端看不到；服务器端 `GetMesh()->VisibilityBasedAnimTickOption = AlwaysTickPose` 仍要留着（攻击动画 Notify 扣血）。
 - 旧的 `Ge_Cue_Debug_Shoot/_DebugImpact` 留着当兜底；换美术改 `TDGameplayCue_Combat.cpp` 构造函数里的 `FObjectFinder` 路径即可（要 Niagara 就换 `UNiagaraFunctionLibrary::SpawnSystemAtLocation`，`NiagaraSystemFactoryNew` 只能建空系统、Python 搭不了发射器图）。
-- 待验证：重开编辑器后打一局看四类特效（炮口在子弹出生点、命中在目标身上、溅射圈按半径、死亡在尸体胸口）。
+- 调试：`TD.CueVfxScale`（全局粒子倍率，立刻生效）、`TD.SplashRadius`（临时覆盖溅射半径：伤害范围/调试球/冲击波缩放一起变）、`Ge.CueDebugDraw 1/0`（GameplayCue 基类调试球总开关，默认关；`UGeGameplayCueNotify_Static` 新增 `bDrawDebugShape`，与 CVar 任一打开就画球）。朝向统一走 `Parameters.Normal`：`UGeAbilitySystemComponent::NetMulticast_PlayLocalCue` 加了 `FVector Normal` 形参（透传到 `MakeParams` 第 4 参，零向量 = 不转）；自爆分支传 `-GetActorForwardVector()`（`P_Death_Dir_Blast` 喷射方向和本地 +X 相反，传身后方向正好朝来路喷），命中广播也带 `-MoveDir`；cue 侧只有 `bFaceNormal`（`bFaceTargetBackward` 已删）。
+- 待验证：重开编辑器后打一局看五类特效（炮口在子弹出生点、命中在目标身上、溅射按半径缩放、死亡在尸体胸口、自爆在爆炸点）。
 
 ## 九、以后再做（demo 收尾后）
 

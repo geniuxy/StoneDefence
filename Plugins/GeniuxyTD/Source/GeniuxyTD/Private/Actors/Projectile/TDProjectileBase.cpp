@@ -116,7 +116,7 @@ void ATDProjectileBase::PlayImpactCue(AActor* HitActor)
 
 	if (TargetASC)
 	{
-		TargetASC->NetMulticast_PlayLocalCue(CueTag, Where, Magnitude);
+		TargetASC->NetMulticast_PlayLocalCue(CueTag, Where, Magnitude, -MoveDir);
 		return;
 	}
 
