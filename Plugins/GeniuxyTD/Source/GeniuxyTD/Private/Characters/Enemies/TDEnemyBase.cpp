@@ -6,6 +6,7 @@
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Comps/GeAbilitySystemComponent.h"
 #include "Engine/AssetManager.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StreamableManager.h"
@@ -261,8 +262,16 @@ void ATDEnemyBase::HandleArrived()
 	{
 		SetEnemyState(ETDEnemyState::Exploding);
 		ApplyBaseDamageOnce();
+		// 自爆：当一次溅射冲击波播给所有客户端（没有别的专属特效资源）
+		if (UGeAbilitySystemComponent* EnemyASC = GetAbilitySystemComponent())
+		{
+			EnemyASC->NetMulticast_PlayLocalCue(TDTags::TD_Cue_Splash, GetActorLocation(), 250.f);
+		}
 		NotifyWaveRemoved();
-		Destroy();
+		// 不能同帧 Destroy：NetMulticast 是排队到帧末才发的，立刻销毁会把 RPC 一起丢掉（客户端看不到自爆特效）
+		GetMesh()->SetVisibility(false);
+		PlaceholderMesh->SetVisibility(false);
+		SetLifeSpan(0.1f);
 		return;
 	}
 
@@ -368,6 +377,12 @@ void ATDEnemyBase::OnDeath(AActor* Killer)
 		FString::Printf(TEXT("[Enemy] %s 被 %s 击杀，赏金 +%d → %s"), *GetName(),
 			Killer ? *Killer->GetName() : TEXT("未知"), Reward, *RewardTarget),
 		TEXT("TD.Enemy.Death"), 3.f, bRewarded ? FColor::Green : FColor::Orange);
+
+	// 死亡特效：服务器判定，借敌人自己的 ASC 广播给所有客户端（客户端也有这份 ASC）
+	if (UGeAbilitySystemComponent* EnemyASC = GetAbilitySystemComponent())
+	{
+		EnemyASC->NetMulticast_PlayLocalCue(TDTags::TD_Cue_Death, GetActorLocation(), 0.f);
+	}
 
 	// 死亡动画播完再销毁（服务器 Destroy 会复制到客户端，两端一起收尸）
 	SetEnemyState(ETDEnemyState::Dead);
