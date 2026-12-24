@@ -108,9 +108,6 @@ protected:
 	/** 这个状态有没有建出来（表里没配资产的状态不会进状态表，条件里先判一下再切） */
 	bool HasAnimationState(const FName& StateName) const { return FindState(StateName) != nullptr; }
 
-	/** 当前"想要的状态"（游戏线程上最近一次判条件的结果） */
-	FName GetRequestedStateName() const { return RequestedStateName; }
-
 	/** 往状态表加一个状态：Animation 必须已经加载好（为空不加，表里没配资产的状态不建），返回加进去的那条（没加返回 nullptr） */
 	static FGeSimpleAnimState* AddState(
 		TArray<FGeSimpleAnimState>& OutStates, const FName& StateName, UAnimSequenceBase* Animation,

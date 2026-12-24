@@ -117,7 +117,7 @@
 | 日期 | 周 | 时长 | 任务（做完什么） | 完成标准 | 完成（打勾/写日期） |
 | --- | --- | --- | --- | --- | --- |
 | 12.23 | 三 | 2h | ①⚑ 美术替换：塔模型 3 个、地面材质 ②卡牌图标进 HUD | 截图发出去不像灰盒 | [✓] 12-23（塔模型表里已有；新建 `M_TD_Ground`/`M_TD_Road`/`M_TD_Platform` 铺到 Floor·27 路砖·11 台子；卡牌图标 `BindWidget` `CommonLazyImage` 接入；另加选中塔材质射程圈 `M_TD_RangeRing`、`GeGameSettings` 调试开关；PIE 实测项见 12.23 进度） |
-| 12.24 | 四 | 2h | ①敌人动画蓝图：走/跑/受击/死亡（复用现有动画包）②特效：炮口、命中、死亡、溅射 | 三种敌人不滑步、不 T-Pose | [✓] 12-24（① 敌人动画状态机收尾完成：`UTDEnemyAnimInstance`（基类 `UGeAnimInstanceSimpleBase`，纯 C++ 状态机）+ `DT_Actor_Enemy` 五段动画，见下；② 特效代码已改：`GameplayCue.TD.Shoot/Impact/Splash/Death` + 原生 Notify 播 ParagonMinions 现成粒子，见下，待重开编辑器验证） |
+| 12.24 | 四 | 2h | ①敌人动画蓝图：走/跑/受击/死亡（复用现有动画包）②特效：炮口、命中、死亡、溅射 | 三种敌人不滑步、不 T-Pose | [✓] 12-24 收尾（① 敌人动画状态机：`UTDEnemyAnimInstance`（基类 `UGeAnimInstanceSimpleBase`，纯 C++ 状态机）+ `DT_Actor_Enemy` 五段动画；② 特效：`GameplayCue.TD.*` 五个 cue（炮口/命中/溅射/死亡/自爆）+ 原生 Notify 播 ParagonMinions 现成粒子，用户 12-25 确认效果可以，见下） |
 | 12.25 | 五 | 2h | ①⚑ 音效 30min + 接入 ②手感：命中停顿、轻微震屏、伤害飘字 | 关声音和开声音玩差别明显 | [ ] ______________ |
 
 ### P5 收尾（12.26 – 12.27，6h）
@@ -1325,14 +1325,14 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
   - 重启编辑器（反射变更已提交，若还没重开）
   - 给三个攻击动画各拖一个 `TD Enemy Base Attack`（`AN_AttackBase`）的 AnimNotify 到挥击那一帧：`Melee/Attack_A`、`Ranged/Fire_A`、`Prime_Helix/Primary_Fire`
   - P4：提交修改的 `/Game/_Blueprints/Data/ActorDefs/DT_Actor_Enemy` + 12 个 HitReact（No Additive）+ 上面三个加了 Notify 的攻击动画；重开编辑器后确认 `DT_Actor_Enemy` 的 `MoveAnimation` 列还在（类型换成了 `UAnimSequenceBase`）
-- 记着的欠账：塔的攻击动画、建造规则「格子默认可建」都记在第九节（demo 收尾后做）；12.24 ② 特效归 12.25。
+- 记着的欠账：塔的攻击动画、建造规则「格子默认可建」都记在第九节（demo 收尾后做）；12.24 ② 特效已在本节下半补齐并验收。
 
 **明天第一条（12.25）**
 - 按 12.25 计划做音效 + 手感（命中停顿 / 轻微震屏 / 伤害飘字）
 
-### 12.24 进度（② 特效：炮口 / 命中 / 溅射 / 死亡）
+### 12.24 进度（② 特效：炮口 / 命中 / 溅射 / 死亡 / 自爆）—— 完成（12.25 收尾确认）
 
-**做法：`GameplayCue.TD.*` 四个 cue + 原生 Notify 播 ParagonMinions 现成的 Cascade 粒子（不建新资产）**
+**做法：`GameplayCue.TD.*` 五个 cue + 原生 Notify 播 ParagonMinions 现成的 Cascade 粒子（不建新资产）**
 - tag 在 `TDTags`：`TD_Cue_Shoot / Impact / Splash / Death / Explode`（`GameplayCue.TD.*`），`GeniuxyTD::StartupModule` 里 `RegisterNativeNotify` 登记。
 - Notify 在 `Cues/TDGameplayCue_Combat`（`UTDGameplayCue_Combat.h/.cpp`）：基类 `UTDGameplayCue_ParticleBase` 的 `OnExecute` 用 `UGameplayStatics::SpawnEmitterAtLocation` 在 cue 位置播 `UParticleSystem`（`LocationOffset` / `bFaceNormal` 用 cue 的 Normal 朝向 / `bScaleFromMagnitude` 按 `RawMagnitude` 等比例、`MagnitudeScaleRadius` 默认 250 → 1 倍；没配粒子退回基类调试球）。五个子类构造函数里 `FObjectFinder` 指粒子：
   - 炮口 `P_MinionMuzzle`（`ParagonMinions/FX/Particles/Minions/Shared`）
@@ -1343,8 +1343,8 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 - **踩坑：Cascade 粒子不吃组件缩放**：原来溅射用的 `P_PH_Shockwave_V2`（Prime_Helix 冲击波）画面用**本地空间网格发射器**，实测同一个 PSC 以 scale 1 和 0.1 生成出来画面一样大（组件缩放对网格发射器无效，GPU Sprite 发射器才吃 `LocalToWorldScale`）；所以 `TD.CueVfxScale` / `SplashRadius` 对它没反应。挑特效资产时别用网格发射器的，或在编辑器里 spawn 两个不同 scale 的 PSC 对比确认。
 - 播放点：`TDProjectileBase::BeginPlay` 发 `TD_Cue_Shoot`（本地两端各播）；`PlayImpactCue` 用虚函数 `GetImpactCueTag()`（默认 `TD_Cue_Impact`，`TDSplashProjectile` 覆写成 `TD_Cue_Splash`，`GetImpactCueMagnitude()` 传 `SplashRadius` 供缩放）；`ATDEnemyBase::OnDeath` 借敌人自己的 ASC `NetMulticast_PlayLocalCue(TD_Cue_Death)` 广播给所有客户端；自爆分支（`HandleArrived`）播 `TD_Cue_Explode`（半径 250）——注意要延迟一帧销毁（`SetLifeSpan(0.1f)` + 藏网格），同帧 `Destroy()` 会把排队的 `NetMulticast` 丢掉、客户端看不到；服务器端 `GetMesh()->VisibilityBasedAnimTickOption = AlwaysTickPose` 仍要留着（攻击动画 Notify 扣血）。
 - 旧的 `Ge_Cue_Debug_Shoot/_DebugImpact` 留着当兜底；换美术改 `TDGameplayCue_Combat.cpp` 构造函数里的 `FObjectFinder` 路径即可（要 Niagara 就换 `UNiagaraFunctionLibrary::SpawnSystemAtLocation`，`NiagaraSystemFactoryNew` 只能建空系统、Python 搭不了发射器图）。
-- 调试：`TD.CueVfxScale`（全局粒子倍率，立刻生效）、`TD.SplashRadius`（临时覆盖溅射半径：伤害范围/调试球/冲击波缩放一起变）、`Ge.CueDebugDraw 1/0`（GameplayCue 基类调试球总开关，默认关；`UGeGameplayCueNotify_Static` 新增 `bDrawDebugShape`，与 CVar 任一打开就画球）。朝向统一走 `Parameters.Normal`：`UGeAbilitySystemComponent::NetMulticast_PlayLocalCue` 加了 `FVector Normal` 形参（透传到 `MakeParams` 第 4 参，零向量 = 不转）；自爆分支传 `-GetActorForwardVector()`（`P_Death_Dir_Blast` 喷射方向和本地 +X 相反，传身后方向正好朝来路喷），命中广播也带 `-MoveDir`；cue 侧只有 `bFaceNormal` + `bFaceOppositeNormal`（面向 Normal 反方向，水平翻 180°；自爆开了它，因为该资产喷射方向与本地 +X 相反），`bFaceTargetBackward` 已删。
-- 待验证：重开编辑器后打一局看五类特效（炮口在子弹出生点、命中在目标身上、溅射按半径缩放、死亡在尸体胸口、自爆在爆炸点）。
+- 调试：`TD.CueVfxScale`（全局粒子倍率，立刻生效）、`TD.SplashRadius`（临时覆盖溅射半径：伤害范围/调试球/冲击波缩放一起变）、`Ge.CueDebugDraw 1/0`（GameplayCue 基类调试球总开关，默认关；`UGeGameplayCueNotify_Static` 只留这个 CVar 控制调试球，不再有类上的 `bDrawDebugShape`）。朝向统一走 `Parameters.Normal`：`UGeAbilitySystemComponent::NetMulticast_PlayLocalCue` 加了 `FVector Normal` 形参（透传到 `MakeParams` 第 4 参，零向量 = 不转）；自爆分支传 `-GetActorForwardVector()`（`P_Death_Dir_Blast` 喷射方向和本地 +X 相反，传身后方向正好朝来路喷），命中广播也带 `-MoveDir`；cue 侧只有 `bFaceNormal` + `bFaceOppositeNormal`（面向 Normal 反方向，水平翻 180°；自爆开了它，因为该资产喷射方向与本地 +X 相反），`bFaceTargetBackward` 已删。
+- 验收：用户 12-25 实测五类特效 OK（炮口 / 命中 / 溅射 / 死亡 / 自爆），2 倍速下相机平移与视角不再加速（`ATDCameraPawn` 用 `DeltaRealTimeSeconds`）；`SHoverTowerCursor` 已迁到 `GeniuxyCommon/Widgets/Cursors/GeSelectableCursor`（`SGeSelectableCursor`）。源码已提交（`742bb1a` / `56f37f2` / `25afab1` 等），最后 `bFaceOppositeNormal` 的改动已暂存待提交。
 
 ## 九、以后再做（demo 收尾后）
 

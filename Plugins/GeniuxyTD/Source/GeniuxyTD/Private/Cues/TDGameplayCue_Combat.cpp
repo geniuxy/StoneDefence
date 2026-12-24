@@ -4,7 +4,6 @@
 #include "HAL/IConsoleManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Particles/ParticleSystem.h"
-#include "Particles/ParticleSystemComponent.h"
 #include "UObject/ConstructorHelpers.h"
 
 namespace
@@ -54,7 +53,7 @@ bool UTDGameplayCue_ParticleBase::OnExecute_Implementation(AActor* MyTarget, con
 	// 粒子自己播完自动销毁，不用挂 Actor
 	UGameplayStatics::SpawnEmitterAtLocation(World, Effect, Location, Rotation, FVector(Scale), true);
 
-	// 测试阶段：播粒子同时保留基类的调试球，范围和命中点一眼看清（正式上线前删掉这一句即可）
+	// 调试球：默认不画，控制台 Ge.CueDebugDraw 1 时由基类画（看范围和命中点）
 	Super::OnExecute_Implementation(MyTarget, Parameters);
 	return true;
 }
@@ -62,8 +61,6 @@ bool UTDGameplayCue_ParticleBase::OnExecute_Implementation(AActor* MyTarget, con
 UTDGameplayCue_Shoot::UTDGameplayCue_Shoot()
 {
 	// 炮口：Minion 通用枪口焰，朝出膛方向
-	Color = FColor(255, 180, 0);
-	Radius = 18.f;
 	bFaceNormal = true;
 
 	static ConstructorHelpers::FObjectFinder<UParticleSystem> EffectFinder(
@@ -77,8 +74,7 @@ UTDGameplayCue_Shoot::UTDGameplayCue_Shoot()
 UTDGameplayCue_Impact::UTDGameplayCue_Impact()
 {
 	// 命中：Minion 通用受击火花
-	Color = FColor::White;
-	Radius = 50.f;
+	EffectScale = 1.5f;
 	bFaceNormal = true;
 
 	static ConstructorHelpers::FObjectFinder<UParticleSystem> EffectFinder(
@@ -92,9 +88,6 @@ UTDGameplayCue_Impact::UTDGameplayCue_Impact()
 UTDGameplayCue_Splash::UTDGameplayCue_Splash()
 {
 	// 溅射：Dragon 火球落地爆裂（按 RawMagnitude 等比缩放：250cm = 1 倍）
-	Color = FColor(255, 120, 40);
-	Radius = 250.f;
-	Duration = 0.4f;
 	EffectScale = 2.f;
 	bScaleFromMagnitude = true;
 	bRadiusFromMagnitude = true;
@@ -111,9 +104,6 @@ UTDGameplayCue_Explode::UTDGameplayCue_Explode()
 {
 	// 自爆：橙色爆裂（GPU Sprite，吃组件缩放）；半径按 RawMagnitude 缩放（传 250 = 1 倍）；朝 cue 的 Normal（敌人身后）喷
 	// 注：P_Death_Dir_Blast 的喷射方向和本地 +X 相反，所以调用方传的是 -GetActorForwardVector()
-	Color = FColor(255, 120, 40);
-	Radius = 250.f;
-	Duration = 0.4f;
 	EffectScale = 1.f;
 	bScaleFromMagnitude = true;
 	bRadiusFromMagnitude = true;
@@ -131,8 +121,6 @@ UTDGameplayCue_Explode::UTDGameplayCue_Explode()
 UTDGameplayCue_Death::UTDGameplayCue_Death()
 {
 	// 死亡：通用死亡烟团，放到胸口高度
-	Color = FColor::Silver;
-	Radius = 40.f;
 	LocationOffset = FVector(0.f, 0.f, 60.f);
 
 	static ConstructorHelpers::FObjectFinder<UParticleSystem> EffectFinder(

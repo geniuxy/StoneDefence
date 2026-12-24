@@ -39,8 +39,4 @@ protected:
 	/** 画多久（秒） */
 	UPROPERTY(EditDefaultsOnly, Category = "Ge|Cue", meta = (ClampMin = "0"))
 	float Duration = 0.15f;
-
-	/** 调试：画基类的调试球（默认关；控制台 `Ge.CueDebugDraw 1` 可一次性把所有 cue 的调试球打开） */
-	UPROPERTY(EditDefaultsOnly, Category = "Ge|Cue")
-	bool bDrawDebugShape = false;
 };

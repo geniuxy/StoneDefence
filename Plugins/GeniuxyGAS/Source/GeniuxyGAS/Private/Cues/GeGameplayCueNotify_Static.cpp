@@ -17,8 +17,8 @@ namespace
 bool UGeGameplayCueNotify_Static::OnExecute_Implementation(AActor* MyTarget, const FGameplayCueParameters& Parameters) const
 {
 #if ENABLE_DRAW_DEBUG
-	// 调试球默认不画：类上 bDrawDebugShape 打开，或者控制台 Ge.CueDebugDraw 1 全局打开
-	if (!bDrawDebugShape && !GCueDebugDraw)
+	// 调试球默认不画：控制台 Ge.CueDebugDraw 1 全局打开
+	if (!GCueDebugDraw)
 	{
 		return false;
 	}
