@@ -53,7 +53,9 @@ void ATDCameraPawn::Tick(float DeltaSeconds)
 	const FVector Forward = YawRotation.Vector();
 	const FVector Right = FRotationMatrix(YawRotation).GetUnitAxis(EAxis::Y);
 
-	AddActorWorldOffset((Forward * PanInput.Y + Right * PanInput.X) * PanSpeed * SpeedScale * DeltaSeconds, false);
+	// 平移用真实时间：2 倍速改的是 WorldSettings 的 TimeDilation，WASD / 鼠标贴边不该跟着变快
+	const float RealDeltaSeconds = GetWorld() ? GetWorld()->DeltaRealTimeSeconds : DeltaSeconds;
+	AddActorWorldOffset((Forward * PanInput.Y + Right * PanInput.X) * PanSpeed * SpeedScale * RealDeltaSeconds, false);
 }
 
 /**********************************************************************/
