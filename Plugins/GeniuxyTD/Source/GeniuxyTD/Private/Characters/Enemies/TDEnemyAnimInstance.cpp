@@ -26,7 +26,7 @@ void UTDEnemyAnimInstance::BuildAnimationStates(TArray<FGeSimpleAnimState>& OutS
 
 void UTDEnemyAnimInstance::BuildAnimationTransitions(TArray<FGeSimpleAnimTransition>& OutTransitions)
 {
-	// 顺序即优先级：死亡 > 受击 > 攻击 > 移动 > 待机（第一个成立的条件生效）
+	// 顺序即优先级：死亡 > 受击 > 攻击 > 移动（仅 Moving）> 待机（到点不打 / 两发之间都落这）
 	AddTransition(OutTransitions, TEXT("Death"), [this]()
 	{
 		return bCachedDead && HasAnimationState(TEXT("Death"));
@@ -42,7 +42,9 @@ void UTDEnemyAnimInstance::BuildAnimationTransitions(TArray<FGeSimpleAnimTransit
 	});
 	AddTransition(OutTransitions, TEXT("Move"), [this]()
 	{
-		return CachedMoveSpeed > KINDA_SMALL_NUMBER && HasAnimationState(TEXT("Move"));
+		// 必须限定在 Moving：到点后 EnemyState 变成 Attacking / Exploding，但属性集里的移速还是 300
+		return CachedEnemyState == ETDEnemyState::Moving && CachedMoveSpeed > KINDA_SMALL_NUMBER &&
+			HasAnimationState(TEXT("Move"));
 	});
 	AddTransition(OutTransitions, TEXT("Idle"), [this]()
 	{

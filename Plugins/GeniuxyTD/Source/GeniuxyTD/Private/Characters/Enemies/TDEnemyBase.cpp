@@ -138,7 +138,9 @@ void ATDEnemyBase::Tick(float DeltaSeconds)
 		if (AttackAnim && FMath::RoundToInt(GetAttackDamage()) > 0)
 		{
 			bAttackSwinging = true;
-			AttackSwingRemaining = AttackAnim->GetPlayLength();
+			// 状态保持到动画播完（序列 RateScale ≠ 1 时实际时长是 长度 / RateScale，不然状态和画面差一截）
+			const float RateScale = AttackAnim->RateScale;
+			AttackSwingRemaining = RateScale > KINDA_SMALL_NUMBER ? AttackAnim->GetPlayLength() / RateScale : AttackAnim->GetPlayLength();
 		}
 	}
 }
@@ -264,9 +266,9 @@ void ATDEnemyBase::HandleArrived()
 		return;
 	}
 
-	// 停在终点打基地：进状态先等一个 AttackInterval，第一下由 Tick 到点再打
+	// 停在终点打基地：先立刻挥一刀（冷却归零，下一帧 Tick 起手），之后的节奏按 AttackInterval
 	SetEnemyState(ETDEnemyState::Attacking);
-	BaseAttackCooldown = FMath::Max(GetAttackInterval(), 0.05f);
+	BaseAttackCooldown = 0.f;
 }
 
 void ATDEnemyBase::ApplyBaseDamageOnce()

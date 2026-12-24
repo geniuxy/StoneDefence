@@ -117,7 +117,7 @@
 | 日期 | 周 | 时长 | 任务（做完什么） | 完成标准 | 完成（打勾/写日期） |
 | --- | --- | --- | --- | --- | --- |
 | 12.23 | 三 | 2h | ①⚑ 美术替换：塔模型 3 个、地面材质 ②卡牌图标进 HUD | 截图发出去不像灰盒 | [✓] 12-23（塔模型表里已有；新建 `M_TD_Ground`/`M_TD_Road`/`M_TD_Platform` 铺到 Floor·27 路砖·11 台子；卡牌图标 `BindWidget` `CommonLazyImage` 接入；另加选中塔材质射程圈 `M_TD_RangeRing`、`GeGameSettings` 调试开关；PIE 实测项见 12.23 进度） |
-| 12.24 | 四 | 2h | ①敌人动画蓝图：走/跑/受击/死亡（复用现有动画包）②特效：炮口、命中、死亡、溅射 | 三种敌人不滑步、不 T-Pose | [ ] ①✓ 12-24（`UTDEnemyAnimInstance` 原生状态机 + `DT_Actor_Enemy` 五段动画，见下）；② 特效明天做 |
+| 12.24 | 四 | 2h | ①敌人动画蓝图：走/跑/受击/死亡（复用现有动画包）②特效：炮口、命中、死亡、溅射 | 三种敌人不滑步、不 T-Pose | [✓] 12-24（① 敌人动画状态机收尾完成：`UTDEnemyAnimInstance`（基类 `UGeAnimInstanceSimpleBase`，纯 C++ 状态机）+ `DT_Actor_Enemy` 五段动画，见下；② 特效 12.25 做） |
 | 12.25 | 五 | 2h | ①⚑ 音效 30min + 接入 ②手感：命中停顿、轻微震屏、伤害飘字 | 关声音和开声音玩差别明显 | [ ] ______________ |
 
 ### P5 收尾（12.26 – 12.27，6h）
@@ -1300,7 +1300,7 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
   对 additive 序列调 `GetAnimationPose` 出来的是「相对基准的偏移量」（旋转≈单位、位移≈0）不是完整 pose，当全身姿势用整只怪就塌没了。
   处理：12 个 HitReact（Melee / Ranged / Prime_Helix 的四个方向）的 `Additive Anim Type` 全部改成 `No Additive` 并存盘
   （`Saved/Scripts/td_hitreact_no_additive.py`；用户先清了 Base Pose，脚本再补成 No Additive，不然只是"RefPoseSeq 为空"的半残状态）；
-  代码里 `LoadAnimationAssets` 加了 `RejectAdditive` 守卫：遇到 additive 序列打橙色警告（`TD.EnemyAnim.Additive`）并当没配，
+  代码里的守卫统一在基类 `UGeAnimInstanceSimpleBase::NativeInitializeAnimation`：遇到 additive 序列打橙色警告（`AnimSimple.Additive`）并当没配，
   以后再配到 additive 也只会不播、不会塌。**不做 additive 叠加层**：受击时僵直停步，全身受击动作本来就是对的；
   以后想做"边走边挨打"再在 `Evaluate` 里加 `AccumulateAdditivePose`。
 - 资产（命令脚本 `Saved/Scripts/td_enemy_anim_assets.py` 填的表，骨架已校验一致）：
@@ -1309,18 +1309,23 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
   - Flying（Prime_Helix 自己的骨架）：移动留空（悬停用待机）、待机 `Prime_Helix/Animations/Idle`、攻击 `Primary_Fire`、受击 `Hitreact_Fwd`、死亡 `Death`。
 
 **12.24 怎么验（待 PIE 实测）**
-- 三种怪移动时播走 / 跑（不再单节点循环）；到终点停下后打一发播一次攻击动作、播完回待机（攻速 2.5s 时能明显看到待机段），飞行兵悬停播待机。
+- 三种怪移动时播走 / 跑（不再单节点循环）；到终点先立刻挥一刀、播完回待机，之后按 `AttackInterval` 周期打（攻速 2.5s 时能明显看到待机段），飞行兵悬停播待机。
+- 攻击动作**播到 `AN_AttackBase` 那一帧**才扣基地血 / 屏抖（三个攻击动画必须各挂一个 Notify，没挂就只挥手不扣血；对齐位置在 AnimSequence 里拖 Notify）。
 - 被单体 / 溅射塔打中（僵直）瞬间播受击（不再消失一下）；被击杀后尸体播完死亡动画、再停 `DeathHoldTime` 秒（默认 2s）才消失，这期间塔不朝尸体开火。
 - 死亡后的停留时间要调就改 `DT_Actor_Enemy` 的 `DeathHoldTime`（0 = 动画播完立刻消失），改表即可、不用重编。
-- 减速塔打中后步频明显变慢（移速 300 → 减速比例同播放速率）。
-- 联机（Play As Client）：客户端也能看到死亡动画、受击、攻击段（状态 / 攻击计数 / 移速都走属性复制）。
+- 减速塔打中后步频明显变慢（播放速率 = 当前移速 / 属性表 `BaseMoveSpeed`）；动画本身快慢要调就改序列的 `RateScale`（原生求值已乘上它，`AttackSwingRemaining` 也按 `长度 / RateScale` 算）。
+- 联机（Play As Client）：客户端也能看到死亡动画、受击、攻击段（状态 / `bAttackSwinging` 攻击状态 / 移速都走属性复制）。
 
-**待做（用户侧）**
-- 重启编辑器并完整重编一次（新增 `UAN_AttackBase` UCLASS、`UTDEnemyAnimInstance` / `ATDEnemyBase` 新成员，都是反射变更）
-- 给三个攻击动画各拖一个 `TD Enemy Base Attack` 的 AnimNotify 到挥击那一帧：`Melee/Attack_A`、`Ranged/Fire_A`、`Prime_Helix/Primary_Fire`
-  （AnimSequence 直接加即可；不加则这型怪只会挥手、不扣血）
-- P4：提交修改的 `/Game/_Blueprints/Data/ActorDefs/DT_Actor_Enemy` + 12 个 HitReact（`Melee`/`Ranged`/`Prime_Helix` 各 4 个方向，改成了 No Additive；只用得到 3 个 Front，其余 9 个可还原）+ 上面三个加了 Notify 的攻击动画
-- 源码改动已暂存未提交
+**12.24 收尾（① 敌人动画状态机：完成，代码已提交 `4043516` / `ddef204` 等）**
+- 代码定稿：`UGeAnimInstanceSimpleBase`（`Plugins/GeniuxyAnimation/.../Animations/Instances/`，通用纯 C++ 状态机基类，不建 ABP；`BuildAnimationStates` + `BuildAnimationTransitions` 两张表 + `AddState` / `AddTransition` 静态工具；`GetStatePlayRate` / `ShouldRestartCurrentState` / `GetDefaultBlendTime` 钩子；`BuildAnimationStates` 只初始化调一次，传进来的动画必须已加载好）+ `UTDEnemyAnimInstance`（只声明 Idle/Move/Attack/Hit/Death 五状态 + 优先级条件）；
+  `UAN_AttackBase`（`Animations/AnimNotifies/`）攻击动画 Notify 扣血；`ATDEnemyBase` 复制 `bAttackSwinging` + 服务器 `AttackSwingRemaining` 倒计时、`GetBaseMoveSpeed()`；`FTDEnemyDef::MoveAnimation` 统一成 `UAnimSequenceBase`（`MoveAnimationPlayRateScale` 已删，序列 `RateScale` 生效）；`GeniuxyTD` 依赖 `GeniuxyAnimation`。
+- 踩坑（12.24 收尾后的回归）：拆成条件表时丢了「`Attacking` 且不在挥击 → 待机」那一档，到点后 `EnemyState` 变了但属性集的移速还是 300，
+  无条件落到 `Move` → 走到基地后原地播走路动画；修法：`Move` 条件限定 `EnemyState == Moving`（其它状态不成立就落到最后的 `Idle`）。
+- 遗留（用户侧）：
+  - 重启编辑器（反射变更已提交，若还没重开）
+  - 给三个攻击动画各拖一个 `TD Enemy Base Attack`（`AN_AttackBase`）的 AnimNotify 到挥击那一帧：`Melee/Attack_A`、`Ranged/Fire_A`、`Prime_Helix/Primary_Fire`
+  - P4：提交修改的 `/Game/_Blueprints/Data/ActorDefs/DT_Actor_Enemy` + 12 个 HitReact（No Additive）+ 上面三个加了 Notify 的攻击动画；重开编辑器后确认 `DT_Actor_Enemy` 的 `MoveAnimation` 列还在（类型换成了 `UAnimSequenceBase`）
+- 记着的欠账：塔的攻击动画、建造规则「格子默认可建」都记在第九节（demo 收尾后做）；12.24 ② 特效归 12.25。
 
 **明天第一条（12.25）**
 - 补 12.24 的 ② 特效（炮口 / 命中 / 死亡 / 溅射），再按 12.25 计划做音效 + 手感（命中停顿 / 轻微震屏 / 伤害飘字）
