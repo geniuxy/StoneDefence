@@ -18,7 +18,6 @@
 #include "Grid/TDGridVolume.h"
 #include "InputCoreTypes.h"
 #include "Materials/MaterialInterface.h"
-#include "Rendering/DrawElementTypes.h"
 #include "Tags/TDTags.h"
 #include "Types/TDTowerDef.h"
 #include "UObject/ConstructorHelpers.h"
@@ -27,49 +26,11 @@
 #include "Utils/GeInputHelper.h"
 #include "Utils/GeWorldHelper.h"
 #include "Wave/TDWaveSubsystem.h"
-#include "Widgets/SLeafWidget.h"
+#include "Widgets/Cursors/GeSelectableCursor.h"
 #include "Widgets/TDWidgetDebugPanel.h"
 #include "Widgets/TDWidgetGameMain.h"
 #include "Widgets/TDWidgetGameResult.h"
 #include "Widgets/TDWidgetTowerDetail.h"
-
-namespace
-{
-	/** 悬停在可选中塔上的提示光标：淡绿色箭头，热点和系统光标一样在左上角 */
-	class SHoverTowerCursor : public SLeafWidget
-	{
-	public:
-		SLATE_BEGIN_ARGS(SHoverTowerCursor) {}
-		SLATE_END_ARGS()
-
-		void Construct(const FArguments& InArgs) {}
-
-		virtual FVector2D ComputeDesiredSize(float LayoutScaleMultiplier) const override
-		{
-			return FVector2D(16.f, 20.f);
-		}
-
-		virtual int32 OnPaint(
-			const FPaintArgs& Args,
-			const FGeometry& AllottedGeometry,
-			const FSlateRect& MyCullingRect,
-			FSlateWindowElementList& OutDrawElements,
-			int32 LayerId,
-			const FWidgetStyle& InWidgetStyle,
-			bool bParentEnabled) const override
-		{
-			const FLinearColor Color(0.55f, 1.f, 0.55f, 0.95f);
-			const TArray<FVector2f> ArrowPoints = {
-				FVector2f(0.f, 0.f), FVector2f(0.f, 16.f), FVector2f(4.f, 12.f),
-				FVector2f(7.f, 19.f), FVector2f(10.f, 17.5f), FVector2f(7.f, 10.5f),
-				FVector2f(12.f, 10.5f), FVector2f(0.f, 0.f),
-			};
-			FSlateDrawElement::MakeLines(OutDrawElements, LayerId, AllottedGeometry.ToPaintGeometry(), ArrowPoints,
-				ESlateDrawEffect::None, Color, true, 1.8f);
-			return LayerId + 1;
-		}
-	};
-}
 
 ATDPlayerControllerBase::ATDPlayerControllerBase()
 {
@@ -652,7 +613,7 @@ void ATDPlayerControllerBase::SetHoverCursorEnabled(bool bEnabled)
 	{
 		if (!HoverCursorWidget.IsValid())
 		{
-			HoverCursorWidget = SNew(SHoverTowerCursor);
+			HoverCursorWidget = SNew(SGeSelectableCursor);
 		}
 
 		GameViewport->SetSoftwareCursorWidget(EMouseCursor::Default, HoverCursorWidget);

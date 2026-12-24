@@ -38,6 +38,9 @@ public class GeniuxyCommon : ModuleRules
 				// 公共头 Actors/GeProjectileBase.h 里带着 FGameplayEffectSpecHandle，
 				// 引用它的模块必须有 GameplayAbilities 的 include path，所以放 public
 				"GameplayAbilities",
+				// 公共头 Widgets/Cursors/GeSelectableCursor.h 继承了 SLeafWidget，Slate / SlateCore 也得 public
+				"Slate",
+				"SlateCore",
 				// ... add other public dependencies that you statically link with here ...
 			}
 		);
@@ -48,8 +51,6 @@ public class GeniuxyCommon : ModuleRules
 			{
 				"CoreUObject",
 				"Engine",
-				"Slate",
-				"SlateCore",
 				"GameplayTags",
 				// ... add private dependencies that you statically link with here ...	
 			}

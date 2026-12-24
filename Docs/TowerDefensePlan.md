@@ -882,7 +882,7 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
   不再按「光标下的地面格」：透视相机（弹簧臂 2000、pitch -65°）下点塔身 / 塔顶时，光标射线落到地面会偏到
   后面的格子，越靠屏幕边缘偏得越多（中间好点、右下角点不中就是这个原因）。
   悬停提示：`PlayerTick` 里 `UpdateHoverCursor` 用同一个命中判断，没在放塔且悬停到塔 → 光标换成淡绿色箭头
-  （`SHoverTowerCursor` + `UGameViewportClient::SetSoftwareCursorWidget(Default, ...)`），离开恢复系统默认。
+  （`SGeSelectableCursor`（`GeniuxyCommon/Widgets/Cursors/GeSelectableCursor.h`，原 `SHoverTowerCursor` 挪进 Common 并改名）+ `UGameViewportClient::SetSoftwareCursorWidget(Default, ...)`），离开恢复系统默认。
 - **面板**：`UTDWidgetTowerDetail`（`BindWidget`：`TowerNameText` / `LevelText` / `StatsText` / `UpgradeButton` / `SellButton`，
   按钮是 `UGeCommonButtonBase`，用它的 `OnClicked()` 非 Dynamic 事件）；控制器建它（`TowerPanelClass`，和 `GameWidget` 分开建，
   没选中时自己 `Collapsed`）；绑控制器选中 / `PlayerState::OnGoldChanged` / 塔 `OnTowerChanged` 三份委托，不轮询。
