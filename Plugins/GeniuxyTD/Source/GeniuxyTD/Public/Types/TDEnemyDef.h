@@ -8,7 +8,7 @@
 #include "TDEnemyDef.generated.h"
 
 class ATDEnemyBase;
-class UAnimationAsset;
+class UAnimSequenceBase;
 class UMaterialInterface;
 class USkeletalMesh;
 
@@ -35,6 +35,8 @@ enum class ETDEnemyState : uint8
 	Attacking,
 	/** 到终点自爆：只存在一瞬，随后销毁 */
 	Exploding,
+	/** 已死：尸体停留播死亡动画，随后销毁（复制给客户端切死亡表现） */
+	Dead,
 };
 
 /** 数据表注册 ID：Project Settings → Ge Data Tables 里那一条的 TableId */
@@ -77,9 +79,29 @@ struct FTDEnemyDef : public FTableRowBase
 	UPROPERTY(EditAnywhere)
 	TSoftObjectPtr<UMaterialInterface> BodyMaterial;
 
-	/** 移动循环动画（走 / 跑，必须是不带根运动的原地动画）：留空就不播 */
+	/** 移动循环动画（走 / 跑，必须是不带根运动的原地动画）：留空则移动时回落到待机 */
 	UPROPERTY(EditAnywhere)
-	TSoftObjectPtr<UAnimationAsset> MoveAnimation;
+	TSoftObjectPtr<UAnimSequenceBase> MoveAnimation;
+
+	/** 待机循环（到点停下 / 没移速时播）：留空则回落到 MoveAnimation */
+	UPROPERTY(EditAnywhere)
+	TSoftObjectPtr<UAnimSequenceBase> IdleAnimation;
+
+	/** 攻击动作（打一发播一次，靠上面挂的 AN_AttackBase 扣血）：留空就只待机、不扣血 */
+	UPROPERTY(EditAnywhere)
+	TSoftObjectPtr<UAnimSequenceBase> AttackAnimation;
+
+	/** 受击（僵直期间播一次）：留空就不播受击动作 */
+	UPROPERTY(EditAnywhere)
+	TSoftObjectPtr<UAnimSequenceBase> HitAnimation;
+
+	/** 死亡（播一次并定在最后一帧，播完再销毁）：留空则死亡立即销毁 */
+	UPROPERTY(EditAnywhere)
+	TSoftObjectPtr<UAnimSequenceBase> DeathAnimation;
+
+	/** 死亡动画播完后尸体再停留多久（秒）：0 = 动画一播完就消失 */
+	UPROPERTY(EditAnywhere, meta = (ClampMin = "0.0"))
+	float DeathHoldTime = 2.f;
 
 	/** 到终点后的行为：攻击基地（周期性）/ 自爆（一次性） */
 	UPROPERTY(EditAnywhere)

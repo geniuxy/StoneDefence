@@ -117,7 +117,7 @@
 | 日期 | 周 | 时长 | 任务（做完什么） | 完成标准 | 完成（打勾/写日期） |
 | --- | --- | --- | --- | --- | --- |
 | 12.23 | 三 | 2h | ①⚑ 美术替换：塔模型 3 个、地面材质 ②卡牌图标进 HUD | 截图发出去不像灰盒 | [✓] 12-23（塔模型表里已有；新建 `M_TD_Ground`/`M_TD_Road`/`M_TD_Platform` 铺到 Floor·27 路砖·11 台子；卡牌图标 `BindWidget` `CommonLazyImage` 接入；另加选中塔材质射程圈 `M_TD_RangeRing`、`GeGameSettings` 调试开关；PIE 实测项见 12.23 进度） |
-| 12.24 | 四 | 2h | ①敌人动画蓝图：走/跑/受击/死亡（复用现有动画包）②特效：炮口、命中、死亡、溅射 | 三种敌人不滑步、不 T-Pose | [ ] ______________ |
+| 12.24 | 四 | 2h | ①敌人动画蓝图：走/跑/受击/死亡（复用现有动画包）②特效：炮口、命中、死亡、溅射 | 三种敌人不滑步、不 T-Pose | [ ] ①✓ 12-24（`UTDEnemyAnimInstance` 原生状态机 + `DT_Actor_Enemy` 五段动画，见下）；② 特效明天做 |
 | 12.25 | 五 | 2h | ①⚑ 音效 30min + 接入 ②手感：命中停顿、轻微震屏、伤害飘字 | 关声音和开声音玩差别明显 | [ ] ______________ |
 
 ### P5 收尾（12.26 – 12.27，6h）
@@ -1242,6 +1242,77 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 - ① 敌人动画蓝图：走 / 跑 / 受击 / 死亡（复用 ParagonMinions 现有动画包）
 - ② 特效：炮口、命中、死亡、溅射
 
+### 12.24 进度（敌人动画实例：走 / 待机 / 攻击 / 受击 / 死亡）
+
+**做法：不走动画蓝图资产，状态机 + 序列求值都在 C++（`UTDEnemyAnimInstance`，GeniuxyTD）**
+- 原因：ParagonMinions 只有纯美术、没有 ABP；5.4 的 Python 建不了 AnimGraph，做 ABP 资产成本高；
+  敌人位移不走 CharacterMovement，`UGeAnimInstanceBase` 读到的速度恒为 0（这条在 12.18 后补里就记着）。
+- 自建 `FAnimInstanceProxy` 子类覆盖 `Evaluate`：没有图节点就直接 `UAnimSequenceBase::GetAnimationPose` 求 pose，
+  切段时把旧段冻结在切走那一帧、0.15s 内 `BlendTwoPosesTogether` 混过去；
+  状态机放 `NativeThreadSafeUpdateAnimation`（游戏线程 `NativeUpdateAnimation` 写快照，动画线程只读）。
+- 状态优先级：死亡 > 受击 > 到点攻击 > 移动 > 待机（`ETDEnemyAnimPhase`）。
+  - 移动段播放速率 = `当前移速 / 基础移速`（基础值读属性集 `GetBaseMoveSpeed()`，即 `DT_EnemyBaseStats` 的 `BaseMoveSpeed`；夹 0.1–3 倍）：减速塔下步频跟着慢，不滑步；
+  动画本身的快慢调**序列资产里的 RateScale**（`AdvanceDelta = DeltaSeconds × 段播放速率 × 序列->RateScale`，原生求值里漏乘过 RateScale 会让资产里改 Play Rate 不生效——已补上），敌人表里不再放什么系数 / 基准速度列；
+  - **攻击 = 服务器复制的攻击状态 + 动画上的 AnimNotify 扣血**（12.24 追加，原先是 `Attacking` 状态一直循环攻击动作）：
+    `ATDEnemyBase` 加复制属性 `bAttackSwinging`（冷却到点置真、按攻击动画时长 `AttackSwingRemaining` 到期置假）；
+    动画实例只跟着状态走：`Attacking` 且 `IsAttackSwinging()` → `Attack` 段播一次 `AttackAnimation`（一次性），
+    状态清掉 → 回 `IdleAnimation` 等下一发。**不要在动画实例里自己用 `AttackInterval` 算冷却**（试过：客户端那份和服务器节奏会错开）；
+    **扣血改由攻击动画上的 `UAN_AttackBase`（`Animations/AnimNotifies/AN_AttackBase.h`）负责**：服务器不再在冷却到点直接扣，
+    而是在冷却到点把 `bAttackSwinging` 置真让攻击动作播起来，动画播到 Notify 那一帧才 `ApplyBaseDamageOnce()` —— 伤害 / 屏抖和挥击对齐，
+    位置由美术/你在 AnimSequence 里拖 Notify 定。AnimSequence 可以直接加 AnimNotify，不需要 Montage；
+    自建求值没有资产播放器节点、引擎不会自己收通知：代理 `Update` 里按本帧跨过的时间区间 `GetAnimNotifies` + `AddAnimNotifies` 手动塞进通知队列；
+    服务器侧 `GetMesh()->VisibilityBasedAnimTickOption = AlwaysTickPose`（服务器没渲染，不 Tick 动画 Notify 永远不会触发）；
+    受击打断挥击时 Tick 会把 `bAttackSwinging` 清掉，免得恢复后再播一遍重复触发 Notify；
+    攻击动作只有「动画在、伤害 > 0」才起（`AttackAnimation` 为空 / 伤害 0 就只待机，不空挥手、也不走 Tick 直接扣的兜底）；
+    `ApplyBaseDamageOnce()` 改回 `void`（自爆 / Notify 两个调用点都不看返回值）；
+    攻击间隔 > 动画长度时两发之间有完整待机段（小兵 2.5s 间隔 / `Attack_A` 1.0s → 打一下 → 待机 1.5s）；
+  - 过渡时长：攻击 ↔ 待机之间用 `AttackBlendDuration = 0.35s`（原先全局 0.15s 太快），受击 / 死亡 / 移动仍用 `BlendDuration = 0.15s`；
+  - 受击 / 死亡是一次性段，播到末尾定住（`FAnimationRuntime::AdvanceTime` 不循环就夹在末帧）；重复中僵直从头再播；
+  - 飞行兵没有移动动画，移动时回落到待机（悬停）。
+- `FTDEnemyDef` 新增 5 列：`IdleAnimation` / `AttackAnimation` / `HitAnimation` / `DeathAnimation`（`TSoftObjectPtr<UAnimSequenceBase>`）
+  + `DeathHoldTime`（死亡动画播完后再留多久尸体，默认 2s）；
+  `MoveAnimation` 也统一成 `TSoftObjectPtr<UAnimSequenceBase>`（以前是 `UAnimationAsset`，为老的 `PlayAnimation` 兜底留的，现在不需要 Cast 了）。
+  表里配了任何一段动画 → `ATDEnemyBase::ApplyEnemyAppearance` 改挂 `UTDEnemyAnimInstance`；一段都没配就停在网格默认姿势（旧的 `PlayAnimation` 单节点兜底分支已删：它只在「所有动画都为空」时走，那时 `MoveAnimation` 也为空，永远走不到）。
+- **动画资产异步加载（参考 `ASdCharacterBase::BeginPlay` 的 StreamableManager 套路）**：网格 / 材质还是同步（外观那一步），
+  五段动画改由 `ATDEnemyBase::RequestEnemyAnimationLoad` 走软引用：已在内存（同类怪第二次起）直接挂 `UTDEnemyAnimInstance`；
+  没加载就 `UAssetManager::GetStreamableManager().RequestAsyncLoad`，回调直接绑 `ApplyEnemyAnimInstance`（不再单独包一层回调）
+  （`FStreamableDelegate::CreateUObject` 绑定敌人自己，敌人没了回调自动作废；单次约 1 帧 + 流式加载）。
+  加载期间先 `GetMesh()->SetVisibility(false)` 藏住网格（没 AnimInstance 会露骨架 T-Pose），挂上时 `SetVisibility(true)`。
+  `UTDEnemyAnimInstance::LoadAnimationAssets` 和 `ResolveDeathDuration` 都改成 `Get()`（不再 `LoadSynchronous()` / 不读盘）。
+  **坑**：`TSoftObjectPtr::IsValid()` 只有已加载才 true —— 「表里配没配」要用 `IsNull()`，「要不要发起异步加载」才用 `!IsValid()`。
+- **死亡表现要留尸体**：`ETDEnemyState` 加 `Dead`；`OnDeath` 里 `SetEnemyState(Dead)` + `SetLifeSpan(死亡动画长度 + DeathHoldTime)`
+  （没配死亡动画仍立即 `Destroy`）。死亡的这段时间里：`GetEffectiveMoveSpeed` 归零（推进 / 飞行停步）、
+  `Tick` 与 `HandleArrived` 拦死人不打基地 / 不自爆；塔的 `FindTarget` / `ValidateCurrentTarget` 跳过 `Ge.Stats.Dead`（尸体不再被锁定、不浪费弹）。
+  客户端靠复制的 `EnemyState == Dead` 切死亡动画（比 `Ge.Stats.Dead` 标签复制稳）。
+- **受击会"消失一下"的原因（12.24 修）**：Paragon 的 HitReact 原本是 additive 动画（`AAT_LocalSpaceBase`，基准是它自己的某一帧），
+  对 additive 序列调 `GetAnimationPose` 出来的是「相对基准的偏移量」（旋转≈单位、位移≈0）不是完整 pose，当全身姿势用整只怪就塌没了。
+  处理：12 个 HitReact（Melee / Ranged / Prime_Helix 的四个方向）的 `Additive Anim Type` 全部改成 `No Additive` 并存盘
+  （`Saved/Scripts/td_hitreact_no_additive.py`；用户先清了 Base Pose，脚本再补成 No Additive，不然只是"RefPoseSeq 为空"的半残状态）；
+  代码里 `LoadAnimationAssets` 加了 `RejectAdditive` 守卫：遇到 additive 序列打橙色警告（`TD.EnemyAnim.Additive`）并当没配，
+  以后再配到 additive 也只会不播、不会塌。**不做 additive 叠加层**：受击时僵直停步，全身受击动作本来就是对的；
+  以后想做"边走边挨打"再在 `Evaluate` 里加 `AccumulateAdditivePose`。
+- 资产（命令脚本 `Saved/Scripts/td_enemy_anim_assets.py` 填的表，骨架已校验一致）：
+  - Minion（Melee / Core 骨架）：待机 `Melee/NonCombat_Idle`、攻击 `Melee/Attack_A`、受击 `Melee/HitReact_Front`、死亡 `Melee/Death_A`；
+  - Fast（Ranged / Core 骨架）：待机 `Ranged/Idle_NonCombat_A`、攻击 `Ranged/Fire_A`、受击 `Ranged/HitReact_Front_A`、死亡 `Ranged/Death_Front_A`；
+  - Flying（Prime_Helix 自己的骨架）：移动留空（悬停用待机）、待机 `Prime_Helix/Animations/Idle`、攻击 `Primary_Fire`、受击 `Hitreact_Fwd`、死亡 `Death`。
+
+**12.24 怎么验（待 PIE 实测）**
+- 三种怪移动时播走 / 跑（不再单节点循环）；到终点停下后打一发播一次攻击动作、播完回待机（攻速 2.5s 时能明显看到待机段），飞行兵悬停播待机。
+- 被单体 / 溅射塔打中（僵直）瞬间播受击（不再消失一下）；被击杀后尸体播完死亡动画、再停 `DeathHoldTime` 秒（默认 2s）才消失，这期间塔不朝尸体开火。
+- 死亡后的停留时间要调就改 `DT_Actor_Enemy` 的 `DeathHoldTime`（0 = 动画播完立刻消失），改表即可、不用重编。
+- 减速塔打中后步频明显变慢（移速 300 → 减速比例同播放速率）。
+- 联机（Play As Client）：客户端也能看到死亡动画、受击、攻击段（状态 / 攻击计数 / 移速都走属性复制）。
+
+**待做（用户侧）**
+- 重启编辑器并完整重编一次（新增 `UAN_AttackBase` UCLASS、`UTDEnemyAnimInstance` / `ATDEnemyBase` 新成员，都是反射变更）
+- 给三个攻击动画各拖一个 `TD Enemy Base Attack` 的 AnimNotify 到挥击那一帧：`Melee/Attack_A`、`Ranged/Fire_A`、`Prime_Helix/Primary_Fire`
+  （AnimSequence 直接加即可；不加则这型怪只会挥手、不扣血）
+- P4：提交修改的 `/Game/_Blueprints/Data/ActorDefs/DT_Actor_Enemy` + 12 个 HitReact（`Melee`/`Ranged`/`Prime_Helix` 各 4 个方向，改成了 No Additive；只用得到 3 个 Front，其余 9 个可还原）+ 上面三个加了 Notify 的攻击动画
+- 源码改动已暂存未提交
+
+**明天第一条（12.25）**
+- 补 12.24 的 ② 特效（炮口 / 命中 / 死亡 / 溅射），再按 12.25 计划做音效 + 手感（命中停顿 / 轻微震屏 / 伤害飘字）
+
 ## 九、以后再做（demo 收尾后）
 
 ### 减速空间：进入区域的子弹变慢
@@ -1293,6 +1364,30 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
   Subsystem 只做登记 / 调度 / 生命周期，**不接管各控件自己的数据绑定**；控件类清单放 Subsystem 自己的配置，
   别再往控制器上堆 `T*Class`。
 - **时机**：demo 收尾（12.26–12.27 交付）之后有余力再做，不要为了它返工现有 HUD / 塔面板的数据绑定逻辑。
+
+### 塔的攻击动画（12.24 记下，demo 收尾后做）
+
+- **需求**：塔开火（`TryFire` 发 `TriggerFireEventTags` → `GA_Shoot_*` 出弹）时播攻击动画，不再只有 `IdleAnimation` 单节点循环 + 炮管静态网格转头。
+- **现状**：`FTDTowerDef` 只有 `IdleAnimation`（`TSoftObjectPtr<UAnimationAsset>`）；`ATDTowerBase::StartIdleAnimation()` 是 `BodyMesh->PlayAnimation(..., true)` 单节点循环，没有状态机 / 动画实例。
+  塔身 `WizardSM` 是 `UE4_Mannequin_Skeleton` 骨架，工程现成的 `MagicalAnimSet` / `Frank_RPG_*` 攻击动画可直接用。
+- **建议做法**：
+  - `FTDTowerDef` / `DT_Actor_Tower` 加 `AttackAnimation`（软引用，加载照 12.24 敌人那套：不在路上同步读盘，能异步就异步）；
+  - 触发点放在表现侧：开火时（`TryFire` 发事件的地方 / 已有炮口 cue 的同一个表现点）本地播一次攻击动画，服务器权威的开火判定不动，两端各播各的；
+  - 播放用短状态切换（Idle → 攻击一次性播放 → 回 Idle）或给塔复用一个轻量 AnimInstance 状态机，别每发都切 AnimClass、也别把攻击动画塞进 `GA_Shoot_*` 里（能力只算数值与出弹）。
+- **时机**：demo 收尾（12.27 交付）之后再做，不在 demo 范围；先留着表列位置，别把 `IdleAnimation` 那套改坏。
+
+### 建造规则：格子默认可建（12.24 记下，demo 收尾后做）
+
+- **需求**：塔不必再建在 `ATDBuildPlatform` 上 —— 只要在网格（`ATDGridVolume`）内、没有被明确标成不可建、且不在敌人路径上就能建。
+- **现状**：`ATDGridVolume::CanBuildAt` 的判定顺序是 Blocked（越界 / 路径占格 `PathCells` / 手填 `PreBlockedCells`）→ Occupied → `bRequirePlatformToBuild`（**默认 true**，要求 `HasPlatformAt(Cell)`）；
+  `CanBuildAt` 是放置 / 悬停高亮 / 服务器校验的唯一入口（`TDPlayerControllerBase` 里两处都调它），所以只改网格这一处就行。
+  高台已经只是「抬高 + 好看」：`GetSurfaceZ` 会回落到网格平面高度，没台子的格子塔就落在网格平面上。
+- **改法**：去掉「必须站台子」这条校验（删 `bRequirePlatformToBuild`，或默认改 false 并在关卡里关掉），只保留三条：网格内、不在 Blocked（路径占格 / `PreBlockedCells`）、没被占用（`Occupied`）。
+  `PreBlockedCells` 就是「明确指名不可建」的格子清单（地形 / 装饰用），关卡里要按实际地图补齐 —— 11 个台子以外的地面格子放开后全都能建，得先标清楚哪些不许建。
+  `ATDBuildPlatform` 不退场，仍然提供高台高度 / 台面观感，只是不再是硬性前提。
+- **要顺手确认的**：① 地面格子放塔时 Z 用网格平面高度，别陷进地砖 / 浮空；② 清掉 `bRequirePlatformToBuild` 的注释（`TDGridVolume.h` 里还写着「做陷阱 / 路障塔时用」）；
+  ③ 放置 Ghost 的高亮 / 射程圈在「无台子」格子上正常；④ `PreBlockedCells` 现在只能手填，格子多了可以再加编辑器工具刷，但保持它是「明确不可建」的唯一数据源。
+- **时机**：demo 收尾（12.27 交付）后做。想先试效果不用改代码：把关卡里 `TDGridVolume` 的 `bRequirePlatformToBuild` 勾掉（默认 true）即可。
 
 ## 十、12.12 收尾欠账：代码已就绪，只差配数据
 

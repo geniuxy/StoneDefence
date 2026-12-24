@@ -1,11 +1,14 @@
 #include "Characters/Enemies/TDEnemyBase.h"
 
 #include "Actors/Tower/TDTowerBase.h"
-#include "Animation/AnimationAsset.h"
+#include "Animation/AnimSequenceBase.h"
+#include "Characters/Enemies/TDEnemyAnimInstance.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/AssetManager.h"
 #include "Engine/SkeletalMesh.h"
+#include "Engine/StreamableManager.h"
 #include "Engine/World.h"
 #include "Frameworks/GameStates/TDGameStateBase.h"
 #include "Frameworks/PlayerStates/TDPlayerStateBase.h"
@@ -24,6 +27,9 @@ ATDEnemyBase::ATDEnemyBase(const FObjectInitializer& ObjectInitializer)
 {
 	// 状态机（僵直判定 / 到点周期攻击）在 Tick 里推进
 	PrimaryActorTick.bCanEverTick = true;
+
+	// 服务器没有渲染也要推进动画：攻击扣血靠攻击动画上的 AN_AttackBase，服务器不 Tick 动画就永远不扣血
+	GetMesh()->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPose;
 
 	// 朝向由推进组件 / 飞行自己算，别让控制器转向抢（以后挂 AIController 也一样）
 	bUseControllerRotationYaw = false;
@@ -89,9 +95,18 @@ void ATDEnemyBase::Tick(float DeltaSeconds)
 		return;
 	}
 
+	// 死了只剩尸体演死亡动画，别再打基地
+	if (IsDead())
+	{
+		return;
+	}
+
 	// 僵直：GE（UGE_Stagger）挂的标签期间不推进也不攻击，GE 到期自动恢复
 	if (IsStaggered())
 	{
+		// 受击打断挥击：清掉攻击状态，免得恢复后从头再播一次攻击动作、把 Notify 重复触发一遍
+		bAttackSwinging = false;
+		AttackSwingRemaining = 0.f;
 		return;
 	}
 
@@ -100,12 +115,31 @@ void ATDEnemyBase::Tick(float DeltaSeconds)
 		return;
 	}
 
+	// 攻击动作状态：持续攻击动画那么久，到点清掉（客户端靠复制的 bAttackSwinging 跟着回待机）
+	if (bAttackSwinging)
+	{
+		AttackSwingRemaining -= DeltaSeconds;
+		if (AttackSwingRemaining <= 0.f)
+		{
+			bAttackSwinging = false;
+			AttackSwingRemaining = 0.f;
+		}
+	}
+
 	BaseAttackCooldown -= DeltaSeconds;
 	if (BaseAttackCooldown <= 0.f)
 	{
 		// 攻击节奏只认属性表（DT_EnemyBaseStats 的 BaseAttackInterval）
 		BaseAttackCooldown = FMath::Max(GetAttackInterval(), 0.05f);
-		ApplyBaseDamageOnce();
+
+		// 进攻击状态播一次攻击动作：扣血由动画上挂的 AN_AttackBase 触发（伤害和挥击对齐）
+		const FTDEnemyDef* EnemyDef = TDEnemyDefs::Find(CharacterTag);
+		const UAnimSequenceBase* AttackAnim = EnemyDef ? EnemyDef->AttackAnimation.Get() : nullptr;
+		if (AttackAnim && FMath::RoundToInt(GetAttackDamage()) > 0)
+		{
+			bAttackSwinging = true;
+			AttackSwingRemaining = AttackAnim->GetPlayLength();
+		}
 	}
 }
 
@@ -114,6 +148,7 @@ void ATDEnemyBase::GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& O
 	Super::GetLifetimeReplicatedProps(OutLifetimeProps);
 
 	DOREPLIFETIME(ATDEnemyBase, EnemyState);
+	DOREPLIFETIME(ATDEnemyBase, bAttackSwinging);
 }
 
 /**********************************************************************/
@@ -138,18 +173,59 @@ void ATDEnemyBase::ApplyEnemyAppearance()
 		GetMesh()->SetMaterial(0, Material);
 	}
 
-	// 单节点循环播放（和塔的待机动画一个路子）：敌人位移不走 CharacterMovement，
-	// UGeAnimInstanceBase 拿到的速度恒为 0，状态机等 12.24 再接 ABP
-	if (UAnimationAsset* Animation = EnemyDef->MoveAnimation.LoadSynchronous())
+	// 表里配了动画就交给 UTDEnemyAnimInstance 的状态机（走 / 待机 / 攻击 / 受击 / 死亡）
+	if (GetMesh()->GetSkeletalMeshAsset())
 	{
-		if (GetMesh()->GetSkeletalMeshAsset())
-		{
-			GetMesh()->PlayAnimation(Animation, true);
-		}
+		RequestEnemyAnimationLoad(*EnemyDef);
 	}
 
 	// 表里配了网格（或蓝图自带网格）就让占位圆柱让位
 	PlaceholderMesh->SetVisibility(GetMesh()->GetSkeletalMeshAsset() == nullptr);
+}
+
+void ATDEnemyBase::RequestEnemyAnimationLoad(const FTDEnemyDef& EnemyDef)
+{
+	// 五段动画都走软引用：已经在内存里就直接用，没加载就交给 StreamableManager 异步拉（同 ASdCharacterBase 的蒙太奇预载）
+	TArray<FSoftObjectPath> AnimationPaths;
+	bool bNeedsLoad = false;
+	auto CollectPath = [&AnimationPaths, &bNeedsLoad](const auto& SoftAnimation)
+	{
+		if (!SoftAnimation.IsNull())
+		{
+			AnimationPaths.Add(SoftAnimation.ToSoftObjectPath());
+			bNeedsLoad |= !SoftAnimation.IsValid();
+		}
+	};
+	CollectPath(EnemyDef.MoveAnimation);
+	CollectPath(EnemyDef.IdleAnimation);
+	CollectPath(EnemyDef.AttackAnimation);
+	CollectPath(EnemyDef.HitAnimation);
+	CollectPath(EnemyDef.DeathAnimation);
+
+	if (AnimationPaths.IsEmpty())
+	{
+		// 表里一段动画都没配：停在网格默认姿势，不挂 AnimInstance
+		return;
+	}
+
+	if (!bNeedsLoad)
+	{
+		// 同类型怪第二次起资产已经在内存：直接挂 AnimInstance，不过异步
+		ApplyEnemyAnimInstance();
+		return;
+	}
+
+	// 首次加载：这几帧还没有 AnimInstance，先藏住网格免得露骨架 T-Pose；加载完在回调里挂上并恢复显示
+	GetMesh()->SetVisibility(false);
+	UAssetManager::GetStreamableManager().RequestAsyncLoad(
+		AnimationPaths,
+		FStreamableDelegate::CreateUObject(this, &ATDEnemyBase::ApplyEnemyAnimInstance));
+}
+
+void ATDEnemyBase::ApplyEnemyAnimInstance()
+{
+	GetMesh()->SetAnimInstanceClass(UTDEnemyAnimInstance::StaticClass());
+	GetMesh()->SetVisibility(true);
 }
 
 /**********************************************************************/
@@ -168,6 +244,12 @@ void ATDEnemyBase::SetEnemyState(ETDEnemyState NewState)
 
 void ATDEnemyBase::HandleArrived()
 {
+	// 已经死了的尸体走到终点也别再扣血 / 自爆
+	if (IsDead())
+	{
+		return;
+	}
+
 	// 到点行为查表：缺行按「攻击基地」处理（不同行可以一型打基地、一型自爆）
 	const FTDEnemyDef* EnemyDef = TDEnemyDefs::Find(CharacterTag);
 	const bool bExplode = EnemyDef && EnemyDef->ArriveBehavior == ETDEnemyArriveBehavior::Explode;
@@ -244,6 +326,15 @@ void ATDEnemyBase::HandlePathFinished()
 /*                               Death                                */
 /**********************************************************************/
 
+float ATDEnemyBase::ResolveDeathDuration() const
+{
+	const FTDEnemyDef* EnemyDef = TDEnemyDefs::Find(CharacterTag);
+	// 死亡动画和其它几段一起由外观流程异步拉过，这里 Get() 拿内存里的；没加载上就按没配处理（立即销毁）
+	const UAnimSequenceBase* DeathAnim = EnemyDef ? EnemyDef->DeathAnimation.Get() : nullptr;
+	// 播完动画再留 DeathHoldTime 秒的尸体，不然一播完就没了显得太突然
+	return DeathAnim ? DeathAnim->GetPlayLength() + FMath::Max(EnemyDef->DeathHoldTime, 0.f) : 0.f;
+}
+
 void ATDEnemyBase::OnDeath(AActor* Killer)
 {
 	// 死亡结算只在服务器做：客户端的属性复制到 0 也会走一遍死亡事件，不挡会重复加钱 / 本地销毁
@@ -275,5 +366,15 @@ void ATDEnemyBase::OnDeath(AActor* Killer)
 			Killer ? *Killer->GetName() : TEXT("未知"), Reward, *RewardTarget),
 		TEXT("TD.Enemy.Death"), 3.f, bRewarded ? FColor::Green : FColor::Orange);
 
-	Destroy();
+	// 死亡动画播完再销毁（服务器 Destroy 会复制到客户端，两端一起收尸）
+	SetEnemyState(ETDEnemyState::Dead);
+	const float DeathDuration = ResolveDeathDuration();
+	if (DeathDuration > 0.f)
+	{
+		SetLifeSpan(DeathDuration);
+	}
+	else
+	{
+		Destroy();
+	}
 }

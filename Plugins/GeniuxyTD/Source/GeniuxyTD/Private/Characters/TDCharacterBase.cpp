@@ -140,6 +140,12 @@ float ATDCharacterBase::GetMoveSpeed() const
 	return AttributeSet ? AttributeSet->GetMoveSpeed() : 0.f;
 }
 
+float ATDCharacterBase::GetBaseMoveSpeed() const
+{
+	// 基础值不随 GE 变（减速改的是当前值），客户端也从属性复制里拿到
+	return AbilitySystemComp ? AbilitySystemComp->GetNumericAttributeBase(UGeAttributeSetBase::GetMoveSpeedAttribute()) : 0.f;
+}
+
 float ATDCharacterBase::GetTurnSpeed() const
 {
 	return AttributeSet ? AttributeSet->GetTurnSpeed() : 0.f;

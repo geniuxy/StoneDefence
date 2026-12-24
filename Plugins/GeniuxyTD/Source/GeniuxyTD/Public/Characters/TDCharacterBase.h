@@ -84,6 +84,8 @@ public:
 	float GetHealth() const;
 	float GetMaxHealth() const;
 	float GetMoveSpeed() const;
+	/** 移速的基础值（减速 GE 之前，属性表里那档）：动画实例用它算移动动作的播放速率 */
+	float GetBaseMoveSpeed() const;
 	float GetTurnSpeed() const;
 	float GetAttackDamage() const;
 	float GetAttackInterval() const;

@@ -44,6 +44,12 @@ protected:
 	/** 按身份 tag 查 DT_Actor_Enemy 套网格 / 材质 / 移动动画；没配就保留占位圆柱 */
 	void ApplyEnemyAppearance();
 
+	/** 五段动画都是软引用：没加载就交给 StreamableManager 异步拉，加载完再挂 AnimInstance */
+	void RequestEnemyAnimationLoad(const FTDEnemyDef& EnemyDef);
+
+	/** 挂上 UTDEnemyAnimInstance 并恢复网格显示 */
+	void ApplyEnemyAnimInstance();
+
 	/**********************************************************************/
 	/*                             AI State                               */
 	/**********************************************************************/
@@ -54,12 +60,21 @@ protected:
 	/** 到终点：按 DT_Actor_Enemy 的 ArriveBehavior 分「攻击基地 / 自爆」 */
 	void HandleArrived();
 
-	/** 对基地打一下（到点第一下、周期攻击、自爆共用）：伤害读属性集的 AttackDamage */
+public:
+	/** 对基地打一下（攻击动画上的 AN_AttackBase / 自爆共用）：伤害读属性集的 AttackDamage */
 	void ApplyBaseDamageOnce();
 
+protected:
 	/** 服务器改、客户端收复制值（留给以后客户端按状态切表现用） */
 	UPROPERTY(Replicated)
 	ETDEnemyState EnemyState = ETDEnemyState::Moving;
+
+	/** 正在做攻击动作：服务器每打出一发置真、按攻击动画时长到期置假；客户端据此切攻击段 / 待机段 */
+	UPROPERTY(Replicated)
+	bool bAttackSwinging = false;
+
+	/** 本次攻击动作还剩多久（服务器） */
+	float AttackSwingRemaining = 0.f;
 
 	/** 下一次攻击基地的倒计时（服务器） */
 	float BaseAttackCooldown = 0.f;
@@ -85,6 +100,9 @@ protected:
 	/*                               Death                                */
 	/**********************************************************************/
 protected:
+	/** 死亡动画播完要多久就留尸体多久；没配死亡动画返回 0（立刻销毁） */
+	float ResolveDeathDuration() const;
+
 	/** 血量归零：掉金币、通知波次、销毁——一局内的击杀结算只在这里做一次 */
 	virtual void OnDeath(AActor* Killer) override;
 
@@ -92,6 +110,12 @@ protected:
 	/*                            Data Access                             */
 	/**********************************************************************/
 public:
-	/** 僵直期间实际移速按 0 算，推进组件 / 飞行推进据此停步 */
-	virtual float GetEffectiveMoveSpeed() const override { return IsStaggered() ? 0.f : GetMoveSpeed(); }
+	/** 僵直 / 死亡期间实际移速按 0 算，推进组件 / 飞行推进据此停步 */
+	virtual float GetEffectiveMoveSpeed() const override { return (IsDead() || IsStaggered()) ? 0.f : GetMoveSpeed(); }
+
+	/** 当前 AI 状态：动画实例按它切待机 / 攻击段 */
+	ETDEnemyState GetEnemyState() const { return EnemyState; }
+
+	/** 是否正在做攻击动作：动画实例据此在攻击段 / 待机段间切换（状态而已，不是事件计数） */
+	bool IsAttackSwinging() const { return bAttackSwinging; }
 };
