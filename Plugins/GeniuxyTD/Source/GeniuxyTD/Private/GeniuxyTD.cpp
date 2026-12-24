@@ -3,6 +3,7 @@
 #include "GeniuxyTD.h"
 
 #include "Cues/TDGameplayCue_BaseHit.h"
+#include "Cues/TDGameplayCue_Combat.h"
 #include "Cues/TDGameplayCue_EnemyHit.h"
 #include "Tags/CueTags.h"
 #include "Tags/TDTags.h"
@@ -54,6 +55,12 @@ void FGeniuxyTDModule::StartupModule()
 
 	// 基地受击的本地镜头震屏：基地血没有 ASC，控制器用 ExecuteLocal 直接发到本地相机
 	GeGameplayCue::RegisterNativeNotify(TDTags::TD_Cue_BaseHit, UTDGameplayCue_BaseHit::StaticClass());
+
+	// 战斗特效：炮口 / 命中 / 溅射 / 死亡（原生 Notify 直接引用 ParagonMinions 现成粒子）
+	GeGameplayCue::RegisterNativeNotify(TDTags::TD_Cue_Shoot, UTDGameplayCue_Shoot::StaticClass());
+	GeGameplayCue::RegisterNativeNotify(TDTags::TD_Cue_Impact, UTDGameplayCue_Impact::StaticClass());
+	GeGameplayCue::RegisterNativeNotify(TDTags::TD_Cue_Splash, UTDGameplayCue_Splash::StaticClass());
+	GeGameplayCue::RegisterNativeNotify(TDTags::TD_Cue_Death, UTDGameplayCue_Death::StaticClass());
 }
 
 void FGeniuxyTDModule::ShutdownModule()

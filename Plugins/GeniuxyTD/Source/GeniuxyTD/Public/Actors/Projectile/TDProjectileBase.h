@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Actors/GeProjectileBase.h"
+#include "GameplayTagContainer.h"
 #include "TDProjectileBase.generated.h"
 
 /**
@@ -50,7 +51,10 @@ protected:
 	/*                             Presentation                           */
 	/**********************************************************************/
 protected:
-	/** 命中表现的半径：0 = 用 Notify 默认值；溅射弹覆写成溅射半径，让命中球和范围圈一次画完 */
+	/** 命中表现用的 cue：默认命中；溅射弹覆写成溅射冲击波 */
+	virtual FGameplayTag GetImpactCueTag() const;
+
+	/** 命中表现的半径：0 = 用 Notify 默认值；溅射弹覆写成溅射半径，冲击波按它缩放 */
 	virtual float GetImpactCueMagnitude() const;
 
 private:

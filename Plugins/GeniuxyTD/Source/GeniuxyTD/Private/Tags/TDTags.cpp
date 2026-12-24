@@ -16,4 +16,9 @@ namespace TDTags
 	UE_DEFINE_GAMEPLAY_TAG(TD_Card_Mage_Slow, "TD.Card.Mage.Slow");
 
 	UE_DEFINE_GAMEPLAY_TAG(TD_Cue_BaseHit, "GameplayCue.TD.BaseHit");
+
+	UE_DEFINE_GAMEPLAY_TAG(TD_Cue_Shoot, "GameplayCue.TD.Shoot");
+	UE_DEFINE_GAMEPLAY_TAG(TD_Cue_Impact, "GameplayCue.TD.Impact");
+	UE_DEFINE_GAMEPLAY_TAG(TD_Cue_Splash, "GameplayCue.TD.Splash");
+	UE_DEFINE_GAMEPLAY_TAG(TD_Cue_Death, "GameplayCue.TD.Death");
 }

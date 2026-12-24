@@ -5,7 +5,6 @@
 
 #include "AbilitySystemBlueprintLibrary.h"
 #include "Comps/GeAbilitySystemComponent.h"
-#include "Tags/CueTags.h"
 #include "Tags/TDTags.h"
 #include "Utils/GeGameplayCueHelper.h"
 #include "Utils/TDTagHelper.h"
@@ -19,7 +18,7 @@ void ATDProjectileBase::BeginPlay()
 	Super::BeginPlay();
 
 	// 炮口闪光：子弹出生点就是炮口，两端各自播一次（表现不走复制，谁算谁画）
-	GeGameplayCue::ExecuteLocal(this, CueTags::Ge_Cue_Debug_Shoot,
+	GeGameplayCue::ExecuteLocal(this, TDTags::TD_Cue_Shoot,
 		GeGameplayCue::MakeParams(GetCauser(), GetActorLocation(), 0.f, MoveDir));
 }
 
@@ -99,10 +98,16 @@ float ATDProjectileBase::GetImpactCueMagnitude() const
 	return 0.f;
 }
 
+FGameplayTag ATDProjectileBase::GetImpactCueTag() const
+{
+	return TDTags::TD_Cue_Impact;
+}
+
 void ATDProjectileBase::PlayImpactCue(AActor* HitActor)
 {
 	const FVector Where = IsValid(HitActor) ? HitActor->GetActorLocation() : GetActorLocation();
 	const float Magnitude = GetImpactCueMagnitude();
+	const FGameplayTag CueTag = GetImpactCueTag();
 
 	// 命中只在服务器判定，所以要借目标（敌人）的 ASC 广播一次，客户端才看得到这一下
 	UGeAbilitySystemComponent* TargetASC = IsValid(HitActor)
@@ -111,11 +116,11 @@ void ATDProjectileBase::PlayImpactCue(AActor* HitActor)
 
 	if (TargetASC)
 	{
-		TargetASC->NetMulticast_PlayLocalCue(CueTags::Ge_Cue_Debug_Impact, Where, Magnitude);
+		TargetASC->NetMulticast_PlayLocalCue(CueTag, Where, Magnitude);
 		return;
 	}
 
 	// 没有 ASC 的目标（调试假人）就只在本机播，别为了表现给谁多挂一套 ASC
-	GeGameplayCue::ExecuteLocal(IsValid(HitActor) ? HitActor : this, CueTags::Ge_Cue_Debug_Impact,
+	GeGameplayCue::ExecuteLocal(IsValid(HitActor) ? HitActor : this, CueTag,
 		GeGameplayCue::MakeParams(GetCauser(), Where, Magnitude, -MoveDir));
 }

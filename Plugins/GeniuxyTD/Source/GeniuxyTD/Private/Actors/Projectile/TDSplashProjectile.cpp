@@ -3,6 +3,7 @@
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
 #include "EngineUtils.h"
+#include "Tags/TDTags.h"
 #include "Utils/GeDebugHelper.h"
 
 ATDSplashProjectile::ATDSplashProjectile()
@@ -61,8 +62,14 @@ void ATDSplashProjectile::HandleHit(AActor* HitActor)
 	}
 }
 
+FGameplayTag ATDSplashProjectile::GetImpactCueTag() const
+{
+	// 溅射换成冲击波特效（按半径缩放），不再是单体命中火花
+	return TDTags::TD_Cue_Splash;
+}
+
 float ATDSplashProjectile::GetImpactCueMagnitude() const
 {
-	// 溅射半径塞进 cue 的 Magnitude，范围圈和命中表现是同一个 Notify 画的
+	// 溅射半径塞进 cue 的 Magnitude，冲击波按它缩放
 	return SplashRadius;
 }

@@ -97,7 +97,7 @@ protected:
 
 	/** 调试用：每帧把这一帧的位移和命中球画成红色（占位球太小太快看不清）；换真美术后关掉 */
 	UPROPERTY(EditDefaultsOnly, Category = "Projectile|Debug")
-	bool bDrawDebugShot = true;
+	bool bDrawDebugShot = false;
 
 	/**
 	 * 出膛时拿到的效果 spec：不由本类造，谁发射谁负责（见 UGA_Shoot）。

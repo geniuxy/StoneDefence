@@ -117,7 +117,7 @@
 | 日期 | 周 | 时长 | 任务（做完什么） | 完成标准 | 完成（打勾/写日期） |
 | --- | --- | --- | --- | --- | --- |
 | 12.23 | 三 | 2h | ①⚑ 美术替换：塔模型 3 个、地面材质 ②卡牌图标进 HUD | 截图发出去不像灰盒 | [✓] 12-23（塔模型表里已有；新建 `M_TD_Ground`/`M_TD_Road`/`M_TD_Platform` 铺到 Floor·27 路砖·11 台子；卡牌图标 `BindWidget` `CommonLazyImage` 接入；另加选中塔材质射程圈 `M_TD_RangeRing`、`GeGameSettings` 调试开关；PIE 实测项见 12.23 进度） |
-| 12.24 | 四 | 2h | ①敌人动画蓝图：走/跑/受击/死亡（复用现有动画包）②特效：炮口、命中、死亡、溅射 | 三种敌人不滑步、不 T-Pose | [✓] 12-24（① 敌人动画状态机收尾完成：`UTDEnemyAnimInstance`（基类 `UGeAnimInstanceSimpleBase`，纯 C++ 状态机）+ `DT_Actor_Enemy` 五段动画，见下；② 特效 12.25 做） |
+| 12.24 | 四 | 2h | ①敌人动画蓝图：走/跑/受击/死亡（复用现有动画包）②特效：炮口、命中、死亡、溅射 | 三种敌人不滑步、不 T-Pose | [✓] 12-24（① 敌人动画状态机收尾完成：`UTDEnemyAnimInstance`（基类 `UGeAnimInstanceSimpleBase`，纯 C++ 状态机）+ `DT_Actor_Enemy` 五段动画，见下；② 特效代码已改：`GameplayCue.TD.Shoot/Impact/Splash/Death` + 原生 Notify 播 ParagonMinions 现成粒子，见下，待重开编辑器验证） |
 | 12.25 | 五 | 2h | ①⚑ 音效 30min + 接入 ②手感：命中停顿、轻微震屏、伤害飘字 | 关声音和开声音玩差别明显 | [ ] ______________ |
 
 ### P5 收尾（12.26 – 12.27，6h）
@@ -1328,7 +1328,20 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 - 记着的欠账：塔的攻击动画、建造规则「格子默认可建」都记在第九节（demo 收尾后做）；12.24 ② 特效归 12.25。
 
 **明天第一条（12.25）**
-- 补 12.24 的 ② 特效（炮口 / 命中 / 死亡 / 溅射），再按 12.25 计划做音效 + 手感（命中停顿 / 轻微震屏 / 伤害飘字）
+- 按 12.25 计划做音效 + 手感（命中停顿 / 轻微震屏 / 伤害飘字）
+
+### 12.24 进度（② 特效：炮口 / 命中 / 溅射 / 死亡）
+
+**做法：`GameplayCue.TD.*` 四个 cue + 原生 Notify 播 ParagonMinions 现成的 Cascade 粒子（不建新资产）**
+- tag 在 `TDTags`：`TD_Cue_Shoot / Impact / Splash / Death`（`GameplayCue.TD.Shoot/Impact/Splash/Death`），`GeniuxyTD::StartupModule` 里 `RegisterNativeNotify` 登记。
+- Notify 在 `Cues/TDGameplayCue_Combat`（`UTDGameplayCue_Combat.h/.cpp`）：基类 `UTDGameplayCue_ParticleBase` 的 `OnExecute` 用 `UGameplayStatics::SpawnEmitterAtLocation` 在 cue 位置播 `UParticleSystem`（`LocationOffset` / `bFaceNormal` 用 cue 的 Normal 朝向 / `bScaleFromMagnitude` 溅射按 `RawMagnitude` 等比例、`MagnitudeScaleRadius` 默认 250 → 1 倍；没配粒子退回基类调试球）。四个子类构造函数里 `FObjectFinder` 指粒子：
+  - 炮口 `P_MinionMuzzle`（`ParagonMinions/FX/Particles/Minions/Shared`）
+  - 命中 `P_Minion_Melee_Impact`（同上）
+  - 溅射 `P_PH_Shockwave_V2`（`.../Prime_Helix/Abilities/SpecialAttack2/FX`）
+  - 死亡 `P_Death_Default`（`.../SharedGameplay/States/Death/FX`，`LocationOffset` Z+60 抬到胸口）
+- 播放点：`TDProjectileBase::BeginPlay` 发 `TD_Cue_Shoot`（本地两端各播）；`PlayImpactCue` 用虚函数 `GetImpactCueTag()`（默认 `TD_Cue_Impact`，`TDSplashProjectile` 覆写成 `TD_Cue_Splash`，`GetImpactCueMagnitude()` 传 `SplashRadius` 供缩放）；`ATDEnemyBase::OnDeath` 借敌人自己的 ASC `NetMulticast_PlayLocalCue(TD_Cue_Death)` 广播给所有客户端；自爆分支（`HandleArrived`）播 `TD_Cue_Splash`（半径 250）。
+- 旧的 `Ge_Cue_Debug_Shoot/_DebugImpact` 留着当兜底；换美术改 `TDGameplayCue_Combat.cpp` 构造函数里的 `FObjectFinder` 路径即可（要 Niagara 就换 `UNiagaraFunctionLibrary::SpawnSystemAtLocation`，`NiagaraSystemFactoryNew` 只能建空系统、Python 搭不了发射器图）。
+- 待验证：重开编辑器后打一局看四类特效（炮口在子弹出生点、命中在目标身上、溅射圈按半径、死亡在尸体胸口）。
 
 ## 九、以后再做（demo 收尾后）
 
