@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "Engine/DeveloperSettings.h"
+#include "Tags/TDTags.h"
 #include "TDGameSettings.generated.h"
 
 /**
@@ -68,10 +69,10 @@ public:
 	/*                                Debug                               */
 	/**********************************************************************/
 	/** 调试刷怪刷哪一行：类从 `DT_Actor_Enemy` 按这个 tag 查，默认小兵 */
-	UPROPERTY(EditDefaultsOnly, Category = "Debug", meta = (Categories = "TD.Enemy"))
-	FGameplayTag DebugEnemyTag;
+	UPROPERTY(Config, EditAnywhere, Category = "Debug", meta = (Categories = "TD.Enemy"))
+	FGameplayTag DebugEnemyTag = TDTags::TD_Enemy_Minion;
 
-	UPROPERTY(EditDefaultsOnly, Category = "Debug", meta = (ClampMin = "1"))
+	UPROPERTY(Config, EditAnywhere, Category = "Debug", meta = (ClampMin = "1"))
 	int32 DebugBaseDamageAmount = 5;
 
 	/**********************************************************************/

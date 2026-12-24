@@ -307,6 +307,12 @@ void ATDTowerBase::FindTarget()
 			continue;
 		}
 
+		// 尸体在播死亡动画、还没销毁，不算目标
+		if (TDTagHelper::IsDead(Candidate))
+		{
+			continue;
+		}
+
 		const float DistSq = FVector::DistSquared(Origin, Candidate->GetActorLocation());
 		if (DistSq > RangeSq)
 		{
@@ -363,7 +369,8 @@ void ATDTowerBase::FindTarget()
 
 void ATDTowerBase::ValidateCurrentTarget()
 {
-	if (!IsWithinRange(CurrentTarget.Get()))
+	const AActor* Target = CurrentTarget.Get();
+	if (!IsWithinRange(Target) || TDTagHelper::IsDead(Target))
 	{
 		CurrentTarget = nullptr;
 		// 清掉冷却，下一帧立刻重找，不然丢目标后要空等一个间隔

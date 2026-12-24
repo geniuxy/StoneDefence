@@ -3,6 +3,7 @@
 #include "AbilitySystemBlueprintLibrary.h"
 #include "AbilitySystemComponent.h"
 #include "GameFramework/Actor.h"
+#include "Tags/StatsTags.h"
 
 UAbilitySystemComponent* TDTagHelper::FindAbilitySystem(const AActor* Actor)
 {
@@ -20,6 +21,11 @@ bool TDTagHelper::HasTag(const AActor* Actor, const FGameplayTag& Tag)
 
 	const UAbilitySystemComponent* AbilitySystem = FindAbilitySystem(Actor);
 	return AbilitySystem && AbilitySystem->HasMatchingGameplayTag(Tag);
+}
+
+bool TDTagHelper::IsDead(const AActor* Actor)
+{
+	return HasTag(Actor, StatsTags::Ge_Stats_Dead);
 }
 
 bool TDTagHelper::AddLooseTag(AActor* Actor, const FGameplayTag& Tag)

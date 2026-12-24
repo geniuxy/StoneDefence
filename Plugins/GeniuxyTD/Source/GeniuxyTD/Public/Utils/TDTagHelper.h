@@ -16,6 +16,8 @@ namespace TDTagHelper
 	GENIUXYTD_API UAbilitySystemComponent* FindAbilitySystem(const AActor* Actor);
 
 	GENIUXYTD_API bool HasTag(const AActor* Actor, const FGameplayTag& Tag);
+	
+	GENIUXYTD_API bool IsDead(const AActor* Actor);
 
 	/** 挂 loose tag（只进标签计数、不生成 GE）；Actor 上没有 ASC 时返回 false */
 	GENIUXYTD_API bool AddLooseTag(AActor* Actor, const FGameplayTag& Tag);
