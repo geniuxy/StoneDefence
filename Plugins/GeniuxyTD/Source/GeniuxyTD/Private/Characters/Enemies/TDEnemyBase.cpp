@@ -2,6 +2,7 @@
 
 #include "Actors/Tower/TDTowerBase.h"
 #include "Animation/AnimSequenceBase.h"
+#include "AttributeSets/GeAttributeSetBase.h"
 #include "Characters/Enemies/TDEnemyAnimInstance.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -14,14 +15,16 @@
 #include "Frameworks/GameStates/TDGameStateBase.h"
 #include "Frameworks/PlayerStates/TDPlayerStateBase.h"
 #include "GameFramework/CharacterMovementComponent.h"
+#include "GameplayEffectTypes.h"
 #include "Materials/MaterialInterface.h"
 #include "Net/UnrealNetwork.h"
 #include "Path/TDPathFollowComponent.h"
 #include "Tags/TDTags.h"
 #include "Utils/GeDebugHelper.h"
-#include "Utils/TDTagHelper.h"
+#include "Utils/GeTagHelper.h"
 #include "UObject/ConstructorHelpers.h"
 #include "Wave/TDWaveSubsystem.h"
+#include "Widgets/TDWidgetDamageNumber.h"
 
 ATDEnemyBase::ATDEnemyBase(const FObjectInitializer& ObjectInitializer)
 	: Super(ObjectInitializer)
@@ -81,7 +84,7 @@ void ATDEnemyBase::BeginPlay()
 	ApplyEnemyAppearance();
 
 	// 塔只认 Tag 不认类
-	TDTagHelper::AddLooseTag(this, TDTags::TD_Enemy);
+	GeTagHelper::AddLooseTag(this, TDTags::TD_Enemy);
 
 	PathFollow->OnPathFinished.AddUObject(this, &ATDEnemyBase::HandlePathFinished);
 }
@@ -152,6 +155,37 @@ void ATDEnemyBase::GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& O
 
 	DOREPLIFETIME(ATDEnemyBase, EnemyState);
 	DOREPLIFETIME(ATDEnemyBase, bAttackSwinging);
+}
+
+/**********************************************************************/
+/*                             GAS Setup                              */
+/**********************************************************************/
+
+void ATDEnemyBase::BindGASChangeDelegates()
+{
+	Super::BindGASChangeDelegates();
+
+	// 伤害飘字绑血量变化：服务器改属性时触发，客户端靠属性复制触发同一个委托，两端各弹各的
+	if (AbilitySystemComp)
+	{
+		AbilitySystemComp->GetGameplayAttributeValueChangeDelegate(
+			UGeAttributeSetBase::GetHealthAttribute()
+		).AddUObject(
+			this, &ATDEnemyBase::HandleHealthChanged
+		);
+	}
+}
+
+void ATDEnemyBase::UnBindGASChangeDelegates()
+{
+	if (AbilitySystemComp)
+	{
+		AbilitySystemComp->GetGameplayAttributeValueChangeDelegate(
+			UGeAttributeSetBase::GetHealthAttribute()
+		).RemoveAll(this);
+	}
+
+	Super::UnBindGASChangeDelegates();
 }
 
 /**********************************************************************/
@@ -318,6 +352,24 @@ void ATDEnemyBase::NotifyWaveRemoved()
 	{
 		Waves->NotifyEnemyRemoved(this);
 	}
+}
+
+/**********************************************************************/
+/*                          Damage Feedback                           */
+/**********************************************************************/
+
+void ATDEnemyBase::HandleHealthChanged(const FOnAttributeChangeData& Data)
+{
+	// 只认掉血：出生满血（0 → Max）和回血都是上涨，不弹数字
+	const float Damage = Data.OldValue - Data.NewValue;
+	if (Damage < 0.5f)
+	{
+		return;
+	}
+
+	// 飘在头顶上方一点：ACharacter 的 ActorLocation 在胶囊中心
+	const float HeadHeight = GetCapsuleComponent() ? GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 90.f;
+	UTDWidgetDamageNumber::Show(this, GetActorLocation() + FVector(0.f, 0.f, HeadHeight + 30.f), Damage);
 }
 
 /**********************************************************************/

@@ -91,8 +91,9 @@
   `DECLARE_DYNAMIC_MULTICAST_DELEGATE` + `UFUNCTION` + `AddDynamic`，并在注释里写明原因。
 - 死亡结算挂在 `Ge.Event.Dead` 上（不是 tag 事件）：ASC 发事件时把 `ChangeData.GEModData` 的
   GE context 一起带过来，`HandleDeadEvent` 里 `Context->GetEffectCauser()` 就是击杀者；tag 只用来做 `IsDead()`。
-- 读写 Tag 统一走 `TDTagHelper`（`HasTag` / `AddLooseTag`，内部是 `UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent`），
-  不要各处手写「问接口 + 找组件」两遍。
+- 读写 Tag 统一走 `GeTagHelper`（`GeniuxyGAS/Public/Utils/GeTagHelper.h`，`HasTag` / `AddLooseTag` / `IsDead` 等，
+  内部是 `UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent`），不要各处手写「问接口 + 找组件」两遍
+  （原来在 TD 层的 `TDTagHelper` 已挪到 GAS 并改名，跨玩法都能用）。
 - 动画蒙太奇按 Tag 走 `UCharacterAnimationSet::Montages`（Key 是 Tag）→ `UGeAbilitySystemComponent::MontageMap`，
   能力里用 `GeGameplayAbilityBase::GetMontageByTag()` 查。
 - 取蒙太奇**不要**只信 `AreMontagesLoaded()`：它的预加载过滤是 `TSoftObjectPtr::IsValid()`（只有已加载才 true），

@@ -118,7 +118,7 @@
 | --- | --- | --- | --- | --- | --- |
 | 12.23 | 三 | 2h | ①⚑ 美术替换：塔模型 3 个、地面材质 ②卡牌图标进 HUD | 截图发出去不像灰盒 | [✓] 12-23（塔模型表里已有；新建 `M_TD_Ground`/`M_TD_Road`/`M_TD_Platform` 铺到 Floor·27 路砖·11 台子；卡牌图标 `BindWidget` `CommonLazyImage` 接入；另加选中塔材质射程圈 `M_TD_RangeRing`、`GeGameSettings` 调试开关；PIE 实测项见 12.23 进度） |
 | 12.24 | 四 | 2h | ①敌人动画蓝图：走/跑/受击/死亡（复用现有动画包）②特效：炮口、命中、死亡、溅射 | 三种敌人不滑步、不 T-Pose | [✓] 12-24 收尾（① 敌人动画状态机：`UTDEnemyAnimInstance`（基类 `UGeAnimInstanceSimpleBase`，纯 C++ 状态机）+ `DT_Actor_Enemy` 五段动画；② 特效：`GameplayCue.TD.*` 五个 cue（炮口/命中/溅射/死亡/自爆）+ 原生 Notify 播 ParagonMinions 现成粒子，用户 12-25 确认效果可以，见下） |
-| 12.25 | 五 | 2h | ①⚑ 音效 30min + 接入 ②手感：命中停顿、轻微震屏、伤害飘字 | 关声音和开声音玩差别明显 | [ ] ______________ |
+| 12.25 | 五 | 2h | ①⚑ 音效 30min + 接入 ②手感：命中停顿、轻微震屏、伤害飘字 | 关声音和开声音玩差别明显 | [✓] 12-25（5 个占位音效合成导入 + 接入；伤害飘字；震屏按决定不做；顿帧改成清场时顿一下，见下） |
 
 ### P5 收尾（12.26 – 12.27，6h）
 
@@ -193,7 +193,7 @@
 | `ATDBuildPlatform` | 单格高台，`Grid` + `Cell` + `Height` + `WidthRatio`，自动吸附格子；2×2 跨格已回退（用户明确不要） |
 | `ATDTowerBase` / `ATDMageTower` | 塔分两层（`Actors/Tower/`）：父类管 `Root` + `BodyMesh` + `WeaponMesh` + `IdleAnimation`、格子落位、`FindTarget()`（按 `TD.Enemy` Tag 取最近）、整塔 yaw 转头、选中射程圈；子类只把武器挂到 `WeaponSocket`、`BodyMesh` 转 `-90`（坑 #6）。**只存数据不发射**，开火留给 12.11 |
 | `ATDPathDebugWalker` | 调试靶子（`Actors/Debug/`）：60cm 方块沿样条匀速走，`bLoop` 用取余回起点（不清零，避免高速时往回跳）；自带一个只装 loose tag 的 ASC，`BeginPlay` 打 `TD.Enemy`；`Path` 留空自动找关卡第一条样条 |
-| `TDTags` / `TDTagHelper` | 塔防独有 Tag（根 `TD.*`，现在只有 `TD_Enemy`）+ 读 Tag 收口 `HasTag` / `AddLooseTag`，取 ASC 走 `UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent` |
+| `TDTags` / `GeTagHelper` | 塔防独有 Tag（根 `TD.*`，现在只有 `TD_Enemy`）+ 读 Tag 收口 `HasTag` / `AddLooseTag`（`GeTagHelper` 后来挪到 `GeniuxyGAS/Public/Utils/GeTagHelper.h` 并改名），取 ASC 走 `UAbilitySystemBlueprintLibrary::GetAbilitySystemComponent` |
 | `ATDPlayerStateBase` 的金币 | 一局内金币的权威所有者：`StartingGold` / `AddGold` / `TrySpendGold` / `CanAfford` + `OnGoldChanged` 委托（HUD 绑它，不轮询）。**普通 `int32`，不用 `GeAttributeSetBase::Gold`**；唯一写入口 `SetGold` 夹非负、变化了才广播。12.08 的「钱不够」直接读它 |
 | `ATDPlayerControllerBase` 的放置流程 | `StartTowerPlacement()` → `SpawnActorDeferred` 生成 Ghost（`FinishSpawning` 前就 `SetGhostMode(true)`，否则落地即占格）；`PlayerTick` 跟光标格 + 红绿材质 `MI_BuildGhost_Valid/Invalid`；左键「校验 → `TrySpendGold` → `RegisterOccupation()` → Ghost 转真身」；右键/Esc 取消。数字键 `1/2/3` 是临时入口，12.15 换成卡牌。**12.10 联机化后改成服务器 Spawn，见下面的「联机第 1 步」** |
 | TDMap 灰盒 | 模板地板 + 27 块路砖（`Graybox/Road`）+ 4 个台子（`Graybox/Platforms`，200×200×60） |
@@ -328,7 +328,7 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 ### 12.10 进度（12.08 做，12.09 PIE 实测通过）
 
 - ✅ **伤害统一通道**：入口是 `GeDamage::Apply(Target, Causer)`
-  （`GeniuxyGAS/Public/Utils/GeDamageHelper.h`，和 `TDTagHelper` / `Debug` 一样的 namespace 写法）。
+  （`GeniuxyGAS/Public/Utils/GeDamageHelper.h`，和 `GeTagHelper` / `Debug` 一样的 namespace 写法）。
   放 Utils 而不是 `UGE_Damage` 的静态方法：GE 只描述「伤害怎么算」，谁打谁属于玩法层。
   spec 由 **Causer 的 ASC** 造、再 `ApplyGameplayEffectSpecToTarget` 打到目标身上，这样
   Source 捕获才是攻击方、Target 捕获才是受害者；`UMMC_Damage` 抓两边：
@@ -1345,6 +1345,49 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 - 旧的 `Ge_Cue_Debug_Shoot/_DebugImpact` 留着当兜底；换美术改 `TDGameplayCue_Combat.cpp` 构造函数里的 `FObjectFinder` 路径即可（要 Niagara 就换 `UNiagaraFunctionLibrary::SpawnSystemAtLocation`，`NiagaraSystemFactoryNew` 只能建空系统、Python 搭不了发射器图）。
 - 调试：`TD.CueVfxScale`（全局粒子倍率，立刻生效）、`TD.SplashRadius`（临时覆盖溅射半径：伤害范围/调试球/冲击波缩放一起变）、`Ge.CueDebugDraw 1/0`（GameplayCue 基类调试球总开关，默认关；`UGeGameplayCueNotify_Static` 只留这个 CVar 控制调试球，不再有类上的 `bDrawDebugShape`）。朝向统一走 `Parameters.Normal`：`UGeAbilitySystemComponent::NetMulticast_PlayLocalCue` 加了 `FVector Normal` 形参（透传到 `MakeParams` 第 4 参，零向量 = 不转）；自爆分支传 `-GetActorForwardVector()`（`P_Death_Dir_Blast` 喷射方向和本地 +X 相反，传身后方向正好朝来路喷），命中广播也带 `-MoveDir`；cue 侧只有 `bFaceNormal` + `bFaceOppositeNormal`（面向 Normal 反方向，水平翻 180°；自爆开了它，因为该资产喷射方向与本地 +X 相反），`bFaceTargetBackward` 已删。
 - 验收：用户 12-25 实测五类特效 OK（炮口 / 命中 / 溅射 / 死亡 / 自爆），2 倍速下相机平移与视角不再加速（`ATDCameraPawn` 用 `DeltaRealTimeSeconds`）；`SHoverTowerCursor` 已迁到 `GeniuxyCommon/Widgets/Cursors/GeSelectableCursor`（`SGeSelectableCursor`）。源码已提交（`742bb1a` / `56f37f2` / `25afab1` 等），最后 `bFaceOppositeNormal` 的改动已暂存待提交。
+
+### 12.25 进度（音效 + 伤害飘字）—— 代码与资产已完成，待 PIE 实测
+
+**音效：5 个占位音效自己合成 + 统一走 `TDSound`**
+- 5 个占位音效用脚本合成（`Saved/Scripts/td_gen_audio.py`，纯 numpy 合成、无版权问题），WAV 在 `Saved/AudioSrc/`，
+  用 `Saved/Scripts/td_import_audio.py` 走编辑器 commandlet 导成 SoundWave：`/Game/_Blueprints/Audio/TD/SW_TD_Place|Shoot|Hit|Death|WaveStart`
+  （5 个 uasset，在 `Content` 下、P4V 记得 add）。
+- 5 个资产的硬引用挂在 `UTDGameSettings` 的 CDO 上（`Private/DeveloperSettings/TDGameSettings.cpp` 里 `FObjectFinder` 填默认值、
+  路径写死成 `/Game/_Blueprints/Audio/TD/SW_TD_*`；UObject 指针不能带 `Config`，所以不落 ini）：换音效同名覆盖资产或改 `.cpp` 路径。
+- 播放统一走 `TDSound::Play2D / PlayAtLocation`（`Public/Utils/TDSoundHelper.h`）：专用服务器跳过、音高 ±4% 随机、缺资产只报一次橙色屏消息。
+- 接入点：炮口 / 命中 / 溅射 / 死亡 / 自爆就在现有 `UTDGameplayCue_ParticleBase::OnExecute` 里顺带播（和粒子同一个落点 / 朝向，
+  子类构造函数填 `SoundId`；溅射复用命中音降调、自爆复用死亡音降调）；落塔在 `ATDTowerBase::BeginPlay`（`bGhost` 不算，服务器 / 客户端各播各的）；
+  开波在 `ATDGameStateBase::PlayWaveStartSoundIfNeeded()`（服务器走 `SyncWaveInfoOnServer`、客户端走 `OnRep_WaveInfo`，波号变了才播，重开回 0 清记录）。
+- 占位音没配衰减，实际全屏可闻（俯视 demo 够用）；要空间感就在 SoundWave 里加 Attenuation。
+
+**伤害飘字：`UTDWidgetDamageNumber`（纯 C++ UUserWidget，不建 WBP）**
+- 触发在 `ATDEnemyBase::HandleHealthChanged`：绑属性集的 Health 变化委托（绑定在 `ATDEnemyBase::BindGASChangeDelegates`、解绑在 `UnBindGASChangeDelegates`，
+  由 `AGeCharacterBase::BeginPlay / EndPlay` 调；那时还没 `InitAbilityActorInfo`，但加委托不依赖 ActorInfo），`OldValue - NewValue` = 实际扣血（含护甲减伤，Overkill 按真扣掉的算）；
+  服务器改属性时触发，客户端靠属性复制触发同一个委托 → 两端各弹各的、**不发 RPC**；出生满血 / 回血（上涨）不弹。
+- 位置 = 敌人头顶（胶囊半高 + 30cm），每帧重投影（镜头动 / 目标动都跟着），0.75s 内上飘 90cm、后半程淡出，±18px 水平随机偏移防多目标叠字；
+  引擎默认字体黄色粗体 22（`-12`），`HitTestInvisible` 不挡点击；专用服务器 / 没有本地 PC 直接跳过。
+
+**12-25 修：追踪弹的目标死了以后到处乱飞**
+- 原因：目标死亡后有 `DeathHoldTime`（2s）+ 死亡动画那段尸体停留期，Actor 还在 → `ATDProjectileBase::UpdateDirection` 的
+  `Target.IsValid()` 仍为真，继续朝尸体掰方向；但尸体被 `CanHit` 的 `Ge.Stats.Dead` 挡掉打不中（Sweep 直接穿过去），
+  子弹飞到尸体位置后 `ToTarget` 反向 → 每帧掉头，绕着尸体来回抖到 `MaxLifeSeconds`（10s）才消失。
+- 改法：`UpdateDirection` 里不再只看 `Target.IsValid()`，改用 `IsDamageableEnemy(Target.Get())` 判目标还活不活着；
+  目标死了 / 没了就把 `Target` 清成空 → 不再追踪、转直线飞（`CanHit` / `ShouldStopOnHit` 里「没目标 = 直线弹，撞到谁算谁」本来就有，路子是现成的）。
+- 若想「目标没了就直接消失」：把 `Target = nullptr;` 换成 `Destroy();` 就行（一行的事）。
+
+**清场顿帧（用户 12-25 追加：不打命中顿帧，改成「存活敌人清空」时顿一下）**
+- 触发在 `UTDWaveSubsystem::FinishCurrentWave` 的「还有下一波」分支：一波清完、进波间等待那一刻调
+  `ATDGameMode::PlayClearHitStopOnServer()`（最后一波清完直接结算，不顿；调试刷怪打光不算清场）。
+- 做法：压 `WorldSettings->SetTimeDilation`（和 F2 倍速、暂停同一条复制通道），客户端跟着一起顿；
+  恢复用 `FTSTicker` 按真实时间计时（世界变慢时 TimerManager / Tick 的 DeltaSeconds 也跟着变小，不能拿来计时）。
+- 倍速 / 暂停 / 重开 / 结算的兼容：GameMode 另记 `BaseGameSpeed`（玩家选的倍速），顿帧中按 F2 只改它就等顿帧结束一起生效；
+  暂停中不顿；`ResetTimeControlOnServer`（结束 / 重开）会作废顿帧并把膨胀写回 1x。
+  顿帧回调存 `ClearHitStopTickerHandle`（`FTSTicker::FDelegateHandle`）：再触发顿帧 / Reset 前先 `RemoveTicker` 摘掉旧回调，
+  免得旧回调到点把新顿帧提前结束或事后覆盖膨胀（原来用自增序号作废旧回调，改成句柄更直白）。
+- 数值在 `UTDGameSettings` → Simulation：`ClearHitStopTimeDilation`（默认 0.05，世界慢 20 倍）、
+  `ClearHitStopSeconds`（默认 0.09 真实秒；设 0 = 关闭）。顿帧期间相机平移 / 暂停键这些跑真实时间的输入不受影响。
+- 没做的：命中顿帧（仓库里也没有全局顿帧，现有的是 12.19 的受击僵直 `UGE_Stagger`，0.2s 停步 + 受击动画 + 闪红）；
+  轻微震屏按用户决定不做（基地受击的镜头震屏是 12.22 已有的，没动）。
 
 ## 九、以后再做（demo 收尾后）
 

@@ -8,6 +8,7 @@
 class ATDPlayerStateBase;
 class UStaticMeshComponent;
 class UTDPathFollowComponent;
+struct FOnAttributeChangeData;
 
 /**
  * 敌人根：沿路径走到终点，按表里的到点行为攻击基地或自爆。
@@ -25,6 +26,13 @@ public:
 	virtual void BeginPlay() override;
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void GetLifetimeReplicatedProps(TArray<class FLifetimeProperty>& OutLifetimeProps) const override;
+	
+	/**********************************************************************/
+	/*                             GAS Setup                              */
+	/**********************************************************************/
+protected:
+	virtual void BindGASChangeDelegates() override;
+	virtual void UnBindGASChangeDelegates() override;
 
 	/**********************************************************************/
 	/*                          Assembly & Stats                          */
@@ -88,6 +96,13 @@ protected:
 
 	/** 离场通知：被打死、自爆都要调，不然波次永远清不了场 */
 	void NotifyWaveRemoved();
+
+	/**********************************************************************/
+	/*                          Damage Feedback                           */
+	/**********************************************************************/
+protected:
+	/** 血量掉了就在头顶飘一个伤害数字（本地表现，各端按属性复制各自弹、不发 RPC） */
+	void HandleHealthChanged(const FOnAttributeChangeData& Data);
 
 	/**********************************************************************/
 	/*                              Path End                              */
