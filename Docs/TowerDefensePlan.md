@@ -40,7 +40,7 @@
 | --- | --- | --- |
 | ~~12.07（40min）~~ ✅ | ~~3 个塔模型、地面/场景模块、6 张卡牌图标~~ 已完成，见下（6 张卡牌图标实际没入库，12.23 用 FlexibleCombatSystem 技能图标顶上） | — |
 | ~~12.23（2h）~~ ✅ | 场景拼图、UI 排版（塔模型已有，不用再找）→ 地面/路/台子材质、卡牌图标已做；场景拼图留给 12.26 | — |
-| 12.25（30min） | 5 个音效：放置、攻击、命中、死亡、开波 | freesound / Sonniss |
+| ~~12.25（30min）~~ ✅ | 5 个音效：放置、攻击、命中、死亡、开波 | 自己用 numpy 合成占位音 + commandlet 导入（没走 freesound / Sonniss），换真音效同名覆盖资产即可 | — |
 
 **已完成（12.07）：塔与怪都从 `E:\UE\UE_project\AssetManager` 拷进 `Content/`**
 
@@ -118,7 +118,7 @@
 | --- | --- | --- | --- | --- | --- |
 | 12.23 | 三 | 2h | ①⚑ 美术替换：塔模型 3 个、地面材质 ②卡牌图标进 HUD | 截图发出去不像灰盒 | [✓] 12-23（塔模型表里已有；新建 `M_TD_Ground`/`M_TD_Road`/`M_TD_Platform` 铺到 Floor·27 路砖·11 台子；卡牌图标 `BindWidget` `CommonLazyImage` 接入；另加选中塔材质射程圈 `M_TD_RangeRing`、`GeGameSettings` 调试开关；PIE 实测项见 12.23 进度） |
 | 12.24 | 四 | 2h | ①敌人动画蓝图：走/跑/受击/死亡（复用现有动画包）②特效：炮口、命中、死亡、溅射 | 三种敌人不滑步、不 T-Pose | [✓] 12-24 收尾（① 敌人动画状态机：`UTDEnemyAnimInstance`（基类 `UGeAnimInstanceSimpleBase`，纯 C++ 状态机）+ `DT_Actor_Enemy` 五段动画；② 特效：`GameplayCue.TD.*` 五个 cue（炮口/命中/溅射/死亡/自爆）+ 原生 Notify 播 ParagonMinions 现成粒子，用户 12-25 确认效果可以，见下） |
-| 12.25 | 五 | 2h | ①⚑ 音效 30min + 接入 ②手感：命中停顿、轻微震屏、伤害飘字 | 关声音和开声音玩差别明显 | [✓] 12-25（5 个占位音效合成导入 + 接入；伤害飘字；震屏按决定不做；顿帧改成清场时顿一下，见下） |
+| 12.25 | 五 | 2h | ①⚑ 音效 30min + 接入 ②手感：命中停顿、轻微震屏、伤害飘字 | 关声音和开声音玩差别明显 | [✓] 12-25 收尾（5 个占位音效 + 接入、伤害飘字、清场顿帧、追踪弹目标死亡乱飞修复、TagHelper 挪 GAS；震屏按决定不做；用户 12-25 实测通过，见下） |
 
 ### P5 收尾（12.26 – 12.27，6h）
 
@@ -135,7 +135,7 @@
 - **12.12** — 三塔齐活，减速塔明显生效
 - **12.18** — 纯鼠标完整玩一局
 - **12.21** — 10 波跑通，能赢能输，能重开
-- **12.25** — 有动画、有特效、有声音
+- **12.25** — 有动画、有特效、有声音 ✅（12-25 实测通过）
 - **12.27** — 出包 + 演示视频
 
 ## 六、落后时按顺序砍
@@ -1346,7 +1346,7 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 - 调试：`TD.CueVfxScale`（全局粒子倍率，立刻生效）、`TD.SplashRadius`（临时覆盖溅射半径：伤害范围/调试球/冲击波缩放一起变）、`Ge.CueDebugDraw 1/0`（GameplayCue 基类调试球总开关，默认关；`UGeGameplayCueNotify_Static` 只留这个 CVar 控制调试球，不再有类上的 `bDrawDebugShape`）。朝向统一走 `Parameters.Normal`：`UGeAbilitySystemComponent::NetMulticast_PlayLocalCue` 加了 `FVector Normal` 形参（透传到 `MakeParams` 第 4 参，零向量 = 不转）；自爆分支传 `-GetActorForwardVector()`（`P_Death_Dir_Blast` 喷射方向和本地 +X 相反，传身后方向正好朝来路喷），命中广播也带 `-MoveDir`；cue 侧只有 `bFaceNormal` + `bFaceOppositeNormal`（面向 Normal 反方向，水平翻 180°；自爆开了它，因为该资产喷射方向与本地 +X 相反），`bFaceTargetBackward` 已删。
 - 验收：用户 12-25 实测五类特效 OK（炮口 / 命中 / 溅射 / 死亡 / 自爆），2 倍速下相机平移与视角不再加速（`ATDCameraPawn` 用 `DeltaRealTimeSeconds`）；`SHoverTowerCursor` 已迁到 `GeniuxyCommon/Widgets/Cursors/GeSelectableCursor`（`SGeSelectableCursor`）。源码已提交（`742bb1a` / `56f37f2` / `25afab1` 等），最后 `bFaceOppositeNormal` 的改动已暂存待提交。
 
-### 12.25 进度（音效 + 伤害飘字）—— 代码与资产已完成，待 PIE 实测
+### 12.25 进度（音效 + 伤害飘字 + 清场顿帧 + 顺手修）—— 完成（用户 12-25 实测通过）
 
 **音效：5 个占位音效自己合成 + 统一走 `TDSound`**
 - 5 个占位音效用脚本合成（`Saved/Scripts/td_gen_audio.py`，纯 numpy 合成、无版权问题），WAV 在 `Saved/AudioSrc/`，
@@ -1384,10 +1384,22 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
   暂停中不顿；`ResetTimeControlOnServer`（结束 / 重开）会作废顿帧并把膨胀写回 1x。
   顿帧回调存 `ClearHitStopTickerHandle`（`FTSTicker::FDelegateHandle`）：再触发顿帧 / Reset 前先 `RemoveTicker` 摘掉旧回调，
   免得旧回调到点把新顿帧提前结束或事后覆盖膨胀（原来用自增序号作废旧回调，改成句柄更直白）。
-- 数值在 `UTDGameSettings` → Simulation：`ClearHitStopTimeDilation`（默认 0.05，世界慢 20 倍）、
-  `ClearHitStopSeconds`（默认 0.09 真实秒；设 0 = 关闭）。顿帧期间相机平移 / 暂停键这些跑真实时间的输入不受影响。
+- 数值在 `UTDGameSettings` → Simulation：`ClearHitStopTimeDilation = 0.05`（世界慢 20 倍）、
+  `ClearHitStopSeconds = 1.0`（真实秒，实测定稿；设 0 = 关闭）。顿帧期间相机平移 / 暂停键这些跑真实时间的输入不受影响。
 - 没做的：命中顿帧（仓库里也没有全局顿帧，现有的是 12.19 的受击僵直 `UGE_Stagger`，0.2s 停步 + 受击动画 + 闪红）；
   轻微震屏按用户决定不做（基地受击的镜头震屏是 12.22 已有的，没动）。
+- 另有：`TDTagHelper` 挪到 `GeniuxyGAS` 并改名 `GeTagHelper`（分层；调用方 4 处 + `AGENTS.md` 已同步）。
+
+**12.25 收尾（用户 12-25 实测通过，已提交 `cf4c0b3` / `841ddc0` / `b93ab04` / `c8d90b3` / `1c7ca75` 等）**
+- 音效：5 个占位音 + 炮口 / 命中 / 溅射 / 死亡 / 自爆 / 落塔 / 开波全部接入；资产在 `Content/_Blueprints/Audio/TD/SW_TD_*.uasset`（P4V 管理，不在 git）。
+- 伤害飘字：受击头顶弹 `-X`（服务器 / 客户端各弹各的，不发 RPC）。
+- 清场顿帧：波间等待时压 `TimeDilation`（0.05 / 1.0s），F2 倍速 / 暂停 / 重开 / 结算都兼容。
+- 顺手修：追踪弹目标死亡后不再绕尸体乱飞（转直线弹）；`TDTagHelper` → `GeniuxyGAS` 的 `GeTagHelper`。
+- 没做（按决定）：轻微震屏、命中顿帧；飞行兵「攻击不重复」的改动做过又按要求回退（`Primary_Fire` 2s / 攻击间隔 1s 那事没改代码）。
+- 12.25 里程碑「有动画、有特效、有声音」达成。
+
+**明天第一条（12.26）**
+- 按 12.26 计划：完整通关测 3 局、列 bug 按优先级修 → 打 Development 包并确认能启动 → 场景拼图收尾。
 
 ## 九、以后再做（demo 收尾后）
 

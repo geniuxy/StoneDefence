@@ -21,7 +21,7 @@ TSharedRef<SWidget> UTDWidgetDamageNumber::RebuildWidget()
 void UTDWidgetDamageNumber::Show(AActor* WorldContext, const FVector& WorldLocation, float Damage)
 {
 	UWorld* World = IsValid(WorldContext) ? WorldContext->GetWorld() : nullptr;
-	if (!World || World->GetNetMode() == NM_DedicatedServer || Damage < 0.5f)
+	if (!World || World->GetNetMode() == NM_DedicatedServer)
 	{
 		return;
 	}
@@ -40,7 +40,6 @@ void UTDWidgetDamageNumber::Show(AActor* WorldContext, const FVector& WorldLocat
 
 	// 先挂视口（这时 RebuildWidget 才跑、TextBlock 才建出来），再填文字和位置
 	Number->AddToViewport(50);
-	Number->SetVisibility(ESlateVisibility::HitTestInvisible);
 	Number->InitDamage(WorldLocation, Damage);
 }
 

@@ -368,7 +368,7 @@ void ATDEnemyBase::HandleHealthChanged(const FOnAttributeChangeData& Data)
 	}
 
 	// 飘在头顶上方一点：ACharacter 的 ActorLocation 在胶囊中心
-	const float HeadHeight = GetCapsuleComponent() ? GetCapsuleComponent()->GetScaledCapsuleHalfHeight() : 90.f;
+	const float HeadHeight = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
 	UTDWidgetDamageNumber::Show(this, GetActorLocation() + FVector(0.f, 0.f, HeadHeight + 30.f), Damage);
 }
 

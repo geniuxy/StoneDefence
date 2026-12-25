@@ -5,7 +5,6 @@
 #include "Camera/TDCameraPawn.h"
 #include "Card/TDCardDeckComponent.h"
 #include "Characters/Enemies/TDEnemyBase.h"
-#include "Containers/Ticker.h"
 #include "Controllers/TDPlayerControllerBase.h"
 #include "DeveloperSettings/TDGameSettings.h"
 #include "EngineUtils.h"
@@ -191,10 +190,8 @@ void ATDGameMode::TogglePauseOnServer(APlayerController* Requester)
 
 void ATDGameMode::ToggleGameSpeedOnServer()
 {
-	UWorld* World = GetWorld();
-	ATDGameStateBase* TDGameState = GetGameState<ATDGameStateBase>();
-	AWorldSettings* WorldSettings = World ? World->GetWorldSettings() : nullptr;
-	if (!TDGameState || !WorldSettings || TDGameState->IsGameEnded())
+	const ATDGameStateBase* TDGameState = GetGameState<ATDGameStateBase>();
+	if (!TDGameState || TDGameState->IsGameEnded())
 	{
 		return;
 	}
@@ -221,8 +218,7 @@ void ATDGameMode::PlayClearHitStopOnServer()
 
 	// 膨胀 >= 当前倍速等于没压，0 秒等于没顿：都直接跳过（倍速 2x 时 0.05 依然生效）
 	const float Duration = Settings->ClearHitStopSeconds;
-	const float HitStopDilation = FMath::Clamp(Settings->ClearHitStopTimeDilation, 0.0001f, 1.f);
-	if (Duration <= 0.f || HitStopDilation >= BaseGameSpeed)
+	if (Duration <= 0.f || Settings->ClearHitStopTimeDilation >= BaseGameSpeed)
 	{
 		return;
 	}
@@ -269,8 +265,9 @@ void ATDGameMode::ApplyTimeDilationOnServer()
 	}
 
 	// 时间膨胀在 WorldSettings 上，是复制属性：服务器改完客户端世界 Tick 跟着一起变（顿帧也是靠这条同步给客户端）
-	const float TargetDilation =
-		bClearHitStopActive ? GetDefault<UTDGameSettings>()->ClearHitStopTimeDilation : BaseGameSpeed;
+	const float TargetDilation = bClearHitStopActive
+		? FMath::Clamp(GetDefault<UTDGameSettings>()->ClearHitStopTimeDilation, 0.0001f, 1.f)
+		: BaseGameSpeed;
 	WorldSettings->SetTimeDilation(TargetDilation);
 	// 暂停中世界时间冻结，不 ForceNetUpdate 这次改动不会复制（客户端 HUD 也就一直显示旧的）
 	WorldSettings->ForceNetUpdate();
