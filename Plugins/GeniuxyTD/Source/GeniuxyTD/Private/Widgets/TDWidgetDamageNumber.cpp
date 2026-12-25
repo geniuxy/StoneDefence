@@ -1,5 +1,6 @@
 #include "Widgets/TDWidgetDamageNumber.h"
 
+#include "Blueprint/WidgetLayoutLibrary.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
 #include "Styling/CoreStyle.h"
@@ -86,7 +87,8 @@ void UTDWidgetDamageNumber::UpdateScreenPosition()
 	const float Alpha = FMath::Clamp(Elapsed / LifeSeconds, 0.f, 1.f);
 	const FVector CurrentWorld = WorldLocation + FVector(0.f, 0.f, RiseHeight * Alpha);
 	FVector2D ScreenPos;
-	if (PC->ProjectWorldLocationToScreen(CurrentWorld, ScreenPos, false))
+	// 要视口本地坐标（UMG 虚拟像素），不能用像素坐标：F11 切全屏后 DPI 缩放变了，像素直塞会偏
+	if (UWidgetLayoutLibrary::ProjectWorldLocationToWidgetPosition(PC, CurrentWorld, ScreenPos, false))
 	{
 		ScreenPos.X += HorizontalJitter;
 		SetPositionInViewport(ScreenPos, false);
