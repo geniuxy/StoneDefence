@@ -1,9 +1,28 @@
 #include "Camera/TDCameraPawn.h"
 
-#include "GameFramework/PlayerController.h"
 #include "Camera/CameraComponent.h"
 #include "Components/InputComponent.h"
+#include "EngineUtils.h"
+#include "GameFramework/PlayerController.h"
 #include "GameFramework/SpringArmComponent.h"
+#include "Grid/TDGridVolume.h"
+
+void ATDCameraPawn::BeginPlay()
+{
+	Super::BeginPlay();
+
+	// 开局对准网格正中（PlayerStart 摆偏了也不用改关卡）；服务器挪、位置跟着 pawn 复制到客户端
+	if (!HasAuthority())
+	{
+		return;
+	}
+
+	for (TActorIterator<ATDGridVolume> It(GetWorld()); It; ++It)
+	{
+		SetActorLocation(It->GetGridCenter());
+		break;
+	}
+}
 
 ATDCameraPawn::ATDCameraPawn()
 {

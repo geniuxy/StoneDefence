@@ -1366,6 +1366,8 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
   服务器改属性时触发，客户端靠属性复制触发同一个委托 → 两端各弹各的、**不发 RPC**；出生满血 / 回血（上涨）不弹。
 - 位置 = 敌人头顶（胶囊半高 + 30cm），每帧重投影（镜头动 / 目标动都跟着），0.75s 内上飘 90cm、后半程淡出，±18px 水平随机偏移防多目标叠字；
   引擎默认字体黄色粗体 22（`-12`），`HitTestInvisible` 不挡点击；专用服务器 / 没有本地 PC 直接跳过。
+- 坐标走 `UWidgetLayoutLibrary::ProjectWorldLocationToWidgetPosition`（UMG 视口本地坐标），别拿 `ProjectWorldLocationToScreen` 的像素坐标直塞 `SetPositionInViewport`：
+  PIE 里按 F11 切全屏后 DPI 缩放变了，像素直塞的飘字会整体偏（12-25 实测修）。
 
 **12-25 修：追踪弹的目标死了以后到处乱飞**
 - 原因：目标死亡后有 `DeathHoldTime`（2s）+ 死亡动画那段尸体停留期，Actor 还在 → `ATDProjectileBase::UpdateDirection` 的
@@ -1396,6 +1398,8 @@ C++ 侧全写完了，**只差 PIE 里实测一遍**。
 - 清场顿帧：波间等待时压 `TimeDilation`（0.05 / 1.0s），F2 倍速 / 暂停 / 重开 / 结算都兼容。
 - 顺手修：追踪弹目标死亡后不再绕尸体乱飞（转直线弹）；`TDTagHelper` → `GeniuxyGAS` 的 `GeTagHelper`。
 - 没做（按决定）：轻微震屏、命中顿帧；飞行兵「攻击不重复」的改动做过又按要求回退（`Primary_Fire` 2s / 攻击间隔 1s 那事没改代码）。
+- 12.25 后补：飘字位置改用视口本地坐标（`ProjectWorldLocationToWidgetPosition`，修 F11 切全屏后偏移）；
+  开局相机自动摆到网格中心（`ATDCameraPawn::BeginPlay` → `ATDGridVolume::GetGridCenter()`，服务器挪、随 pawn 复制）。
 - 12.25 里程碑「有动画、有特效、有声音」达成。
 
 **明天第一条（12.26）**

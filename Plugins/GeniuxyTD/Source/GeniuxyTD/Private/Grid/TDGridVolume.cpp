@@ -123,6 +123,11 @@ bool ATDGridVolume::IsInside(const FIntPoint& Cell) const
 	return CellToIndex(Cell) != INDEX_NONE;
 }
 
+FVector ATDGridVolume::GetGridCenter() const
+{
+	return GetActorTransform().TransformPosition(FVector(GridSize.X * CellSize * 0.5f, GridSize.Y * CellSize * 0.5f, 0.f));
+}
+
 /**********************************************************************/
 /*                            格子状态                                */
 /**********************************************************************/
