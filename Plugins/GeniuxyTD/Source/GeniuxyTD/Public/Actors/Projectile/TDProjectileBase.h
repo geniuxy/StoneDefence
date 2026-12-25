@@ -44,7 +44,7 @@ protected:
 	/** 打到锁定的目标才停；途中撞到的路人继续飞 */
 	virtual bool ShouldStopOnHit(const AActor* Other) const override;
 
-	/** 有目标就每帧把方向追过去 */
+	/** 有目标就每帧把方向追过去；目标死了 / 没了就清掉锁定转直线飞 */
 	virtual void UpdateDirection(float DeltaSeconds) override;
 
 	/**********************************************************************/

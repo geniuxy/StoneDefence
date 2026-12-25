@@ -7,7 +7,7 @@
 #include "Comps/GeAbilitySystemComponent.h"
 #include "Tags/TDTags.h"
 #include "Utils/GeGameplayCueHelper.h"
-#include "Utils/TDTagHelper.h"
+#include "Utils/GeTagHelper.h"
 
 ATDProjectileBase::ATDProjectileBase()
 {
@@ -66,7 +66,7 @@ bool ATDProjectileBase::IsDamageableEnemy(const AActor* Other) const
 	}
 
 	// 只打敌人：塔的子弹不该误伤自己人（塔本身也没挂这个 tag）
-	return TDTagHelper::HasTag(Other, TDTags::TD_Enemy);
+	return GeTagHelper::HasTag(Other, TDTags::TD_Enemy);
 }
 
 bool ATDProjectileBase::ShouldStopOnHit(const AActor* Other) const
@@ -77,8 +77,11 @@ bool ATDProjectileBase::ShouldStopOnHit(const AActor* Other) const
 
 void ATDProjectileBase::UpdateDirection(float DeltaSeconds)
 {
-	if (!Target.IsValid())
+	// 目标死了（尸体还留着）/ 没了就放弃追踪并清掉锁定，转成直线弹：
+	// 尸体打不了（CanHit 挡 Dead），还追着它就会一直绕着尸体掉头，直到 MaxLifeSeconds 才消失
+	if (!IsDamageableEnemy(Target.Get()))
 	{
+		Target = nullptr;
 		return;
 	}
 
