@@ -6,6 +6,7 @@
 #include "Data/GeDataTableSubsystem.h"
 #include "Net/UnrealNetwork.h"
 #include "Utils/GeDebugHelper.h"
+#include "Utils/TDSoundHelper.h"
 
 ATDGameStateBase::ATDGameStateBase()
 {
@@ -107,11 +108,30 @@ void ATDGameStateBase::SyncWaveInfoOnServer(int32 InWaveIndex, ETDWaveState InSt
 	WaveInfo.WaveIndex = InWaveIndex;
 	WaveInfo.State = InState;
 	OnWaveMirrorChanged.Broadcast();
+	PlayWaveStartSoundIfNeeded();
 }
 
 void ATDGameStateBase::OnRep_WaveInfo()
 {
 	OnWaveMirrorChanged.Broadcast();
+	PlayWaveStartSoundIfNeeded();
+}
+
+void ATDGameStateBase::PlayWaveStartSoundIfNeeded()
+{
+	// 重开一局波号回到 0：把记录清掉，不然重开后第 1 波和上局同号、不出声
+	if (WaveInfo.WaveIndex == 0)
+	{
+		LastSoundedWaveIndex = 0;
+		return;
+	}
+
+	// 只有「新一波开始出兵」出声：同一波进出清场 / 空闲不会重复播
+	if (WaveInfo.State == ETDWaveState::Spawning && WaveInfo.WaveIndex != LastSoundedWaveIndex)
+	{
+		LastSoundedWaveIndex = WaveInfo.WaveIndex;
+		TDSound::Play2D(this, ETDSound::WaveStart);
+	}
 }
 
 /**********************************************************************/

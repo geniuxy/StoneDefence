@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Cues/GeGameplayCueNotify_Static.h"
+#include "Utils/TDSoundHelper.h"
 #include "TDGameplayCue_Combat.generated.h"
 
 class UParticleSystem;
@@ -9,6 +10,7 @@ class UParticleSystem;
 /**
  * 战斗特效 Notify 的基类：在 cue 给的位置（没给就目标身上）播一个粒子；没有粒子就退回基类的调试球。
  * 粒子直接引用 ParagonMinions 包里现成的（Cascade），换美术改各子类构造函数里的资产路径即可。
+ * 同一处顺带播音效（资产在 TDGameSettings 里配）：粒子和声音用同一个位置 / 朝向。
  */
 UCLASS(Abstract)
 class GENIUXYTD_API UTDGameplayCue_ParticleBase : public UGeGameplayCueNotify_Static
@@ -49,6 +51,11 @@ protected:
 	/** 缩放 1 倍对应的 RawMagnitude（cm），默认按溅射弹的默认半径 250 来 */
 	UPROPERTY(EditDefaultsOnly, Category = "TD|Cue", meta = (ClampMin = "0.0"))
 	float MagnitudeScaleRadius = 250.f;
+
+	/** 这个 cue 顺带播的音效与音量 / 音高（子类构造函数里填；None = 只播粒子） */
+	ETDSound SoundId = ETDSound::None;
+	float SoundVolume = 1.f;
+	float SoundPitch = 1.f;
 };
 
 /** 炮口闪光（子弹出生点 = 炮口，两端各播一次） */

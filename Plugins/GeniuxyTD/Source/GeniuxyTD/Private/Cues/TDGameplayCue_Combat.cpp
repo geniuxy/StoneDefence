@@ -22,16 +22,21 @@ bool UTDGameplayCue_ParticleBase::OnExecute_Implementation(AActor* MyTarget, con
 		return false;
 	}
 
-	if (!Effect)
-	{
-		return Super::OnExecute_Implementation(MyTarget, Parameters);
-	}
-
-	// Location 的默认值是 0，当作「没给」，退回目标身上
+	// Location 的默认值是 0，当作「没给」，退回目标身上；粒子和声音共用这个落点
 	const FVector BaseLocation = Parameters.Location.IsNearlyZero()
 		? (IsValid(MyTarget) ? MyTarget->GetActorLocation() : FVector::ZeroVector)
 		: FVector(Parameters.Location);
 	const FVector Location = BaseLocation + LocationOffset;
+
+	if (SoundId != ETDSound::None)
+	{
+		TDSound::PlayAtLocation(World, SoundId, Location, SoundVolume, SoundPitch);
+	}
+
+	if (!Effect)
+	{
+		return Super::OnExecute_Implementation(MyTarget, Parameters);
+	}
 
 	FRotator Rotation = FRotator::ZeroRotator;
 	if (bFaceNormal && !Parameters.Normal.IsNearlyZero())
@@ -61,6 +66,8 @@ bool UTDGameplayCue_ParticleBase::OnExecute_Implementation(AActor* MyTarget, con
 UTDGameplayCue_Shoot::UTDGameplayCue_Shoot()
 {
 	// 炮口：Minion 通用枪口焰，朝出膛方向
+	SoundId = ETDSound::Shoot;
+	SoundVolume = 0.8f;
 	bFaceNormal = true;
 
 	static ConstructorHelpers::FObjectFinder<UParticleSystem> EffectFinder(
@@ -74,6 +81,8 @@ UTDGameplayCue_Shoot::UTDGameplayCue_Shoot()
 UTDGameplayCue_Impact::UTDGameplayCue_Impact()
 {
 	// 命中：Minion 通用受击火花
+	SoundId = ETDSound::Hit;
+	SoundVolume = 0.9f;
 	EffectScale = 1.5f;
 	bFaceNormal = true;
 
@@ -88,6 +97,9 @@ UTDGameplayCue_Impact::UTDGameplayCue_Impact()
 UTDGameplayCue_Splash::UTDGameplayCue_Splash()
 {
 	// 溅射：Dragon 火球落地爆裂（按 RawMagnitude 等比缩放：250cm = 1 倍）
+	// 复用命中音，压一点音高当"大一点的一下"
+	SoundId = ETDSound::Hit;
+	SoundPitch = 0.85f;
 	EffectScale = 2.f;
 	bScaleFromMagnitude = true;
 	bRadiusFromMagnitude = true;
@@ -104,6 +116,9 @@ UTDGameplayCue_Explode::UTDGameplayCue_Explode()
 {
 	// 自爆：橙色爆裂（GPU Sprite，吃组件缩放）；半径按 RawMagnitude 缩放（传 250 = 1 倍）；朝 cue 的 Normal（敌人身后）喷
 	// 注：P_Death_Dir_Blast 的喷射方向和本地 +X 相反，所以调用方传的是 -GetActorForwardVector()
+	SoundId = ETDSound::Death;
+	SoundVolume = 1.1f;
+	SoundPitch = 0.8f;
 	EffectScale = 1.f;
 	bScaleFromMagnitude = true;
 	bRadiusFromMagnitude = true;
@@ -121,6 +136,8 @@ UTDGameplayCue_Explode::UTDGameplayCue_Explode()
 UTDGameplayCue_Death::UTDGameplayCue_Death()
 {
 	// 死亡：通用死亡烟团，放到胸口高度
+	SoundId = ETDSound::Death;
+	SoundVolume = 0.9f;
 	LocationOffset = FVector(0.f, 0.f, 60.f);
 
 	static ConstructorHelpers::FObjectFinder<UParticleSystem> EffectFinder(

@@ -31,7 +31,8 @@
 #include "Utils/GeDebugHelper.h"
 #include "Utils/GeMeshHelper.h"
 #include "Utils/GeWorldHelper.h"
-#include "Utils/TDTagHelper.h"
+#include "Utils/TDSoundHelper.h"
+#include "Utils/GeTagHelper.h"
 
 ATDTowerBase::ATDTowerBase()
 {
@@ -139,6 +140,12 @@ void ATDTowerBase::BeginPlay()
 	}
 
 	StartIdleAnimation();
+
+	// 落塔音效：Ghost 在 BeginPlay 之前就标好了（bGhost），不算真塔；服务器和客户端各播各的
+	if (!bGhost)
+	{
+		TDSound::PlayAtLocation(this, ETDSound::Place, GetActorLocation(), 0.9f);
+	}
 
 	// 手工摆进关卡的塔也要占格。客户端靠这条从「复制来的格位」自己重建占用，所以别加 HasAuthority 判断
 	RegisterOccupation();
@@ -302,13 +309,13 @@ void ATDTowerBase::FindTarget()
 	for (TActorIterator<AActor> It(World); It; ++It)
 	{
 		AActor* Candidate = *It;
-		if (!IsValid(Candidate) || Candidate == this || !TDTagHelper::HasTag(Candidate, TDTags::TD_Enemy))
+		if (!IsValid(Candidate) || Candidate == this || !GeTagHelper::HasTag(Candidate, TDTags::TD_Enemy))
 		{
 			continue;
 		}
 
 		// 尸体在播死亡动画、还没销毁，不算目标
-		if (TDTagHelper::IsDead(Candidate))
+		if (GeTagHelper::IsDead(Candidate))
 		{
 			continue;
 		}
@@ -370,7 +377,7 @@ void ATDTowerBase::FindTarget()
 void ATDTowerBase::ValidateCurrentTarget()
 {
 	const AActor* Target = CurrentTarget.Get();
-	if (!IsWithinRange(Target) || TDTagHelper::IsDead(Target))
+	if (!IsWithinRange(Target) || GeTagHelper::IsDead(Target))
 	{
 		CurrentTarget = nullptr;
 		// 清掉冷却，下一帧立刻重找，不然丢目标后要空等一个间隔

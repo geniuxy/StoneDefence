@@ -3,6 +3,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Containers/Ticker.h"
 #include "Frameworks/GameStates/TDGameStateBase.h"
 #include "GameModes/GeGameModeBase.h"
 #include "TDGameMode.generated.h"
@@ -55,10 +56,28 @@ public:
 	/** F2 在 1x 和配置里的倍速之间切换（服务器，写 WorldSettings 的 TimeDilation，客户端靠复制生效） */
 	void ToggleGameSpeedOnServer();
 
+	/** 一波清完（场上存活敌人清零、进波间等待）时顿一下帧：压 TimeDilation 一小段真实时间，客户端靠复制一起顿 */
+	void PlayClearHitStopOnServer();
+
 private:
-	/** 写 WorldSettings 的时间膨胀并强制同步（TimeDilation 是复制属性） */
+	/** 写倍速并落到 WorldSettings（顿帧中只记倍速、不改当前膨胀） */
 	void ApplyGameSpeedOnServer(float Speed);
 
-	/** 一局结束 / 重开：解暂停、倍速回 1x（服务器） */
+	/** 把「该用的膨胀」写到 WorldSettings 并强制同步：顿帧中写 ClearHitStopTimeDilation，否则写 BaseGameSpeed */
+	void ApplyTimeDilationOnServer();
+
+	/** 顿帧到点：清标记并恢复 BaseGameSpeed */
+	void EndClearHitStopOnServer();
+
+	/** 一局结束 / 重开：解暂停、取消顿帧、倍速回 1x（服务器） */
 	void ResetTimeControlOnServer();
+
+	/** 玩家选的倍速（F2）：顿帧期间 TimeDilation 临时变小，恢复时不能用 WorldSettings 上那个值 */
+	float BaseGameSpeed = 1.f;
+
+	/** 顿帧是否进行中 */
+	bool bClearHitStopActive = false;
+
+	/** 挂着的顿帧恢复回调（核心 Ticker，按真实时间到点）：重新触发 / Reset 前要先摘掉，别让旧回调提前结束新顿帧 */
+	FTSTicker::FDelegateHandle ClearHitStopTickerHandle;
 };

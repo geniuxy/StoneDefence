@@ -3,6 +3,7 @@
 #include "Characters/Enemies/TDEnemyBase.h"
 #include "DeveloperSettings/TDGameSettings.h"
 #include "Engine/World.h"
+#include "Frameworks/GameModes/TDGameMode.h"
 #include "Frameworks/GameStates/TDGameStateBase.h"
 #include "Frameworks/PlayerStates/TDPlayerStateBase.h"
 #include "GameFramework/Actor.h"
@@ -402,6 +403,12 @@ void UTDWaveSubsystem::FinishCurrentWave()
 	// 还有下一波：转空闲 + 排波间等待
 	SetWaveState(ETDWaveState::Idle);
 	SetWaveTimer(GetDefault<UTDGameSettings>()->BetweenWavesDelay);
+
+	// 场上存活清零、进波间等待这一刻顿一下帧（最后一波清完直接结算，不顿）
+	if (ATDGameMode* TDGameMode = GetWorld()->GetAuthGameMode<ATDGameMode>())
+	{
+		TDGameMode->PlayClearHitStopOnServer();
+	}
 }
 
 void UTDWaveSubsystem::ClearAllTimers()

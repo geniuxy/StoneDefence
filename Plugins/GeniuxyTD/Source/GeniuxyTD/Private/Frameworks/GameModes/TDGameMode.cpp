@@ -5,6 +5,7 @@
 #include "Camera/TDCameraPawn.h"
 #include "Card/TDCardDeckComponent.h"
 #include "Characters/Enemies/TDEnemyBase.h"
+#include "Containers/Ticker.h"
 #include "Controllers/TDPlayerControllerBase.h"
 #include "DeveloperSettings/TDGameSettings.h"
 #include "EngineUtils.h"
@@ -13,6 +14,7 @@
 #include "GameFramework/PlayerState.h"
 #include "GameFramework/WorldSettings.h"
 #include "Utils/GeDebugHelper.h"
+#include "Utils/GeWorldHelper.h"
 #include "Wave/TDWaveSubsystem.h"
 
 ATDGameMode::ATDGameMode()
@@ -199,7 +201,8 @@ void ATDGameMode::ToggleGameSpeedOnServer()
 
 	const UTDGameSettings* Settings = GetDefault<UTDGameSettings>();
 	const float FastSpeed = FMath::Max(1.f, Settings->FastGameSpeedMultiplier);
-	const float NewSpeed = WorldSettings->TimeDilation > 1.f ? 1.f : FastSpeed;
+	// 用玩家选的倍速判，不读 WorldSettings：顿帧期间那上面的值被压小过
+	const float NewSpeed = BaseGameSpeed > 1.f ? 1.f : FastSpeed;
 
 	ApplyGameSpeedOnServer(NewSpeed);
 
@@ -207,7 +210,56 @@ void ATDGameMode::ToggleGameSpeedOnServer()
 		TEXT("TD.TimeControl"), 3.f, NewSpeed > 1.f ? FColor::Cyan : FColor::White);
 }
 
+void ATDGameMode::PlayClearHitStopOnServer()
+{
+	const ATDGameStateBase* TDGameState = GetGameState<ATDGameStateBase>();
+	const UTDGameSettings* Settings = GetDefault<UTDGameSettings>();
+	if (!HasAuthority() || !TDGameState || !Settings || TDGameState->IsGameEnded() || GeWorld::IsPaused(this))
+	{
+		return;
+	}
+
+	// 膨胀 >= 当前倍速等于没压，0 秒等于没顿：都直接跳过（倍速 2x 时 0.05 依然生效）
+	const float Duration = Settings->ClearHitStopSeconds;
+	const float HitStopDilation = FMath::Clamp(Settings->ClearHitStopTimeDilation, 0.0001f, 1.f);
+	if (Duration <= 0.f || HitStopDilation >= BaseGameSpeed)
+	{
+		return;
+	}
+
+	// 上一轮还没到点（叠波 / 连续清场）：把旧回调摘掉，重新从头计满
+	if (ClearHitStopTickerHandle.IsValid())
+	{
+		FTSTicker::GetCoreTicker().RemoveTicker(ClearHitStopTickerHandle);
+		ClearHitStopTickerHandle.Reset();
+	}
+
+	bClearHitStopActive = true;
+	ApplyTimeDilationOnServer();
+
+	// 恢复按真实时间算：世界被压慢时，世界定时器 / Tick 的 DeltaSeconds 跟着变小，不能拿来计时
+	ClearHitStopTickerHandle = FTSTicker::GetCoreTicker().AddTicker(
+		FTickerDelegate::CreateWeakLambda(this, [this](float)
+		{
+			EndClearHitStopOnServer();
+			return false;
+		}),
+		Duration
+	);
+}
+
 void ATDGameMode::ApplyGameSpeedOnServer(float Speed)
+{
+	BaseGameSpeed = FMath::Max(Speed, 0.0001f);
+
+	// 顿帧进行中只记下新倍速，等顿帧到点再写 WorldSettings（不然 F2 会把顿帧提前顶掉）
+	if (!bClearHitStopActive)
+	{
+		ApplyTimeDilationOnServer();
+	}
+}
+
+void ATDGameMode::ApplyTimeDilationOnServer()
 {
 	UWorld* World = GetWorld();
 	AWorldSettings* WorldSettings = World ? World->GetWorldSettings() : nullptr;
@@ -216,10 +268,20 @@ void ATDGameMode::ApplyGameSpeedOnServer(float Speed)
 		return;
 	}
 
-	// 时间膨胀在 WorldSettings 上，是复制属性：服务器改完客户端世界 Tick 一起变快
-	WorldSettings->SetTimeDilation(Speed);
+	// 时间膨胀在 WorldSettings 上，是复制属性：服务器改完客户端世界 Tick 跟着一起变（顿帧也是靠这条同步给客户端）
+	const float TargetDilation =
+		bClearHitStopActive ? GetDefault<UTDGameSettings>()->ClearHitStopTimeDilation : BaseGameSpeed;
+	WorldSettings->SetTimeDilation(TargetDilation);
 	// 暂停中世界时间冻结，不 ForceNetUpdate 这次改动不会复制（客户端 HUD 也就一直显示旧的）
 	WorldSettings->ForceNetUpdate();
+}
+
+void ATDGameMode::EndClearHitStopOnServer()
+{
+	// 自己从 Ticker 回调里进来，返回 false 就摘掉了，这里只需清句柄
+	ClearHitStopTickerHandle.Reset();
+	bClearHitStopActive = false;
+	ApplyTimeDilationOnServer();
 }
 
 void ATDGameMode::ResetTimeControlOnServer()
@@ -230,6 +292,14 @@ void ATDGameMode::ResetTimeControlOnServer()
 	{
 		return;
 	}
+
+	// 重开 / 结算时顿帧可能还没到点：把挂着的恢复回调摘掉，别让它事后再改膨胀
+	if (ClearHitStopTickerHandle.IsValid())
+	{
+		FTSTicker::GetCoreTicker().RemoveTicker(ClearHitStopTickerHandle);
+		ClearHitStopTickerHandle.Reset();
+	}
+	bClearHitStopActive = false;
 
 	// ClearPause 摘掉 Pausers 并清空 PauserPlayerState（客户端跟着解暂停）；倍速回 1x 并催复制
 	ClearPause();

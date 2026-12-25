@@ -5,7 +5,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Path/TDPathSpline.h"
 #include "Tags/TDTags.h"
-#include "Utils/TDTagHelper.h"
+#include "Utils/GeTagHelper.h"
 #include "UObject/ConstructorHelpers.h"
 
 ATDPathDebugWalker::ATDPathDebugWalker()
@@ -40,7 +40,7 @@ void ATDPathDebugWalker::BeginPlay()
 	AbilitySystem->InitAbilityActorInfo(this, this);
 
 	// 塔只认 Tag 不认类，12.09 的敌人打同一个 Tag 就会被同一份索敌代码锁定
-	TDTagHelper::AddLooseTag(this, TDTags::TD_Enemy);
+	GeTagHelper::AddLooseTag(this, TDTags::TD_Enemy);
 
 	ResolvePath();
 }

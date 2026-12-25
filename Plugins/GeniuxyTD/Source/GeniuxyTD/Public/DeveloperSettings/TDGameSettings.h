@@ -7,8 +7,10 @@
 #include "Tags/TDTags.h"
 #include "TDGameSettings.generated.h"
 
+class USoundBase;
+
 /**
- * TD 的全局数值配置（Project Settings → Game → TD Game）：波次节奏 + 经济（起始金币 / 被动收入 / 出售返还）+ 基地血上限 + 倍速。
+ * TD 的全局数值配置（Project Settings → Game → TD Game）：波次节奏 + 经济（起始金币 / 被动收入 / 出售返还）+ 基地血上限 + 倍速 + 音效。
  * 存在 Config/DefaultGame.ini 的 `[/Script/GeniuxyTD.TDGameSettings]` 段，改完重进 PIE 生效。
  */
 UCLASS(Config = Game, DefaultConfig, meta = (DisplayName = "TD Game"))
@@ -17,6 +19,9 @@ class GENIUXYTD_API UTDGameSettings : public UDeveloperSettings
 	GENERATED_BODY()
 
 public:
+	/** CDO 构造：把 5 个占位音效的默认资产填进来 */
+	UTDGameSettings();
+
 	/**********************************************************************/
 	/*                                Wave                                */
 	/**********************************************************************/
@@ -81,4 +86,32 @@ public:
 	/** F2 切换到的倍速（1 倍是正常速度，再按回 1 倍） */
 	UPROPERTY(Config, EditAnywhere, Category = "Simulation", meta = (ClampMin = "1.0"))
 	float FastGameSpeedMultiplier = 2.f;
+
+	/** 清场顿帧：时间膨胀压到多少（越小越像定格，0.05 = 世界慢 20 倍） */
+	UPROPERTY(Config, EditAnywhere, Category = "Simulation", meta = (ClampMin = "0.0001", ClampMax = "1.0"))
+	float ClearHitStopTimeDilation = 0.05f;
+
+	/** 清场顿帧持续多久（真实秒，不受当前倍速影响；0 = 关闭） */
+	UPROPERTY(Config, EditAnywhere, Category = "Simulation", meta = (ClampMin = "0.0"))
+	float ClearHitStopSeconds = 1.f;
+
+	/**********************************************************************/
+	/*                                Audio                               */
+	/**********************************************************************/
+	// 5 个音效的硬引用（UObject 指针不能带 Config，所以不落 ini）：默认值在 .cpp 里填，
+	// 指向 /Game/_Blueprints/Audio/TD/SW_TD_*；换音效同名覆盖资产，或改 .cpp 里的路径
+	UPROPERTY()
+	TObjectPtr<USoundBase> PlaceSound;
+
+	UPROPERTY()
+	TObjectPtr<USoundBase> ShootSound;
+
+	UPROPERTY()
+	TObjectPtr<USoundBase> HitSound;
+
+	UPROPERTY()
+	TObjectPtr<USoundBase> DeathSound;
+
+	UPROPERTY()
+	TObjectPtr<USoundBase> WaveStartSound;
 };
