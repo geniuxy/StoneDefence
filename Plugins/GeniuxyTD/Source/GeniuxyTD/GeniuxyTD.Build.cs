@@ -34,7 +34,7 @@ public class GeniuxyTD : ModuleRules
 				// ATDCharacterBase 的公共头里挂了 UGeAbilitySystemComponent / UGeAttributeSetBase，
 				// 这两个类都在 GeniuxyGAS，所以它也得是 public
 				"GeniuxyGAS",
-				// TDTags / TDTagHelper 的公共头里直接用了 FGameplayTag，属性集与 GE 的类型来自 GameplayAbilities，
+				// TDTags 的公共头里直接用了 FGameplayTag，属性集与 GE 的类型来自 GameplayAbilities，
 				// 两个都得 public，否则引用这些头的模块编译不过
 				"GameplayTags",
 				"GameplayAbilities",
